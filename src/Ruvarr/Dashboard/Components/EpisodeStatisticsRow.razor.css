@@ -1,0 +1,71 @@
+.stat-row {
+    border-left: 3px solid transparent;
+    padding-left: 1rem;
+    margin-bottom: 1rem;
+}
+
+.stat-row:last-of-type {
+    margin-bottom: 1.5rem;
+}
+
+.stat-row--episodes {
+    border-left-color: #2dd4bf;
+}
+
+.stat-row__title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(255, 255, 255, 0.75);
+    margin: 0 0 0.75rem;
+    border: none;
+    padding: 0;
+}
+
+.stat-row__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+}
+
+.stat-row__card {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.stat-row--episodes .stat-row__card {
+    background-color: rgba(45, 212, 191, 0.06);
+}
+
+.stat-row__card dd {
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+}
+
+.stat-row--episodes .stat-row__card dd {
+    color: #2dd4bf;
+}
+
+.stat-row__card dt {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(255, 255, 255, 0.75);
+}
+
+@media (max-width: 640px) {
+    .stat-row__grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+}

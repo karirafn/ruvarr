@@ -1,0 +1,177 @@
+.tvdb-lookup-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+.dashboard-section-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(255, 255, 255, 0.75);
+    margin: 0 0 1rem;
+    border: none;
+    padding: 0;
+}
+
+.refresh-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+.refresh-card__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.2rem 0.6rem;
+    border-radius: 4px;
+}
+
+.refresh-card__badge--idle {
+    color: rgba(255, 255, 255, 0.75);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.refresh-card__details {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+}
+
+.refresh-card__details--compact {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.refresh-card__detail {
+    text-align: center;
+}
+
+.refresh-card__detail dt {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(255, 255, 255, 0.75);
+    margin-bottom: 0.25rem;
+}
+
+.refresh-card__detail dd {
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+}
+
+/* Sonarr Webhook and Folder Check cards — copy the .refresh-card block; failing state reuses the card-fail-* amber */
+.webhook-card {
+    background-color: #2a2a2a;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.webhook-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+}
+
+.webhook-card__header .dashboard-section-title,
+.folder-check-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+.webhook-card__url {
+    overflow-wrap: anywhere;
+}
+
+.webhook-card__tried-urls {
+    margin: 0;
+    padding-left: 1.25rem;
+    font-size: 0.78rem;
+    color: #fcd9a0;
+}
+
+.episode-sync-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+/* Failing state — shared across all job-mapped cards.
+   Amber palette reused verbatim from the episode-sync stall banner so a
+   failing job reads at the same severity as a stall. */
+.card-header__badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.card-fail-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.2rem 0.6rem;
+    border-radius: 4px;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.12);
+}
+
+.card-fail-alert {
+    display: block;
+}
+
+.card-fail-alert--active {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.6rem 0.75rem;
+    margin-bottom: 1rem;
+    border-radius: 4px;
+    border-left: 3px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
+}
+
+.card-fail-alert__headline {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #fbbf24;
+}
+
+.card-fail-alert__icon {
+    flex: 0 0 auto;
+}
+
+.card-fail-alert__text {
+    font-size: 0.85rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.card-fail-alert__error {
+    margin: 0;
+    font-size: 0.78rem;
+    color: #fcd9a0;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.download-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+@media (max-width: 640px) {
+    .refresh-card__details--compact {
+            grid-template-columns: 1fr;
+        }
+}

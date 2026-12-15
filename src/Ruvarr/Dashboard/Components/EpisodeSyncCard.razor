@@ -1,0 +1,117 @@
+@namespace Ruvarr.Dashboard.Components
+
+<section class="episode-sync-card" aria-label="Episode Sync">
+    <div class="episode-sync-card__header">
+        <h2 class="dashboard-section-title">Episode Sync</h2>
+        <span class="card-header__badges">
+            @if (Info.IsRunning)
+            {
+                <span class="episode-sync-card__badge episode-sync-card__badge--running">
+                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" />
+                    Running
+                </span>
+            }
+            else
+            {
+                <span class="episode-sync-card__badge episode-sync-card__badge--idle">
+                    <Icon Type="IconType.Clock" Class="icon" />
+                    Idle
+                </span>
+            }
+            @if (Info.Failure is { ConsecutiveFailures: > 0 })
+            {
+                <span class="card-fail-badge">
+                    <Icon Type="IconType.Warning" Class="icon" />
+                    Failing
+                </span>
+            }
+        </span>
+    </div>
+
+    <div class="card-fail-alert @(Info.Failure is { ConsecutiveFailures: > 0 } ? "card-fail-alert--active" : "")" role="status" aria-atomic="true">
+        @if (Info.Failure is { ConsecutiveFailures: > 0 } syncFailure)
+        {
+            <div class="card-fail-alert__headline">
+                <Icon Type="IconType.Warning" Class="icon card-fail-alert__icon" />
+                <span class="card-fail-alert__text">
+                    Failing &mdash; @syncFailure.ConsecutiveFailures consecutive @(syncFailure.ConsecutiveFailures == 1 ? "run" : "runs")
+                </span>
+            </div>
+            @if (!string.IsNullOrEmpty(syncFailure.LastError))
+            {
+                <p class="card-fail-alert__error" title="@syncFailure.LastError">@syncFailure.LastError</p>
+            }
+        }
+    </div>
+
+    <div class="episode-sync-card__stall-alert" role="alert">
+        @if (Info.StalledFor is not null)
+        {
+            <div class="caution-strip episode-sync-card__stall">
+                <Icon Type="IconType.Warning" Class="icon caution-strip__icon" />
+                <span class="caution-strip__text episode-sync-card__stall-text">
+                    @if (Info.Reason == StallReason.UpstreamRefreshFailing)
+                    {
+                        @:Stalled &mdash; program refresh failing (@(Info.UpstreamRefreshFailureCount) @(Info.UpstreamRefreshFailureCount == 1 ? "run" : "runs"))
+                    }
+                    else
+                    {
+                        @:Stalled &mdash; no completion for @DashboardFormat.FormatDuration(Info.StalledFor.Value)
+                    }
+                </span>
+            </div>
+        }
+    </div>
+
+    @if (Info.IsRunning)
+    {
+        int completed = Info.CompletedCount;
+        int total = completed + Info.Depth;
+        <div class="episode-sync-card__progress-track" role="progressbar"
+             aria-label="Episode sync progress"
+             aria-valuenow="@((int)DashboardFormat.GetProgressPercent(Info))"
+             aria-valuemin="0" aria-valuemax="100"
+             aria-valuetext="@(Info.StalledFor is not null ? $"Stalled — {completed} / {total} episodes" : $"{completed} / {total} episodes")">
+            <div class="episode-sync-card__progress-bar @(Info.StalledFor is not null ? "episode-sync-card__progress-bar--stalled" : "")"
+                 style="width:@(DashboardFormat.GetProgressPercent(Info).ToString("F0", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+        </div>
+        <div class="episode-sync-card__running-details">
+            <span class="episode-sync-card__count">@completed / @total</span>
+            @if (Info.CurrentProgram is not null)
+            {
+                <span class="episode-sync-card__current">@Info.CurrentProgram</span>
+            }
+            @{ TimeSpan? eta = DashboardFormat.GetEta(Info); }
+            @if (eta is not null && Info.StalledFor is null)
+            {
+                <span class="episode-sync-card__eta">ETA @DashboardFormat.FormatDuration(eta.Value)</span>
+            }
+        </div>
+    }
+    else
+    {
+        <dl class="episode-sync-card__details">
+            <div class="episode-sync-card__detail">
+                <dt>Last completed</dt>
+                <dd>@DashboardFormat.FormatTimestamp(Info.LastCompletedAt)</dd>
+            </div>
+            <div class="episode-sync-card__detail">
+                <dt>Duration</dt>
+                <dd>@(Info.LastRunDuration is not null ? DashboardFormat.FormatDuration(Info.LastRunDuration.Value) : "—")</dd>
+            </div>
+            <div class="episode-sync-card__detail">
+                <dt>Episodes</dt>
+                <dd>@(Info.LastRunTotal?.ToString() ?? "—")</dd>
+            </div>
+            <div class="episode-sync-card__detail">
+                <dt>Next run</dt>
+                <dd>@DashboardFormat.FormatNextRun(Info.NextFireTimeUtc)</dd>
+            </div>
+        </dl>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public EpisodeSyncCardInfo Info { get; set; } = default!;
+}

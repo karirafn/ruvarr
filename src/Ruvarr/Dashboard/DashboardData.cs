@@ -17,18 +17,18 @@ internal sealed record DashboardData(
     SonarrWebhookCardInfo SonarrWebhook,
     SonarrFolderCheckCardInfo SonarrFolderCheck);
 
-internal sealed record JobFailureInfo(
+public sealed record JobFailureInfo(
     int ConsecutiveFailures,
     string? LastError,
     DateTimeOffset? LastFailureAt);
 
-internal enum StallReason
+public enum StallReason
 {
     Unknown,
     UpstreamRefreshFailing,
 }
 
-internal sealed record DashboardRecentlyAddedItem(
+public sealed record DashboardRecentlyAddedItem(
     string ProgramName,
     int ProgramRuvId,
     string? EpisodeTitle,
@@ -36,7 +36,7 @@ internal sealed record DashboardRecentlyAddedItem(
     DateTime Added,
     bool IsMatched);
 
-internal sealed record DashboardEpisodeItem(
+public sealed record DashboardEpisodeItem(
     string ProgramName,
     int ProgramRuvId,
     string EpisodeTitle,
@@ -46,13 +46,13 @@ internal sealed record DashboardStatistics(
     ProgramStatistics Programs,
     EpisodeStatistics Episodes);
 
-internal sealed record ProgramStatistics(
+public sealed record ProgramStatistics(
     int Total,
     int Monitored,
     int Matched,
     int WithMissingEpisodes);
 
-internal sealed record EpisodeStatistics(
+public sealed record EpisodeStatistics(
     int Total,
     int Matched,
     int Unmatched,
@@ -67,13 +67,13 @@ internal sealed record DashboardQueueInfo(
     int Depth,
     string? ActiveItem);
 
-internal sealed record ProgramRefreshCardInfo(
+public sealed record ProgramRefreshCardInfo(
     DateTimeOffset? LastEnqueuedAt,
     int? LastEnqueuedCount,
     DateTimeOffset? NextFireTimeUtc,
     JobFailureInfo? Failure);
 
-internal sealed record EpisodeSyncCardInfo(
+public sealed record EpisodeSyncCardInfo(
     bool IsRunning,
     int Depth,
     int CompletedCount,
@@ -87,7 +87,7 @@ internal sealed record EpisodeSyncCardInfo(
     JobFailureInfo? Failure,
     int UpstreamRefreshFailureCount = 0);
 
-internal sealed record DownloadCardInfo(
+public sealed record DownloadCardInfo(
     bool IsDownloading,
     string? ProgramName,
     string? EpisodeTitle,
@@ -104,7 +104,7 @@ internal sealed record DownloadCardInfo(
     int QueueDepth,
     JobFailureInfo? Failure);
 
-internal sealed record TvdbSeriesLookupCardInfo(
+public sealed record TvdbSeriesLookupCardInfo(
     bool IsProcessing,
     string? CurrentProgram,
     int PendingCount,
@@ -112,7 +112,7 @@ internal sealed record TvdbSeriesLookupCardInfo(
     int RetryCount,
     JobFailureInfo? Failure);
 
-internal sealed record TvdbEpisodeLookupCardInfo(
+public sealed record TvdbEpisodeLookupCardInfo(
     bool IsProcessing,
     string? CurrentProgram,
     int PendingCount,
@@ -120,16 +120,16 @@ internal sealed record TvdbEpisodeLookupCardInfo(
     int RetryCount,
     JobFailureInfo? Failure);
 
-internal sealed record SonarrWebhookCardInfo(
+public sealed record SonarrWebhookCardInfo(
     SonarrWebhookStatus Status,
     Uri? CallbackUrl,
     IReadOnlyList<Uri> TriedUrls,
     DateTimeOffset? LastAttemptAt,
     DateTimeOffset? NextAttemptUtc);
 
-internal sealed record DownloadCardPendingItem(string ProgramName, string EpisodeTitle);
+public sealed record DownloadCardPendingItem(string ProgramName, string EpisodeTitle);
 
-internal sealed record SonarrFolderCheckCardInfo(
+public sealed record SonarrFolderCheckCardInfo(
     SonarrFolderCheckResult? LastCheck,
     DateTimeOffset? NextCheckUtc)
 {

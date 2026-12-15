@@ -1,0 +1,92 @@
+.tvdb-lookup-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+.dashboard-section {
+    background-color: #2a2a2a;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.dashboard-section-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(255, 255, 255, 0.75);
+    margin: 0 0 1rem;
+    border: none;
+    padding: 0;
+}
+
+.dashboard-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+/* Column map — .col-episode is intentionally undeclared so it absorbs the remainder.
+   Declared widths do not total 100%; under table-layout:fixed the slack falls to the
+   unsized Episode column, so one map serves both the 4-col and 3-col table shapes. */
+.dashboard-table .col-program { width: 28%; }
+
+.dashboard-table .col-date { width: 7rem; }
+
+.dashboard-table .col-center { width: 2.5rem; }
+
+.dashboard-table .col-program,
+.dashboard-table .col-episode {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-table th {
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: rgba(255, 255, 255, 0.75);
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.dashboard-table td {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.dashboard-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.refresh-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+.webhook-card__header .dashboard-section-title,
+.folder-check-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+.episode-sync-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+.download-card__header .dashboard-section-title {
+    margin: 0;
+}
+
+@media (max-width: 640px) {
+    .dashboard-section {
+            overflow-x: auto;
+        }
+
+    .dashboard-table {
+            min-inline-size: 32rem;
+        }
+}
