@@ -1,0 +1,87 @@
+@using Ruvarr.SonarrFolderCheck
+@using Ruvarr.SonarrFolderCheck.Components
+
+<section class="settings-section">
+    <h2 class="settings-section-title">Directories</h2>
+    <SonarrFolderCheckWarning Check="FolderCheck" />
+
+    <div class="settings-field">
+        <label for="episode-download-dir">Episode Subdirectory</label>
+        <input id="episode-download-dir" type="text" value="@EpisodeDownloadDirectory" @oninput="OnEpisodeInput" aria-describedby="episode-download-dir-resolved episode-download-dir-error" />
+        <span id="episode-download-dir-resolved" class="resolved-path">@ResolvePath(EpisodeDownloadDirectory)</span>
+        @{
+            string? episodeDirError = FirstError(
+                SettingsErrors.EpisodeSubdirectoryAbsoluteCode,
+                SettingsErrors.EpisodeSubdirectoryEmptyCode,
+                SettingsErrors.EpisodeSubdirectoryTraversalCode);
+        }
+        @if (episodeDirError is not null)
+        {
+            <span id="episode-download-dir-error" class="field-error" role="alert">@episodeDirError</span>
+        }
+    </div>
+
+    <div class="settings-field">
+        <label for="movie-download-dir">Movie Subdirectory</label>
+        <input id="movie-download-dir" type="text" value="@MovieDownloadDirectory" @oninput="OnMovieInput" aria-describedby="movie-download-dir-resolved movie-download-dir-error" />
+        <span id="movie-download-dir-resolved" class="resolved-path">@ResolvePath(MovieDownloadDirectory)</span>
+        @{
+            string? movieDirError = FirstError(
+                SettingsErrors.MovieSubdirectoryAbsoluteCode,
+                SettingsErrors.MovieSubdirectoryEmptyCode,
+                SettingsErrors.MovieSubdirectoryTraversalCode);
+        }
+        @if (movieDirError is not null)
+        {
+            <span id="movie-download-dir-error" class="field-error" role="alert">@movieDirError</span>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public string EpisodeDownloadDirectory { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> EpisodeDownloadDirectoryChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string MovieDownloadDirectory { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> MovieDownloadDirectoryChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string> FieldErrors { get; set; } = new Dictionary<string, string>();
+
+    [Parameter]
+    public SonarrFolderCheckResult? FolderCheck { get; set; }
+
+    [Parameter, EditorRequired]
+    public string DownloadsRoot { get; set; } = string.Empty;
+
+    private Task OnEpisodeInput(ChangeEventArgs e) =>
+        EpisodeDownloadDirectoryChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task OnMovieInput(ChangeEventArgs e) =>
+        MovieDownloadDirectoryChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private string ResolvePath(string subdirectory)
+    {
+        string trimmed = subdirectory.Trim('/');
+        return string.IsNullOrEmpty(trimmed) ? DownloadsRoot : System.IO.Path.Join(DownloadsRoot, trimmed);
+    }
+
+    private string? FirstError(params string[] codes)
+    {
+        foreach (string code in codes)
+        {
+            if (FieldErrors.TryGetValue(code, out string? error))
+            {
+                return error;
+            }
+        }
+
+        return null;
+    }
+}

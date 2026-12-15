@@ -1,13 +1,11 @@
 @page "/settings"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @using Ruvarr.Abstractions
-@using Ruvarr.Extensions
 @using Ruvarr.Settings.Commands.SaveSettings
 @using Ruvarr.Settings.Queries.GetDistinctChannels
 @using Ruvarr.Settings.Queries.GetSettings
-@using Ruvarr.Settings.Queries.TestSonarrConnection
+@using Ruvarr.Settings.Components
 @using Ruvarr.SonarrFolderCheck
-@using Ruvarr.SonarrFolderCheck.Components
 @inject IServiceScopeFactory ScopeFactory
 @inject ISettingsStore SettingsStore
 @inject IDomainEventBroadcaster Broadcaster
@@ -23,198 +21,22 @@
 else
 {
     <div class="settings">
-        <section class="settings-section">
-            <h2 class="settings-section-title">Sonarr</h2>
+        <ApiConnectionsSection @bind-SonarrBaseAddress="_sonarrBaseAddress"
+                               @bind-SonarrApiKey="_sonarrApiKey"
+                               @bind-TvdbApiKey="_tvdbApiKey"
+                               @bind-TmdbApiKey="_tmdbApiKey"
+                               FieldErrors="_fieldErrors" />
 
-            <div class="settings-field">
-                <label for="sonarr-base-url">Base URL</label>
-                <input id="sonarr-base-url" type="url" @bind="_sonarrBaseAddress" aria-describedby="sonarr-base-url-error" />
-                @if (_fieldErrors.TryGetValue(SettingsErrors.InvalidSonarrBaseAddressCode, out string? baseUrlError))
-                {
-                    <span id="sonarr-base-url-error" class="field-error" role="alert">@baseUrlError</span>
-                }
-            </div>
+        <DirectoriesSection @bind-EpisodeDownloadDirectory="_episodeDownloadDirectory"
+                            @bind-MovieDownloadDirectory="_movieDownloadDirectory"
+                            FieldErrors="_fieldErrors"
+                            FolderCheck="_folderCheck"
+                            DownloadsRoot="@SettingsStore.Current.DownloadsRoot" />
 
-            <div class="settings-field">
-                <label for="sonarr-api-key">Sonarr API Key</label>
-                <input id="sonarr-api-key" type="password" @bind="_sonarrApiKey" />
-            </div>
+        <IgnoredChannelsSection @bind-IgnoredChannels="_ignoredChannelsList"
+                                AllChannels="_allChannels" />
 
-            <div class="settings-field">
-                <button class="test-button" @onclick="TestConnection" disabled="@_isTesting" aria-busy="@_isTesting">
-                    @if (_isTesting)
-                    {
-                        <span class="button-spinner"></span>
-                    }
-                    Test Connection
-                </button>
-                @if (_testResult is not null)
-                {
-                    @if (_testResult.IsSuccess)
-                    {
-                        <span class="test-result test-result--success" role="status">Connection successful</span>
-                    }
-                    else
-                    {
-                        <span class="test-result test-result--failure" role="alert">@_testResult.Error.Description</span>
-                    }
-                }
-            </div>
-        </section>
-
-        <section class="settings-section">
-            <h2 class="settings-section-title">TVDB</h2>
-
-            <div class="settings-field">
-                <label for="tvdb-api-key">TVDB API Key</label>
-                <input id="tvdb-api-key" type="password" @bind="_tvdbApiKey" aria-describedby="tvdb-api-key-error" />
-                @if (_fieldErrors.TryGetValue(SettingsErrors.InvalidTvdbApiKeyCode, out string? tvdbApiKeyError))
-                {
-                    <span id="tvdb-api-key-error" class="field-error" role="alert">@tvdbApiKeyError</span>
-                }
-            </div>
-        </section>
-
-        <section class="settings-section">
-            <h2 class="settings-section-title">TMDB</h2>
-
-            <div class="settings-field">
-                <label for="tmdb-api-key">TMDB API Key</label>
-                <input id="tmdb-api-key" type="password" @bind="_tmdbApiKey" aria-describedby="tmdb-api-key-error" />
-                @if (_fieldErrors.TryGetValue(SettingsErrors.InvalidTmdbApiKeyCode, out string? tmdbApiKeyError))
-                {
-                    <span id="tmdb-api-key-error" class="field-error" role="alert">@tmdbApiKeyError</span>
-                }
-            </div>
-        </section>
-
-        <section class="settings-section">
-            <h2 class="settings-section-title">Directories</h2>
-            <SonarrFolderCheckWarning Check="_folderCheck" />
-
-            <div class="settings-field">
-                <label for="episode-download-dir">Episode Subdirectory</label>
-                <input id="episode-download-dir" type="text" @bind="_episodeDownloadDirectory" @bind:event="oninput" aria-describedby="episode-download-dir-resolved episode-download-dir-error" />
-                @{ var episodeTrimmed = _episodeDownloadDirectory.Trim('/'); }
-                <span id="episode-download-dir-resolved" class="resolved-path">@(string.IsNullOrEmpty(episodeTrimmed) ? SettingsStore.Current.DownloadsRoot : System.IO.Path.Join(SettingsStore.Current.DownloadsRoot, episodeTrimmed))</span>
-                @{
-                    string? episodeDirError = null;
-                    if (_fieldErrors.TryGetValue(SettingsErrors.EpisodeSubdirectoryAbsoluteCode, out string? e1))
-                    {
-                        episodeDirError = e1;
-                    }
-                    else if (_fieldErrors.TryGetValue(SettingsErrors.EpisodeSubdirectoryEmptyCode, out string? e2))
-                    {
-                        episodeDirError = e2;
-                    }
-                    else if (_fieldErrors.TryGetValue(SettingsErrors.EpisodeSubdirectoryTraversalCode, out string? e3))
-                    {
-                        episodeDirError = e3;
-                    }
-                }
-                @if (episodeDirError is not null)
-                {
-                    <span id="episode-download-dir-error" class="field-error" role="alert">@episodeDirError</span>
-                }
-            </div>
-
-            <div class="settings-field">
-                <label for="movie-download-dir">Movie Subdirectory</label>
-                <input id="movie-download-dir" type="text" @bind="_movieDownloadDirectory" @bind:event="oninput" aria-describedby="movie-download-dir-resolved movie-download-dir-error" />
-                @{ var movieTrimmed = _movieDownloadDirectory.Trim('/'); }
-                <span id="movie-download-dir-resolved" class="resolved-path">@(string.IsNullOrEmpty(movieTrimmed) ? SettingsStore.Current.DownloadsRoot : System.IO.Path.Join(SettingsStore.Current.DownloadsRoot, movieTrimmed))</span>
-                @{
-                    string? movieDirError = null;
-                    if (_fieldErrors.TryGetValue(SettingsErrors.MovieSubdirectoryAbsoluteCode, out string? m1))
-                    {
-                        movieDirError = m1;
-                    }
-                    else if (_fieldErrors.TryGetValue(SettingsErrors.MovieSubdirectoryEmptyCode, out string? m2))
-                    {
-                        movieDirError = m2;
-                    }
-                    else if (_fieldErrors.TryGetValue(SettingsErrors.MovieSubdirectoryTraversalCode, out string? m3))
-                    {
-                        movieDirError = m3;
-                    }
-                }
-                @if (movieDirError is not null)
-                {
-                    <span id="movie-download-dir-error" class="field-error" role="alert">@movieDirError</span>
-                }
-            </div>
-        </section>
-
-        <section class="settings-section">
-            <h2 class="settings-section-title">Ignored Channels</h2>
-
-            <div class="channel-tags" role="list">
-                @foreach (string channel in _ignoredChannelsList)
-                {
-                    <span class="channel-tag" role="listitem">
-                        @channel
-                        <button class="channel-tag-remove"
-                                aria-label="@($"Remove {channel}")"
-                                @onclick="() => RemoveChannel(channel)">
-                            &times;
-                        </button>
-                    </span>
-                }
-            </div>
-
-            <div class="channel-add-row">
-                <select aria-label="Available channels"
-                        @bind="_selectedChannel"
-                        disabled="@(!_availableChannels.Any())">
-                    <option value="" disabled selected>Select a channel...</option>
-                    @foreach (string channel in _availableChannels)
-                    {
-                        <option value="@channel">@channel</option>
-                    }
-                </select>
-                <button class="add-channel-button"
-                        @onclick="AddChannel"
-                        disabled="@(string.IsNullOrEmpty(_selectedChannel) || !_availableChannels.Any())">
-                    Add
-                </button>
-            </div>
-        </section>
-
-        <section class="settings-section">
-            <h2 class="settings-section-title">Ignored Programs</h2>
-
-            <div class="channel-tags" role="list">
-                @foreach (string program in _ignoredProgramsList)
-                {
-                    <span class="channel-tag" role="listitem">
-                        @program
-                        <button class="channel-tag-remove"
-                                aria-label="@($"Remove {program}")"
-                                @onclick="() => RemoveProgram(program)">
-                            &times;
-                        </button>
-                    </span>
-                }
-            </div>
-
-            <div class="channel-add-row">
-                <input type="text"
-                       placeholder="Program title..."
-                       aria-label="Program title to ignore"
-                       value="@_newProgramTitle"
-                       @oninput="HandleProgramInput"
-                       @onkeydown="HandleProgramKeyDown" />
-                <button class="add-channel-button"
-                        @onclick="AddProgram"
-                        disabled="@(string.IsNullOrWhiteSpace(_newProgramTitle))">
-                    Add
-                </button>
-                @if (_addProgramError is not null)
-                {
-                    <span class="field-error" role="alert">@_addProgramError</span>
-                }
-            </div>
-        </section>
+        <IgnoredProgramsSection @bind-IgnoredPrograms="_ignoredProgramsList" />
 
         <div class="settings-actions">
             @if (_confirmingSave)
@@ -253,13 +75,9 @@ else
     private readonly CancellationTokenSource _cts = new();
     private bool _loading = true;
     private bool _isSaving;
-    private bool _isTesting;
     private bool _showSaveConfirmation;
     private bool _confirmingSave;
-    private string _selectedChannel = "";
     private List<string> _allChannels = [];
-    private List<string> _availableChannels = [];
-    private RuvarrResult? _testResult;
     private Dictionary<string, string> _fieldErrors = [];
     private string _saveWarningMessage = string.Empty;
 
@@ -271,8 +89,6 @@ else
     private string _movieDownloadDirectory = string.Empty;
     private List<string> _ignoredChannelsList = [];
     private HashSet<string> _originalIgnoredChannels = new(StringComparer.OrdinalIgnoreCase);
-    private string _newProgramTitle = string.Empty;
-    private string? _addProgramError;
     private List<string> _ignoredProgramsList = [];
     private HashSet<string> _originalIgnoredPrograms = new(StringComparer.OrdinalIgnoreCase);
     private SonarrFolderCheckResult? _folderCheck;
@@ -304,13 +120,8 @@ else
 
         IRequestHandler<GetDistinctChannelsQuery, List<string>> channelsHandler =
             scope.ServiceProvider.GetRequiredService<IRequestHandler<GetDistinctChannelsQuery, List<string>>>();
-        _allChannels = await channelsHandler.Handle(new GetDistinctChannelsQuery(), _cts.Token);
-        _allChannels = _allChannels
-            .Union(_ignoredChannelsList, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(c => c)
-            .ToList();
-        UpdateAvailableChannels();
-
+        List<string> distinctChannels = await channelsHandler.Handle(new GetDistinctChannelsQuery(), _cts.Token);
+        _allChannels = [.. distinctChannels.Union(_ignoredChannelsList, StringComparer.OrdinalIgnoreCase).OrderBy(c => c)];
         _loading = false;
     }
 
@@ -367,14 +178,9 @@ else
             : new Uri(_sonarrBaseAddress, UriKind.Relative);
 
         SaveSettingsCommand command = new(
-            sonarrUri,
-            _sonarrApiKey,
-            _tvdbApiKey,
-            _tmdbApiKey,
-            _episodeDownloadDirectory,
-            _movieDownloadDirectory,
-            _ignoredChannelsList,
-            _ignoredProgramsList);
+            sonarrUri, _sonarrApiKey, _tvdbApiKey, _tmdbApiKey,
+            _episodeDownloadDirectory, _movieDownloadDirectory,
+            _ignoredChannelsList, _ignoredProgramsList);
 
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         IRequestHandler<SaveSettingsCommand> handler =
@@ -406,97 +212,6 @@ else
         _showSaveConfirmation = false;
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
-    private async Task TestConnection()
-    {
-        if (_isTesting)
-        {
-            return;
-        }
-
-        _isTesting = true;
-        _testResult = null;
-
-        TestSonarrConnectionQuery query = new(_sonarrBaseAddress, _sonarrApiKey, UseStoredApiKey: _sonarrApiKey == "****");
-
-        await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
-        IRequestHandler<TestSonarrConnectionQuery> handler =
-            scope.ServiceProvider.GetRequiredService<IRequestHandler<TestSonarrConnectionQuery>>();
-        _testResult = await handler.Handle(query, _cts.Token);
-
-        _isTesting = false;
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
-    private void AddChannel()
-    {
-        if (string.IsNullOrEmpty(_selectedChannel))
-        {
-            return;
-        }
-
-        _ignoredChannelsList.Add(_selectedChannel);
-        _selectedChannel = "";
-        UpdateAvailableChannels();
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
-    private void AddProgram()
-    {
-        string trimmed = _newProgramTitle.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed))
-        {
-            return;
-        }
-
-        if (_ignoredProgramsList.Exists(p => string.Equals(p.ToNfc(), trimmed.ToNfc(), StringComparison.OrdinalIgnoreCase)))
-        {
-            _addProgramError = "Already ignored";
-            return;
-        }
-
-        _ignoredProgramsList.Add(trimmed);
-        _newProgramTitle = string.Empty;
-        _addProgramError = null;
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
-    private void RemoveProgram(string title)
-    {
-        _ignoredProgramsList.Remove(title);
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @oninput")]
-    private void HandleProgramInput(ChangeEventArgs e)
-    {
-        _newProgramTitle = e.Value?.ToString() ?? string.Empty;
-        _addProgramError = null;
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onkeydown")]
-    private void HandleProgramKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter")
-        {
-            AddProgram();
-        }
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
-    private void RemoveChannel(string channel)
-    {
-        _ignoredChannelsList.Remove(channel);
-        UpdateAvailableChannels();
-    }
-
-    private void UpdateAvailableChannels()
-    {
-        HashSet<string> ignored = new(_ignoredChannelsList, StringComparer.OrdinalIgnoreCase);
-        _availableChannels = _allChannels
-            .Where(c => !ignored.Contains(c))
-            .ToList();
-    }
-
     private async Task WatchFolderCheckAsync()
     {
         try
@@ -521,12 +236,10 @@ else
 
     protected virtual void Dispose(bool disposing)
     {
-        if (!disposing)
+        if (disposing)
         {
-            return;
+            _cts.Cancel();
+            _cts.Dispose();
         }
-
-        _cts.Cancel();
-        _cts.Dispose();
     }
 }

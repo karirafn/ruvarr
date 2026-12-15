@@ -1,0 +1,78 @@
+<section class="settings-section">
+    <h2 class="settings-section-title">Ignored Channels</h2>
+
+    <div class="channel-tags" role="list">
+        @foreach (string channel in IgnoredChannels)
+        {
+            <span class="channel-tag" role="listitem">
+                @channel
+                <button class="channel-tag-remove"
+                        aria-label="@($"Remove {channel}")"
+                        @onclick="() => RemoveChannel(channel)">
+                    &times;
+                </button>
+            </span>
+        }
+    </div>
+
+    <div class="channel-add-row">
+        <select aria-label="Available channels"
+                @bind="_selectedChannel"
+                disabled="@(!_availableChannels.Any())">
+            <option value="" disabled selected>Select a channel...</option>
+            @foreach (string channel in _availableChannels)
+            {
+                <option value="@channel">@channel</option>
+            }
+        </select>
+        <button class="add-channel-button"
+                @onclick="AddChannel"
+                disabled="@(string.IsNullOrEmpty(_selectedChannel) || !_availableChannels.Any())">
+            Add
+        </button>
+    </div>
+</section>
+
+@code {
+    private string _selectedChannel = "";
+    private List<string> _availableChannels = [];
+
+    [Parameter, EditorRequired]
+    public List<string> IgnoredChannels { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<List<string>> IgnoredChannelsChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> AllChannels { get; set; } = [];
+
+    protected override void OnParametersSet() => UpdateAvailableChannels();
+
+    private async Task AddChannel()
+    {
+        if (string.IsNullOrEmpty(_selectedChannel))
+        {
+            return;
+        }
+
+        IgnoredChannels.Add(_selectedChannel);
+        _selectedChannel = "";
+        UpdateAvailableChannels();
+        await IgnoredChannelsChanged.InvokeAsync(IgnoredChannels);
+    }
+
+    private async Task RemoveChannel(string channel)
+    {
+        IgnoredChannels.Remove(channel);
+        UpdateAvailableChannels();
+        await IgnoredChannelsChanged.InvokeAsync(IgnoredChannels);
+    }
+
+    private void UpdateAvailableChannels()
+    {
+        HashSet<string> ignored = new(IgnoredChannels, StringComparer.OrdinalIgnoreCase);
+        _availableChannels = AllChannels
+            .Where(c => !ignored.Contains(c))
+            .ToList();
+    }
+}
