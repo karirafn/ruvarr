@@ -75,6 +75,13 @@ docker compose up
 
 The app will be available at `http://localhost:8080`.
 
+### Running on Unraid
+
+1. Copy `unraid/ruvarr.xml` to `/boot/config/plugins/dockerMan/templates-user/my-ruvarr.xml`.
+2. Docker tab → Add Container → Template `ruvarr` → Apply.
+3. For updates, either use the Docker tab's "check for updates" or install the "Auto Update Applications" plugin from Apps.
+4. To pin a specific build, change the Repository tag from `main` to a commit SHA, which CI publishes for every push to `main`.
+
 ## Configuration
 
 All settings are configured through the Settings UI after the app starts. Settings are persisted to `data/settings.json`.
