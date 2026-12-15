@@ -63,6 +63,12 @@ The app will be available at `http://localhost:5156`.
 
 ### Docker Compose
 
+The container runs as the `app` user (UID 1654) from `mcr.microsoft.com/dotnet/aspnet:10.0`, so the bind-mounted `./data` and `./downloads` folders must be writable by that UID. A `./data` left root-owned by earlier runs needs this `chown` once:
+
+```bash
+mkdir -p data downloads && sudo chown 1654 data downloads
+```
+
 ```bash
 docker compose up
 ```

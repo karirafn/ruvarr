@@ -1,15 +1,14 @@
 services:
   ruvarr:
     build: .
-    user: "0:0"
     ports:
       - "8080:8080"
     env_file:
       - path: .env
         required: false
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_HTTP_PORTS=8080
+      - Ruvarr__DownloadsRoot=${Ruvarr__DownloadsRoot:-/downloads}
     volumes:
       - ./data:/app/data
-      - ./downloads:/downloads
+      - ./downloads:${Ruvarr__DownloadsRoot:-/downloads}
