@@ -53,6 +53,8 @@ The download queue processor runs every 5 seconds:
 
 ## Running
 
+Ruvarr has no login, so run it only on a trusted local network ([why](docs/adr/0016-web-ui-has-no-authentication-lan-only.md)).
+
 ### Local
 
 ```bash
