@@ -23,6 +23,11 @@ internal sealed class SonarrWebhookStartupReconcile(
         {
             await SonarrWebhookReconcileJob.TriggerReprobeAsync(schedulerFactory, lifetime.ApplicationStopping);
         }
+        // Shutdown cancels the fire-and-forget trigger; it is not a failure and must not escape as an unobserved task exception.
+        catch (OperationCanceledException ex) when (lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "The startup Sonarr webhook reconcile was cancelled by shutdown");
+        }
 #pragma warning disable CA1031 // A failed trigger must not crash the host; the interval reconcile still registers the webhook.
         catch (Exception ex)
 #pragma warning restore CA1031

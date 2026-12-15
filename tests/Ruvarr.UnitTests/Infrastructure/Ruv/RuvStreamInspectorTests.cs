@@ -1,7 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using Ruvarr.Infrastructure.Ruv;
+using Ruvarr.Testing.Logging;
 
 using Shouldly;
 
@@ -77,7 +80,7 @@ public sealed class RuvStreamInspectorTests
 
         using MultiGetStubHandler handler = new(getResponses, _ => CreateHeadResponse(SegmentContentLength));
         using HttpClient httpClient = new(handler);
-        RuvStreamInspector sut = new(httpClient);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
 
         // Act
         StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(PlaylistUri, CancellationToken.None);
@@ -130,7 +133,7 @@ public sealed class RuvStreamInspectorTests
 
         using MultiGetStubHandler handler = new(getResponses, _ => CreateHeadResponse(SegmentContentLength));
         using HttpClient httpClient = new(handler);
-        RuvStreamInspector sut = new(httpClient);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
 
         // Act
         StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(PlaylistUri, CancellationToken.None);
@@ -188,7 +191,7 @@ public sealed class RuvStreamInspectorTests
         using HttpResponseMessage getResponse = new(HttpStatusCode.InternalServerError);
         using StubHandler handler = new(getResponse, headResponseFactory: () => new(HttpStatusCode.OK));
         using HttpClient httpClient = new(handler);
-        RuvStreamInspector sut = new(httpClient);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
 
         // Act
         StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(PlaylistUri, CancellationToken.None);
@@ -211,7 +214,7 @@ public sealed class RuvStreamInspectorTests
         using HttpResponseMessage getResponse = new(HttpStatusCode.OK) { Content = new StringContent(m3u8) };
         using StubHandler handler = new(getResponse, headResponseFactory: null);
         using HttpClient httpClient = new(handler);
-        RuvStreamInspector sut = new(httpClient);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
 
         // Act
         StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(PlaylistUri, CancellationToken.None);
@@ -241,7 +244,7 @@ public sealed class RuvStreamInspectorTests
             headResponseFactory: () => CreateHeadResponse(SegmentContentLength),
             onHead: uri => capturedHeadUris.Add(uri));
         using HttpClient httpClient = new(handler);
-        RuvStreamInspector sut = new(httpClient);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
 
         // Act
         StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(playlistUri, CancellationToken.None);
@@ -303,7 +306,7 @@ public sealed class RuvStreamInspectorTests
                 : CreateHeadResponse(SegmentContentLength);
         });
         using HttpClient httpClient = new(handler);
-        RuvStreamInspector sut = new(httpClient);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
 
         // Act
         StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(PlaylistUri, CancellationToken.None);
@@ -435,6 +438,66 @@ public sealed class RuvStreamInspectorTests
         result.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task Throws_WhenCallerTokenIsCancelled()
+    {
+        // Arrange
+        using ThrowingHandler handler = new(ct => throw new OperationCanceledException(ct));
+        using HttpClient httpClient = new(handler);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
+        using CancellationTokenSource cts = new();
+        await cts.CancelAsync();
+
+        // Act
+        Func<Task> act = () => sut.EstimateStreamSizeAsync(PlaylistUri, cts.Token);
+
+        // Assert
+        await Should.ThrowAsync<OperationCanceledException>(act);
+    }
+
+    [Fact]
+    public async Task ReturnsNullAndLogsWarning_WhenRequestFails()
+    {
+        // Arrange
+        using ThrowingHandler handler = new(_ => throw new HttpRequestException("boom"));
+        using HttpClient httpClient = new(handler);
+        RecordingLogger<RuvStreamInspector> logger = new();
+        RuvStreamInspector sut = new(httpClient, logger);
+
+        // Act
+        StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(PlaylistUri, CancellationToken.None);
+
+        // Assert
+        result.ShouldBeNull();
+        (LogLevel Level, string Message) entry = logger.Entries.ShouldHaveSingleItem();
+        entry.Level.ShouldBe(LogLevel.Warning);
+        entry.Message.ShouldContain(PlaylistUri.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task ReturnsNullAndLogsWarning_WhenHttpClientTimesOutWithoutCallerCancellation()
+    {
+        // Arrange
+        using ThrowingHandler handler = new(_ => throw new TaskCanceledException("timeout"));
+        using HttpClient httpClient = new(handler);
+        RecordingLogger<RuvStreamInspector> logger = new();
+        RuvStreamInspector sut = new(httpClient, logger);
+
+        // Act
+        StreamSizeEstimate? result = await sut.EstimateStreamSizeAsync(PlaylistUri, CancellationToken.None);
+
+        // Assert
+        result.ShouldBeNull();
+        logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
+    }
+
+    private sealed class ThrowingHandler(Func<CancellationToken, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) => Task.FromResult(respond(cancellationToken));
+    }
+
     [SuppressMessage("Reliability", "CA2000", Justification = "Disposables returned to caller via CompositeDisposable")]
     private static (RuvStreamInspector Sut, IDisposable Disposables) CreateInspector(
         string m3u8Content, long? contentLength)
@@ -447,7 +510,7 @@ public sealed class RuvStreamInspectorTests
         StubHandler handler = new(getResponse, headResponseFactory: () => CreateHeadResponse(contentLength));
         HttpClient httpClient = new(handler);
 
-        RuvStreamInspector sut = new(httpClient);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
         CompositeDisposable disposables = new(getResponse, handler, httpClient);
 
         return (sut, disposables);
