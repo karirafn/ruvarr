@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Ruvarr.Infrastructure.Ruv;
 
-internal sealed partial class RuvStreamInspector(HttpClient httpClient) : IRuvStreamInspector
+internal sealed partial class RuvStreamInspector(HttpClient httpClient, ILogger<RuvStreamInspector> logger) : IRuvStreamInspector
 {
     private const string MasterPlaylistMarker = "#EXT-X-STREAM-INF";
     private const string ExtInfMarker = "#EXTINF:";
@@ -76,9 +76,11 @@ internal sealed partial class RuvStreamInspector(HttpClient httpClient) : IRuvSt
             return new StreamSizeEstimate(estimatedBytes.Value, totalDurationSeconds);
         }
 #pragma warning disable CA1031 // Return null on any failure
-        catch (Exception)
+        // HttpClient.Timeout surfaces as TaskCanceledException without the caller's token being cancelled, so filter on the token, not the exception type.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
 #pragma warning restore CA1031
         {
+            logger.LogWarning(ex, "Could not estimate stream size for playlist {PlaylistUri}", m3u8Uri);
             return null;
         }
     }
