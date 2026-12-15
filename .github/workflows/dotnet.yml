@@ -16,29 +16,31 @@ jobs:
       packages: write
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Install Bats
+      uses: bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e  # v4.1.0
     # The ADR check and the Docker image build and push steps run in this job
     # because the main ruleset requires only the build check.
     - name: Check ADRs
       run: |
-        sudo apt-get update
-        sudo apt-get install -y bats
         bats scripts/tests/check-adr.bats
         scripts/check-adr.sh
     - name: Setup .NET
-      uses: actions/setup-dotnet@v6
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
       with:
-        dotnet-version: 10.0.x
+        global-json-file: global.json
+    - name: Cache NuGet packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', 'global.json', '**/*.csproj') }}
+        restore-keys: ${{ runner.os }}-nuget-
     - name: Restore dependencies
       run: dotnet restore Ruvarr.slnx
     - name: Build
       run: dotnet build Ruvarr.slnx --no-restore
     - name: Test
       run: dotnet test Ruvarr.slnx --no-build --verbosity normal
-      env:
-        Sonarr__BaseAddress: "http://localhost/"
-        Sonarr__ApiKey: "placeholder"
-        Tmdb__ApiKey: "placeholder"
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
     - name: Log in to GitHub Container Registry
