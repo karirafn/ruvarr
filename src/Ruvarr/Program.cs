@@ -34,18 +34,7 @@ using (IServiceScope scope = app.Services.CreateScope())
     await dbContext.Database.MigrateAsync();
 }
 
-try
-{
-    RuvarrSettings settings = app.Services.GetRequiredService<ISettingsStore>().Current;
-    Directory.CreateDirectory(settings.DownloadsRoot);
-    Directory.CreateDirectory(settings.ResolvedIncompleteDirectory);
-    Directory.CreateDirectory(settings.ResolvedEpisodeDownloadDirectory);
-    Directory.CreateDirectory(settings.ResolvedMovieDownloadDirectory);
-}
-catch (UnauthorizedAccessException)
-{
-    // Download directories may not be creatable in all environments (CI, tests, containers).
-}
+DownloadDirectories.EnsureCreated(app.Services.GetRequiredService<ISettingsStore>().Current, app.Logger);
 
 app.MapStaticAssets();
 app.UseAntiforgery();
