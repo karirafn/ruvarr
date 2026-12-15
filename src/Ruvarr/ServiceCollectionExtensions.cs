@@ -5,6 +5,7 @@ using Quartz;
 using Ruvarr.Abstractions;
 using Ruvarr.Dashboard;
 using Ruvarr.Downloads;
+using Ruvarr.Health;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Programs;
 using Ruvarr.Infrastructure.Ruv;
@@ -56,6 +57,7 @@ public static class ServiceCollectionExtensions
         services.AddDownloads();
         services.AddSonarrWebhook();
         services.AddSonarrFolderCheck();
+        services.AddHealth();
 
         services.AddQuartz(options =>
         {

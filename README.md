@@ -80,6 +80,7 @@ Required settings:
 
 Deployment configuration:
 - **`Ruvarr:DownloadsRoot`** (environment variable `Ruvarr__DownloadsRoot`) — where downloaded files are written (default: `/downloads`). Mount the downloads share at this path, and use the same container path in Sonarr, so Sonarr can import the files Ruvarr writes.
+- **`GET /health`** (unauthenticated) — returns `Healthy` with 200 when the database opens and the downloads root exists, otherwise `Unhealthy` with 503. The image's Docker `HEALTHCHECK` calls it.
 
 ## Database
 
