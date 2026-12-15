@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Ruvarr;
 using Ruvarr.Components;
+using Ruvarr.Health;
 using Ruvarr.Settings;
 using Ruvarr.SonarrWebhook;
 
@@ -49,6 +50,7 @@ catch (UnauthorizedAccessException)
 app.MapStaticAssets();
 app.UseAntiforgery();
 app.MapSonarrWebhook();
+app.MapHealth();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
