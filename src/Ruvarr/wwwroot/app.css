@@ -1039,6 +1039,8 @@ dialog input[type="number"]:focus {
 }
 
 /* ── Mobile top bar ─────────────────────────────────────── */
+/* NavDrawer's wrapper must not add a box: its children stay flex items of .layout. */
+.nav-drawer    { display: contents; }
 .mobile-topbar { display: none; }
 .nav-backdrop  { display: none; background: none; border: none; padding: 0; cursor: default; }
 
@@ -1047,7 +1049,7 @@ dialog input[type="number"]:focus {
         flex-direction: column;
     }
 
-    .layout--drawer-open {
+    .layout:has(.nav-drawer--open) {
         overflow: hidden;
         height: 100vh;
         height: 100dvh;
@@ -1123,7 +1125,7 @@ dialog input[type="number"]:focus {
         -webkit-overflow-scrolling: touch;
     }
 
-    .layout--drawer-open .nav {
+    .nav-drawer--open .nav {
         transform: translateX(0);
     }
 
@@ -1138,7 +1140,7 @@ dialog input[type="number"]:focus {
         transition: opacity 0.25s ease, visibility 0.25s ease;
     }
 
-    .layout--drawer-open .nav-backdrop {
+    .nav-drawer--open .nav-backdrop {
         opacity: 1;
         visibility: visible;
     }

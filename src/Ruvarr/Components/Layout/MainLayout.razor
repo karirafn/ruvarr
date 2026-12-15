@@ -1,31 +1,9 @@
 @inherits LayoutComponentBase
 @inject Ruvarr.Settings.ISettingsStore SettingsStore
-@inject NavigationManager Navigation
 @implements IDisposable
 
-<div class="layout @(_drawerOpen ? "layout--drawer-open" : "")"
-     tabindex="-1"
-     @onkeydown="OnKeyDown">
-
-    <header class="mobile-topbar">
-        <button class="hamburger-button"
-                @onclick="ToggleDrawer"
-                aria-label="Toggle navigation"
-                aria-expanded="@(_drawerOpen ? "true" : "false")"
-                aria-controls="main-nav">
-            <svg class="hamburger-icon" viewBox="0 0 20 16" fill="none"
-                 stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <line x1="0" y1="2" x2="20" y2="2" />
-                <line x1="0" y1="8" x2="20" y2="8" />
-                <line x1="0" y1="14" x2="20" y2="14" />
-            </svg>
-        </button>
-        <span class="mobile-topbar__title">Ruvarr</span>
-    </header>
-
-    <button class="nav-backdrop" @onclick="CloseDrawer" aria-label="Close navigation" tabindex="-1"></button>
-
-    <NavMenu />
+<div class="layout">
+    <NavDrawer />
 
     <main>
         @if (!SettingsStore.Current.IsReady)
@@ -45,31 +23,7 @@
 </div>
 
 @code {
-    private bool _drawerOpen;
-
-    protected override void OnInitialized()
-    {
-        SettingsStore.SettingsChanged += OnSettingsChanged;
-        Navigation.LocationChanged += OnLocationChanged;
-    }
-
-    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
-
-    private void CloseDrawer() => _drawerOpen = false;
-
-    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
-    {
-        _drawerOpen = false;
-        InvokeAsync(StateHasChanged);
-    }
-
-    private void OnKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            _drawerOpen = false;
-        }
-    }
+    protected override void OnInitialized() => SettingsStore.SettingsChanged += OnSettingsChanged;
 
     private void OnSettingsChanged() => InvokeAsync(StateHasChanged);
 
@@ -87,6 +41,5 @@
         }
 
         SettingsStore.SettingsChanged -= OnSettingsChanged;
-        Navigation.LocationChanged -= OnLocationChanged;
     }
 }
