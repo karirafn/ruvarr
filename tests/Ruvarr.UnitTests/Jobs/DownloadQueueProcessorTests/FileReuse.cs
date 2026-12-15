@@ -235,6 +235,8 @@ public sealed class FileReuse : IDisposable
             {
                 new SonarrEpisode(Id: 201, SeriesId: 42, TvdbId: 5001, SeasonNumber: 1, EpisodeNumber: 1, HasFile: false, Monitored: true),
             });
+        _sonarr.ManualImportFilesAsync(Arg.Any<IEnumerable<ManualImportRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Success);
 
         DownloadQueueProcessor sut = CreateJob(dbContext);
 

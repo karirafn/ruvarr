@@ -29,8 +29,8 @@ internal sealed class SonarrClient(ILogger<SonarrClient> logger, HttpClient http
             error => new Result<IReadOnlyCollection<MissingEpisode>>(error));
     }
 
-    public Task ManualImportFilesAsync(IEnumerable<ManualImportRequest> files, CancellationToken cancellationToken = default) =>
-        PostAsync("api/v3/command", new ManualImportCommand(files), cancellationToken);
+    public Task<RuvarrResult> ManualImportFilesAsync(IEnumerable<ManualImportRequest> files, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, "api/v3/command", new ManualImportCommand(files), cancellationToken);
 
     public Task<Result<IReadOnlyList<ManualImportFile>>> GetManualImportsAsync(string folder, int? seriesId = null, CancellationToken cancellationToken = default)
     {
