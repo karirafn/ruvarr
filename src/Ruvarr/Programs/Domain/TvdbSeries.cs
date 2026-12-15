@@ -16,7 +16,7 @@ internal sealed partial class TvdbSeries
 
     public string? Slug { get; private set; }
 
-    public IReadOnlyList<RuvProgram> Programs => [.. _programs];
+    public IReadOnlyList<RuvProgram> Programs => _programs.AsReadOnly();
 
     [GeneratedRegex(@"^[a-z0-9\-]{1,128}$")]
     private static partial Regex SlugPattern();

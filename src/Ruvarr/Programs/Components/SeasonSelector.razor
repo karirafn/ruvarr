@@ -50,13 +50,13 @@
                             <span class="dialog-spinner"></span>
                         </div>
                     }
-                    else if (DisplayedSeasons.Count == 0)
+                    else if (GetDisplayedSeasons().Count == 0)
                     {
                         <p class="season-selector-empty">TVDB lists no regular seasons for this series.</p>
                     }
                     else
                     {
-                        @foreach (int season in DisplayedSeasons)
+                        @foreach (int season in GetDisplayedSeasons())
                         {
                             int current = season;
                             <label class="@RowClass(_selection.IsChecked(current))" @key="current">
@@ -141,7 +141,7 @@
 
     private bool IsSaveDisabled => _isSaving || _selection is null || _selection.IsUnchanged;
 
-    private List<int> DisplayedSeasons =>
+    private List<int> GetDisplayedSeasons() =>
         [.. (_seriesSeasons ?? []).Union(ManualSeasons).Order()];
 
     internal static string FormatTriggerLabel(IReadOnlyList<int> manualSeasons, int? parsedSeasonNumber)
