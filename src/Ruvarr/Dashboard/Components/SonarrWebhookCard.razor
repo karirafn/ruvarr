@@ -1,0 +1,96 @@
+@namespace Ruvarr.Dashboard.Components
+@using Ruvarr.SonarrWebhook
+
+@{
+    bool webhookFailing = Info.Status is SonarrWebhookStatus.SonarrUnreachable or SonarrWebhookStatus.CallbackUnreachable;
+}
+<section class="webhook-card" aria-label="Sonarr Webhook">
+    <div class="webhook-card__header">
+        <h2 class="dashboard-section-title">Sonarr Webhook</h2>
+        <span class="card-header__badges">
+            @if (Info.Status == SonarrWebhookStatus.Registered)
+            {
+                <span class="refresh-card__badge refresh-card__badge--idle">
+                    <Icon Type="IconType.Checkmark" Class="icon" />
+                    Registered
+                </span>
+            }
+            else if (Info.Status == SonarrWebhookStatus.Pending)
+            {
+                <span class="refresh-card__badge refresh-card__badge--idle">
+                    <Icon Type="IconType.Clock" Class="icon" />
+                    Pending
+                </span>
+            }
+            else if (webhookFailing)
+            {
+                <span class="card-fail-badge">
+                    <Icon Type="IconType.Warning" Class="icon" />
+                    Failing
+                </span>
+            }
+        </span>
+    </div>
+
+    <div class="card-fail-alert @(webhookFailing ? "card-fail-alert--active" : "")" role="status" aria-atomic="true">
+        @if (Info.Status == SonarrWebhookStatus.SonarrUnreachable)
+        {
+            <div class="card-fail-alert__headline">
+                <Icon Type="IconType.Warning" Class="icon card-fail-alert__icon" />
+                <span class="card-fail-alert__text">Registration failing &mdash; Sonarr unreachable</span>
+            </div>
+            <p class="card-fail-alert__error">Could not connect to Sonarr. Check the Sonarr URL and API key in <a href="/settings">Settings</a>.</p>
+        }
+        else if (Info.Status == SonarrWebhookStatus.CallbackUnreachable)
+        {
+            <div class="card-fail-alert__headline">
+                <Icon Type="IconType.Warning" Class="icon card-fail-alert__icon" />
+                <span class="card-fail-alert__text">Registration failing &mdash; Sonarr could not reach Ruvarr</span>
+            </div>
+            @if (Info.TriedUrls.Count == 1)
+            {
+                <p class="card-fail-alert__error">Sonarr could not reach Ruvarr at <code class="webhook-card__url">@Info.TriedUrls[0].AbsoluteUri</code>. Make sure Ruvarr is reachable from the Sonarr host.</p>
+            }
+            else if (Info.TriedUrls.Count > 1)
+            {
+                <p class="card-fail-alert__error">Sonarr could not reach Ruvarr at any address tried:</p>
+                <ul class="webhook-card__tried-urls">
+                    @foreach (Uri tried in Info.TriedUrls)
+                    {
+                        <li><code class="webhook-card__url">@tried.AbsoluteUri</code></li>
+                    }
+                </ul>
+                <p class="card-fail-alert__error">Make sure Ruvarr is reachable from the Sonarr host.</p>
+            }
+            else
+            {
+                <p class="card-fail-alert__error">Ruvarr is not listening on a plain HTTP address to offer Sonarr.</p>
+            }
+        }
+    </div>
+
+    @if (Info.Status == SonarrWebhookStatus.NotConfigured)
+    {
+        <p class="empty-message">Set the Sonarr URL and API key in Settings to register the webhook.</p>
+    }
+
+    <dl class="refresh-card__details refresh-card__details--compact">
+        <div class="refresh-card__detail">
+            <dt>Callback URL</dt>
+            <dd class="webhook-card__url">@(Info.CallbackUrl?.AbsoluteUri ?? "—")</dd>
+        </div>
+        <div class="refresh-card__detail">
+            <dt>Last attempt</dt>
+            <dd>@DashboardFormat.FormatTimestamp(Info.LastAttemptAt)</dd>
+        </div>
+        <div class="refresh-card__detail">
+            <dt>Next attempt</dt>
+            <dd>@DashboardFormat.FormatNextRun(Info.NextAttemptUtc)</dd>
+        </div>
+    </dl>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public SonarrWebhookCardInfo Info { get; set; } = default!;
+}

@@ -1,6 +1,6 @@
 namespace Ruvarr.SonarrWebhook;
 
-internal enum SonarrWebhookStatus
+public enum SonarrWebhookStatus
 {
     NotConfigured,
     Pending,
