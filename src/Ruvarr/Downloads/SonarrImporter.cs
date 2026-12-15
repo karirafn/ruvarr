@@ -136,7 +136,17 @@ internal sealed class SonarrImporter(
                 ReleaseGroup: "RUV");
 
             logger.LogInformation("Importing {Episode} into Sonarr", item.Episode.ToString());
-            await sonarr.ManualImportFilesAsync([request], cancellationToken);
+            RuvarrResult importResult = await sonarr.ManualImportFilesAsync([request], cancellationToken);
+
+            if (importResult.IsFailure)
+            {
+                logger.LogError(
+                    "Sonarr manual import command failed for {Episode} ({ErrorCode}). Marking failed",
+                    item.Episode.ToString(),
+                    importResult.Error.Code);
+                item.MarkFailed("Sonarr manual import command failed");
+                await dbContext.SaveChangesAsync(outcomeWrite);
+            }
         }
 #pragma warning disable CA1031 // Catch all exceptions to prevent download items from getting stuck in Downloading state
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -56,13 +56,16 @@ internal sealed class CachingSonarrClient(
         }
     }
 
-    public async Task ManualImportFilesAsync(
+    public async Task<RuvarrResult> ManualImportFilesAsync(
         IEnumerable<ManualImportRequest> files,
         CancellationToken cancellationToken = default)
     {
         ISonarrClient innerClient = innerClientFactory();
-        await innerClient.ManualImportFilesAsync(files, cancellationToken);
+        RuvarrResult result = await innerClient.ManualImportFilesAsync(files, cancellationToken);
+
+        // A rejected command may still have been partly applied by Sonarr, so the cache is dropped either way.
         cache.Remove(CacheKey);
+        return result;
     }
 
     public Task<Result<IReadOnlyList<Series>>> GetSeriesAsync(CancellationToken cancellationToken = default) =>
