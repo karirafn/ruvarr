@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ using NSubstitute;
 
 using Quartz;
 
+using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Settings;
 
 namespace Ruvarr.IntegrationTests;
@@ -23,6 +25,7 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
 
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
     private readonly string _settingsPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}-settings.json");
+    private readonly string _downloadsRoot = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}-downloads");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -61,7 +64,7 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
             }, SerializerOptions);
             File.WriteAllText(_settingsPath, settingsJson);
 
-            services.AddSingleton<SettingsStore>(_ => new SettingsStore(_settingsPath));
+            services.AddSingleton<SettingsStore>(_ => new SettingsStore(_settingsPath, _downloadsRoot));
             services.AddSingleton<ISettingsStore>(sp => sp.GetRequiredService<SettingsStore>());
 
             services.RemoveAll<ISchedulerFactory>();
@@ -86,6 +89,19 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
         await dbContext.Database.MigrateAsync();
     }
 
+    /// <summary>
+    /// A host whose Sonarr client sends through <paramref name="handler"/> instead of the network,
+    /// keeping SonarrDelegatingHandler and the resilience pipeline in front of it.
+    /// </summary>
+    public WebApplicationFactory<Program> WithSonarrHandler(
+        HttpMessageHandler handler,
+        Action<IServiceCollection>? configureServices = null) =>
+        WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddHttpClient<SonarrClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
+            configureServices?.Invoke(services);
+        }));
+
     public async Task ResetSettingsAsync(CancellationToken cancellationToken = default)
     {
         await using AsyncServiceScope scope = Services.CreateAsyncScope();
@@ -103,6 +119,11 @@ public sealed class IntegrationTestFactory : WebApplicationFactory<Program>, IAs
         if (File.Exists(_settingsPath))
         {
             File.Delete(_settingsPath);
+        }
+
+        if (Directory.Exists(_downloadsRoot))
+        {
+            Directory.Delete(_downloadsRoot, recursive: true);
         }
 
         await base.DisposeAsync();
