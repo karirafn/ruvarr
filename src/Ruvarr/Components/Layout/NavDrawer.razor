@@ -1,0 +1,66 @@
+@rendermode InteractiveServer
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@* Interactive on its own because MainLayout renders as static HTML, where @onclick handlers are never attached. *@
+<div class="nav-drawer @(_open ? "nav-drawer--open" : "")" @onkeydown="OnKeyDown">
+    <header class="mobile-topbar">
+        <button class="hamburger-button"
+                @onclick="Toggle"
+                aria-label="Toggle navigation"
+                aria-expanded="@(_open ? "true" : "false")"
+                aria-controls="main-nav">
+            <svg class="hamburger-icon" viewBox="0 0 20 16" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="0" y1="2" x2="20" y2="2" />
+                <line x1="0" y1="8" x2="20" y2="8" />
+                <line x1="0" y1="14" x2="20" y2="14" />
+            </svg>
+        </button>
+        <span class="mobile-topbar__title">Ruvarr</span>
+    </header>
+
+    <button class="nav-backdrop" @onclick="Close" aria-label="Close navigation" tabindex="-1"></button>
+
+    <NavMenu />
+</div>
+
+@code {
+    private bool _open;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void Toggle() => _open = !_open;
+
+    private void Close() => _open = false;
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _open = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            _open = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing)
+        {
+            return;
+        }
+
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}
