@@ -1,0 +1,63 @@
+name: nightly-image
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+env:
+  # Paths that go into the image. Must change when the Dockerfile's COPY lines do.
+  IMAGE_INPUTS: src/ Dockerfile .dockerignore Directory.Build.props Directory.Packages.props nuget.config .editorconfig
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        ref: main
+        fetch-depth: 0
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+    - name: Log in to GitHub Container Registry
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    - name: Check for image changes
+      id: check
+      run: |
+        R=$(docker buildx imagetools inspect ghcr.io/karirafn/ruvarr:main --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}' 2>/dev/null || true)
+        # An unpublished or unlabelled image prints nothing or "<no value>".
+        if [ "$R" = "<no value>" ]; then R=""; fi
+        # IMAGE_INPUTS is intentionally word-split into paths.
+        # shellcheck disable=SC2086
+        if [ -z "$R" ] \
+          || ! git merge-base --is-ancestor "$R" HEAD \
+          || ! git diff --quiet "$R" HEAD -- $IMAGE_INPUTS; then
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "publish=false" >> "$GITHUB_OUTPUT"
+          echo "no image changes since $R" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Build and push Docker image
+      if: steps.check.outputs.publish == 'true'
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      with:
+        context: .
+        file: Dockerfile
+        push: true
+        tags: |
+          ghcr.io/karirafn/ruvarr:${{ github.sha }}
+          ghcr.io/karirafn/ruvarr:main
+        labels: |
+          org.opencontainers.image.source=https://github.com/karirafn/ruvarr
+          org.opencontainers.image.revision=${{ github.sha }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
