@@ -1,4 +1,4 @@
-using Ruvarr.Programs;
+using Ruvarr.Programs.Components;
 
 using Shouldly;
 
@@ -14,7 +14,7 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = false;
 
         // Act
-        string result = ProgramDetail.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramHeader.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
 
         // Assert
         result.ShouldBe("Match");
@@ -28,7 +28,7 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = false;
 
         // Act
-        string result = ProgramDetail.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramHeader.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
 
         // Assert
         result.ShouldBe("Fix Match");
@@ -42,7 +42,7 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = true;
 
         // Act
-        string result = ProgramDetail.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramHeader.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
 
         // Assert
         result.ShouldBe("Fix Match");
@@ -56,7 +56,7 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = true;
 
         // Act
-        string result = ProgramDetail.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramHeader.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
 
         // Assert
         result.ShouldBe("Fix Match");

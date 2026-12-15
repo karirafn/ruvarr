@@ -1,0 +1,246 @@
+@namespace Ruvarr.Programs.Components
+@implements IAsyncDisposable
+@using Microsoft.JSInterop
+@using Ruvarr.Contracts
+@inject IJSRuntime Js
+
+@if (Episodes is null)
+{
+    <div class="spinner" role="status" aria-label="Loading"></div>
+}
+else if (Episodes.Count == 0)
+{
+    <p class="empty-message">No episodes found.</p>
+}
+else
+{
+    <div class="episodes-table-scroll" role="region" aria-label="Episodes" tabindex="0">
+        <table class="episodes-table">
+            <thead>
+                <tr>
+                    <th scope="col" class="col-center">Season</th>
+                    <th scope="col" class="col-center">Episode</th>
+                    <th scope="col" class="col-center">Sonarr</th>
+                    <th scope="col">First Run</th>
+                    <th scope="col">Duration</th>
+                    <th scope="col">Title</th>
+                    <th scope="col">Description</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (EpisodeSummary episode in Episodes)
+                {
+                    <tr>
+                        <td class="col-number col-center">@FormatSeasons(episode.TvdbMatches)</td>
+                        <td class="col-number col-center">@FormatEpisodes(episode.TvdbMatches)</td>
+                        <td class="col-center">
+                            @switch (episode.SonarrStatus)
+                            {
+                                case SonarrEpisodeStatus.Downloaded:
+                                    <span title="Downloaded in Sonarr"><Icon Type="IconType.CheckmarkCircle" Class="icon icon--downloaded" AriaLabel="Downloaded in Sonarr" /></span>
+                                    break;
+                                case SonarrEpisodeStatus.Missing:
+                                    <span title="Missing in Sonarr"><Icon Type="IconType.Warning" Class="icon icon--missing" AriaLabel="Missing in Sonarr" /></span>
+                                    break;
+                                case SonarrEpisodeStatus.NotTracked:
+                                    <span class="unmatched-dash" title="Not tracked by Sonarr"><span aria-hidden="true">—</span><span class="visually-hidden">Not tracked by Sonarr</span></span>
+                                    break;
+                            }
+                        </td>
+                        <td class="col-date">@episode.FirstRun.ToString("yyyy-MM-dd")</td>
+                        <td class="col-duration">
+                            @((int)Math.Round(episode.Duration.TotalMinutes, MidpointRounding.AwayFromZero))<span class="duration-unit">min</span>
+                        </td>
+                        <td class="col-copyable">
+                            @episode.EpisodeTitle
+                            @if (!string.IsNullOrWhiteSpace(episode.EpisodeTitle))
+                            {
+                                string titleKey = $"{episode.EpisodeRuvId}-title";
+                                @if (_copied.Contains(titleKey))
+                                {
+                                    <span class="icon-button copy-button copy-button--copied">
+                                        <Icon Type="IconType.Checkmark" Class="icon" AriaLabel="Copied" />
+                                    </span>
+                                }
+                                else if (_copyFailed.Contains(titleKey))
+                                {
+                                    <span class="icon-button copy-button copy-button--failed">
+                                        <Icon Type="IconType.Warning" Class="icon" AriaLabel="Copy failed" />
+                                    </span>
+                                }
+                                else
+                                {
+                                    <button class="icon-button copy-button" @onclick="() => CopyToClipboard(episode.EpisodeTitle, titleKey)" title="Copy title">
+                                        <Icon Type="IconType.Copy" Class="icon" AriaLabel="Copy" />
+                                    </button>
+                                }
+                            }
+                        </td>
+                        <td class="col-description col-copyable">
+                            @episode.EpisodeDescription
+                            @if (!string.IsNullOrWhiteSpace(episode.EpisodeDescription))
+                            {
+                                string descKey = $"{episode.EpisodeRuvId}-desc";
+                                @if (_copied.Contains(descKey))
+                                {
+                                    <span class="icon-button copy-button copy-button--copied">
+                                        <Icon Type="IconType.Checkmark" Class="icon" AriaLabel="Copied" />
+                                    </span>
+                                }
+                                else if (_copyFailed.Contains(descKey))
+                                {
+                                    <span class="icon-button copy-button copy-button--failed">
+                                        <Icon Type="IconType.Warning" Class="icon" AriaLabel="Copy failed" />
+                                    </span>
+                                }
+                                else
+                                {
+                                    <button class="icon-button copy-button" @onclick="() => CopyToClipboard(episode.EpisodeDescription, descKey)" title="Copy description">
+                                        <Icon Type="IconType.Copy" Class="icon" AriaLabel="Copy" />
+                                    </button>
+                                }
+                            }
+                        </td>
+                        <td>
+                            <div class="row-actions">
+                                <span title="@(episode.TvdbMatches.Any(m => m.HasIslTranslation) ? "Has Icelandic translation on TVDB" : "No Icelandic translation on TVDB")">
+                                    <IcelandicFlag Class="@(episode.TvdbMatches.Any(m => m.HasIslTranslation) ? null : "flag--dimmed")"
+                                                   AriaLabel="@(episode.TvdbMatches.Any(m => m.HasIslTranslation) ? "Has Icelandic translation" : "No Icelandic translation")" />
+                                </span>
+                                @if (episode.TvdbMatches.FirstOrDefault()?.TvdbUrl is { } tvdbUrl)
+                                {
+                                    <a class="badge--tvdb" href="@tvdbUrl" target="_blank" rel="noopener noreferrer">TVDB</a>
+                                }
+                                @if (episode.RuvUrl is not null)
+                                {
+                                    <a class="badge--ruv" href="@episode.RuvUrl" target="_blank" rel="noopener noreferrer">RÚV</a>
+                                }
+                                @if (CanMatch)
+                                {
+                                    <button class="icon-button" @onclick="() => OnOpenMatch.InvokeAsync(episode)" title="Match to TVDB">
+                                        <Icon Type="IconType.LinkDiagonal" Class="icon" AriaLabel="Match to TVDB" />
+                                    </button>
+                                }
+                                @if (Downloading.Contains(episode.EpisodeRuvId))
+                                {
+                                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Queuing" />
+                                }
+                                else if (Queued.Contains(episode.EpisodeRuvId))
+                                {
+                                    <Icon Type="IconType.Checkmark" Class="icon" AriaLabel="Queued" />
+                                }
+                                else if (Failed.Contains(episode.EpisodeRuvId))
+                                {
+                                    <button class="icon-button icon-button--error" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Retry">
+                                        <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Retry" />
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button class="icon-button" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Download">
+                                        <Icon Type="IconType.Download" Class="icon" AriaLabel="Download" />
+                                    </button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public IReadOnlyList<EpisodeSummary>? Episodes { get; set; }
+
+    [Parameter]
+    public IReadOnlySet<string> Downloading { get; set; } = new HashSet<string>();
+
+    [Parameter]
+    public IReadOnlySet<string> Queued { get; set; } = new HashSet<string>();
+
+    [Parameter]
+    public IReadOnlySet<string> Failed { get; set; } = new HashSet<string>();
+
+    [Parameter]
+    public bool CanMatch { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnDownload { get; set; }
+
+    [Parameter]
+    public EventCallback<EpisodeSummary> OnOpenMatch { get; set; }
+
+    private readonly HashSet<string> _copied = [];
+    private readonly HashSet<string> _copyFailed = [];
+    private readonly CancellationTokenSource _cts = new();
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync();
+        _cts.Dispose();
+    }
+
+    internal static string FormatSeasons(IReadOnlyList<TvdbEpisodeSummary> matches)
+    {
+        if (matches.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return string.Join(", ", matches.Select(m => m.SeasonNumber).Distinct().Order());
+    }
+
+    internal static string FormatEpisodes(IReadOnlyList<TvdbEpisodeSummary> matches)
+    {
+        if (matches.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return string.Join(", ", matches.Select(m => m.EpisodeNumber).Order());
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task CopyToClipboard(string text, string key)
+    {
+        bool success;
+        try
+        {
+            success = await Js.InvokeAsync<bool>("copyToClipboard", text);
+        }
+        catch (JSException)
+        {
+            success = false;
+        }
+
+        if (success)
+        {
+            _copied.Add(key);
+            StateHasChanged();
+            await ClearAfterDelayAsync(key, _copied);
+        }
+        else
+        {
+            _copyFailed.Add(key);
+            StateHasChanged();
+            await ClearAfterDelayAsync(key, _copyFailed);
+        }
+    }
+
+    private async Task ClearAfterDelayAsync(string key, HashSet<string> set)
+    {
+        try
+        {
+            await Task.Delay(1500, _cts.Token);
+            set.Remove(key);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // Component disposed, discard the delayed UI update
+        }
+    }
+}

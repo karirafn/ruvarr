@@ -1,0 +1,116 @@
+@namespace Ruvarr.Programs.Components
+@using Ruvarr.Contracts
+
+<div class="program-header">
+    @if (Program.ImageUrl is not null)
+    {
+        <img @key="@Program.ImageUrl" class="program-thumbnail" src="@Program.ImageUrl" alt="@Program.ProgramName" width="288" height="400" decoding="async" />
+    }
+    <div class="program-header-content">
+    <div class="program-header-meta">
+        <span class="channel-tag">@Program.Channel</span>
+        @if (Program.IsMonitored)
+        {
+            <span class="status-pill status-pill--monitored">Monitored</span>
+        }
+        else
+        {
+            <span class="status-pill status-pill--unmonitored">Unmonitored</span>
+        }
+        @if (RefreshStatus == ProgramRefreshStatus.Processing)
+        {
+            <span class="icon-button">
+                <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Refreshing" />
+            </span>
+        }
+        else if (RefreshStatus == ProgramRefreshStatus.Pending)
+        {
+            <span class="icon-button">
+                <Icon Type="IconType.Clock" Class="icon" AriaLabel="Pending" />
+            </span>
+        }
+        else
+        {
+            <button class="icon-button" @onclick="OnRefresh" title="Refresh program">
+                <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Refresh" />
+            </button>
+        }
+    </div>
+    <h1>@Program.ProgramName</h1>
+    <div class="series-meta">
+        @if (Program.SeriesName is not null)
+        {
+            <span class="series-name">@Program.SeriesName</span>
+        }
+        @if (Program.TvdbUrl is not null)
+        {
+            <a class="badge--tvdb" href="@Program.TvdbUrl" target="_blank" rel="noopener noreferrer">TVDB</a>
+        }
+        @if (Program.RuvUrl is not null)
+        {
+            <a class="badge--ruv" href="@Program.RuvUrl" target="_blank" rel="noopener noreferrer">RÚV</a>
+        }
+        @if (Program.TvdbSeriesId is null)
+        {
+            <button class="badge--tvdb-create" @onclick="OnCreateOnTvdb" title="Create series on TVDB">
+                <Icon Type="IconType.Plus" Width="12" Height="12" /> TVDB
+            </button>
+        }
+        <button class="action-button" @onclick="OnMatch" title="@GetMatchButtonLabel(Program.TvdbSeriesId, Program.IsMovieMatch)">
+            <Icon Type="IconType.Link" Width="12" Height="12" /> @GetMatchButtonLabel(Program.TvdbSeriesId, Program.IsMovieMatch)
+        </button>
+        @if (Program.SeriesName is not null && !Program.IsMovieMatch && Program.TvdbSeriesId is int tvdbSeriesId)
+        {
+            <SeasonSelector ProgramRuvId="Program.ProgramRuvId"
+                            TvdbSeriesId="tvdbSeriesId"
+                            ManualSeasons="Program.ManualSeasons"
+                            ParsedSeasonToken="@Program.ParsedSeasonToken"
+                            ParsedSeasonNumber="Program.ParsedSeasonNumber"
+                            OnSaved="OnSeasonsSaved" />
+        }
+        @if (Program.TvdbSeriesId is not null && !Program.IsMonitored && !Program.IsMovieMatch)
+        {
+            <button class="action-button" @onclick="OnAddToSonarr">
+                <Icon Type="IconType.Plus" Width="12" Height="12" /> Add to Sonarr
+            </button>
+        }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Program.Description))
+    {
+        <div class="program-description">
+            @foreach (string paragraph in Program.Description.Split("\n\n", StringSplitOptions.RemoveEmptyEntries))
+            {
+                <p>@paragraph</p>
+            }
+        </div>
+    }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ProgramSummary Program { get; set; } = null!;
+
+    [Parameter]
+    public ProgramRefreshStatus? RefreshStatus { get; set; }
+
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+
+    [Parameter]
+    public EventCallback OnMatch { get; set; }
+
+    [Parameter]
+    public EventCallback OnAddToSonarr { get; set; }
+
+    [Parameter]
+    public EventCallback OnCreateOnTvdb { get; set; }
+
+    [Parameter]
+    public EventCallback OnSeasonsSaved { get; set; }
+
+    internal static string GetMatchButtonLabel(int? tvdbSeriesId, bool isMovieMatch)
+    {
+        return tvdbSeriesId is null && !isMovieMatch ? "Match" : "Fix Match";
+    }
+}
