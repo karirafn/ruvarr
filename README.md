@@ -80,7 +80,9 @@ The app will be available at `http://localhost:8080`.
 1. Copy `unraid/ruvarr.xml` to `/boot/config/plugins/dockerMan/templates-user/my-ruvarr.xml`.
 2. Docker tab → Add Container → Template `ruvarr` → Apply.
 3. For updates, either use the Docker tab's "check for updates" or install the "Auto Update Applications" plugin from Apps.
-4. To pin a specific build, change the Repository tag from `main` to a commit SHA, which CI publishes for every push to `main`.
+4. To pin a specific build, change the Repository tag from `main` to a commit SHA. A SHA tag exists for every published image.
+
+`ghcr.io/karirafn/ruvarr:main` is published nightly at 00:00 UTC, and only when files that go into the image changed. Running the "nightly-image" workflow from the Actions tab (`workflow_dispatch`) publishes immediately, subject to the same change check.
 
 ## Configuration
 
