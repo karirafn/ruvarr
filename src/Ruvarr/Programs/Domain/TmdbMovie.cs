@@ -12,7 +12,7 @@ internal sealed class TmdbMovie
 
     public required string Name { get; init; }
 
-    public IReadOnlyList<RuvProgram> Programs => [.. _programs];
+    public IReadOnlyList<RuvProgram> Programs => _programs.AsReadOnly();
 
     public static TmdbMovie Create(int id, string name)
     {
