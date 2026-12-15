@@ -1,0 +1,88 @@
+@using Ruvarr.Extensions
+
+<section class="settings-section">
+    <h2 class="settings-section-title">Ignored Programs</h2>
+
+    <div class="channel-tags" role="list">
+        @foreach (string program in IgnoredPrograms)
+        {
+            <span class="channel-tag" role="listitem">
+                @program
+                <button class="channel-tag-remove"
+                        aria-label="@($"Remove {program}")"
+                        @onclick="() => RemoveProgram(program)">
+                    &times;
+                </button>
+            </span>
+        }
+    </div>
+
+    <div class="channel-add-row">
+        <input type="text"
+               placeholder="Program title..."
+               aria-label="Program title to ignore"
+               value="@_newProgramTitle"
+               @oninput="HandleProgramInput"
+               @onkeydown="HandleProgramKeyDown" />
+        <button class="add-channel-button"
+                @onclick="AddProgram"
+                disabled="@(string.IsNullOrWhiteSpace(_newProgramTitle))">
+            Add
+        </button>
+        @if (_addProgramError is not null)
+        {
+            <span class="field-error" role="alert">@_addProgramError</span>
+        }
+    </div>
+</section>
+
+@code {
+    private string _newProgramTitle = string.Empty;
+    private string? _addProgramError;
+
+    [Parameter, EditorRequired]
+    public List<string> IgnoredPrograms { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<List<string>> IgnoredProgramsChanged { get; set; }
+
+    private async Task AddProgram()
+    {
+        string trimmed = _newProgramTitle.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return;
+        }
+
+        if (IgnoredPrograms.Exists(p => string.Equals(p.ToNfc(), trimmed.ToNfc(), StringComparison.OrdinalIgnoreCase)))
+        {
+            _addProgramError = "Already ignored";
+            return;
+        }
+
+        IgnoredPrograms.Add(trimmed);
+        _newProgramTitle = string.Empty;
+        _addProgramError = null;
+        await IgnoredProgramsChanged.InvokeAsync(IgnoredPrograms);
+    }
+
+    private async Task RemoveProgram(string title)
+    {
+        IgnoredPrograms.Remove(title);
+        await IgnoredProgramsChanged.InvokeAsync(IgnoredPrograms);
+    }
+
+    private void HandleProgramInput(ChangeEventArgs e)
+    {
+        _newProgramTitle = e.Value?.ToString() ?? string.Empty;
+        _addProgramError = null;
+    }
+
+    private async Task HandleProgramKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await AddProgram();
+        }
+    }
+}

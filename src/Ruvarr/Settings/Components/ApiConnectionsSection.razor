@@ -1,0 +1,140 @@
+@using Ruvarr.Abstractions
+@using Ruvarr.Settings.Queries.TestSonarrConnection
+@inject IServiceScopeFactory ScopeFactory
+@implements IDisposable
+
+<section class="settings-section">
+    <h2 class="settings-section-title">Sonarr</h2>
+
+    <div class="settings-field">
+        <label for="sonarr-base-url">Base URL</label>
+        <input id="sonarr-base-url" type="url" value="@SonarrBaseAddress" @onchange="OnSonarrBaseAddressChanged" aria-describedby="sonarr-base-url-error" />
+        @if (FieldErrors.TryGetValue(SettingsErrors.InvalidSonarrBaseAddressCode, out string? baseUrlError))
+        {
+            <span id="sonarr-base-url-error" class="field-error" role="alert">@baseUrlError</span>
+        }
+    </div>
+
+    <div class="settings-field">
+        <label for="sonarr-api-key">Sonarr API Key</label>
+        <input id="sonarr-api-key" type="password" value="@SonarrApiKey" @onchange="OnSonarrApiKeyChanged" />
+    </div>
+
+    <div class="settings-field">
+        <button class="test-button" @onclick="TestConnection" disabled="@_isTesting" aria-busy="@_isTesting">
+            @if (_isTesting)
+            {
+                <span class="button-spinner"></span>
+            }
+            Test Connection
+        </button>
+        @if (_testResult is not null)
+        {
+            @if (_testResult.IsSuccess)
+            {
+                <span class="test-result test-result--success" role="status">Connection successful</span>
+            }
+            else
+            {
+                <span class="test-result test-result--failure" role="alert">@_testResult.Error.Description</span>
+            }
+        }
+    </div>
+</section>
+
+<section class="settings-section">
+    <h2 class="settings-section-title">TVDB</h2>
+
+    <div class="settings-field">
+        <label for="tvdb-api-key">TVDB API Key</label>
+        <input id="tvdb-api-key" type="password" value="@TvdbApiKey" @onchange="OnTvdbApiKeyChanged" aria-describedby="tvdb-api-key-error" />
+        @if (FieldErrors.TryGetValue(SettingsErrors.InvalidTvdbApiKeyCode, out string? tvdbApiKeyError))
+        {
+            <span id="tvdb-api-key-error" class="field-error" role="alert">@tvdbApiKeyError</span>
+        }
+    </div>
+</section>
+
+<section class="settings-section">
+    <h2 class="settings-section-title">TMDB</h2>
+
+    <div class="settings-field">
+        <label for="tmdb-api-key">TMDB API Key</label>
+        <input id="tmdb-api-key" type="password" value="@TmdbApiKey" @onchange="OnTmdbApiKeyChanged" aria-describedby="tmdb-api-key-error" />
+        @if (FieldErrors.TryGetValue(SettingsErrors.InvalidTmdbApiKeyCode, out string? tmdbApiKeyError))
+        {
+            <span id="tmdb-api-key-error" class="field-error" role="alert">@tmdbApiKeyError</span>
+        }
+    </div>
+</section>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private bool _isTesting;
+    private RuvarrResult? _testResult;
+
+    [Parameter, EditorRequired]
+    public string SonarrBaseAddress { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> SonarrBaseAddressChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string SonarrApiKey { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> SonarrApiKeyChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string TvdbApiKey { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> TvdbApiKeyChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string TmdbApiKey { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> TmdbApiKeyChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string> FieldErrors { get; set; } = new Dictionary<string, string>();
+
+    private Task OnSonarrBaseAddressChanged(ChangeEventArgs e) =>
+        SonarrBaseAddressChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task OnSonarrApiKeyChanged(ChangeEventArgs e) =>
+        SonarrApiKeyChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task OnTvdbApiKeyChanged(ChangeEventArgs e) =>
+        TvdbApiKeyChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task OnTmdbApiKeyChanged(ChangeEventArgs e) =>
+        TmdbApiKeyChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private async Task TestConnection()
+    {
+        if (_isTesting)
+        {
+            return;
+        }
+
+        _isTesting = true;
+        _testResult = null;
+
+        TestSonarrConnectionQuery query = new(SonarrBaseAddress, SonarrApiKey, UseStoredApiKey: SonarrApiKey == "****");
+
+        await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
+        IRequestHandler<TestSonarrConnectionQuery> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<TestSonarrConnectionQuery>>();
+        _testResult = await handler.Handle(query, _cts.Token);
+
+        _isTesting = false;
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}
