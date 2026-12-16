@@ -40,7 +40,7 @@
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.1" />
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.9.2" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.10.0" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
