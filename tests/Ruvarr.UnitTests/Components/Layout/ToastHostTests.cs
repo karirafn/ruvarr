@@ -440,6 +440,28 @@ public sealed class ToastHostTests : BunitContext
             .ShouldBe($"Kraftaflan S01E16 failed. Gave up after {item.RetryCount} tries"));
     }
 
+    [Fact]
+    public async Task LiveRegion_ClearsWhenTheAnnouncedToastLeaves()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.EnqueueSync(1);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent.ShouldBe("Syncing RÚV episodes"));
+
+        // Act
+        _h.CompleteSync(1);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Sync is null ? string.Empty : null);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+        {
+            cut.FindAll(".toast").ShouldBeEmpty();
+            cut.Find("[role=status]").TextContent.ShouldBeEmpty();
+        });
+    }
+
     // The host re-arms its timer from the renderer's thread, so the clock keeps moving until the fade ends.
     private void AssertLeavesOnceTheFadeEnds(IRenderedComponent<ToastHost> cut) => cut.WaitForAssertion(timeout: Wait, assertion: () =>
     {

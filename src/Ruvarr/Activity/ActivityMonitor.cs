@@ -36,6 +36,7 @@ internal sealed class ActivityMonitor(
     private readonly Lock _lock = new();
     private readonly CancellationTokenSource _stopping = new();
     private readonly List<Task> _loops = [];
+    private CancellationToken _stoppingToken;
 
     private DownloadRun? _download;
     private SyncRun? _sync;
@@ -68,6 +69,7 @@ internal sealed class ActivityMonitor(
         }
 
         CancellationToken token = _stopping.Token;
+        _stoppingToken = token;
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadStartedEvent>(token), e => OnDownloadStarted(e.Item), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadProgressUpdatedEvent>(token), _ => OnDownloadProgress(), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadCompletedEvent>(token), e => OnDownloadCompleted(e.Item), token));
@@ -242,7 +244,7 @@ internal sealed class ActivityMonitor(
             await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
             RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
             DateTime since = run.BatchStartedAt.UtcDateTime;
-            count = await dbContext.Set<RuvEpisode>().CountAsync(x => x.Created >= since, _stopping.Token);
+            count = await dbContext.Set<RuvEpisode>().CountAsync(x => x.Created >= since, _stoppingToken);
         }
         catch (OperationCanceledException)
         {
@@ -374,6 +376,8 @@ internal sealed class ActivityMonitor(
         };
     }
 
+    // A failing or stalled sync takes the one sync slot, so a run in progress shows only once the
+    // fault clears; hiding the fault toast hides that slot until then.
     private SyncActivity? BuildSync(DateTimeOffset now)
     {
         JobOutcome? syncOutcome = jobOutcomes.GetOutcome(nameof(RuvEpisodesSyncJob));
