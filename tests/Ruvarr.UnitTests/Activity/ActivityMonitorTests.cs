@@ -1,9 +1,7 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
+
 
 using NSubstitute;
 
-using Ruvarr.Abstractions;
 using Ruvarr.Activity;
 using Ruvarr.Contracts;
 using Ruvarr.Dashboard;
@@ -23,60 +21,33 @@ using Shouldly;
 
 namespace Ruvarr.UnitTests.Activity;
 
-public sealed class ActivityMonitorTests : IAsyncLifetime
+public sealed class ActivityMonitorTests : IAsyncDisposable
 {
-    // Episodes stamp Created from the wall clock, so the manual clock starts just behind it.
-    private readonly ManualTimeProvider _time = new(DateTimeOffset.UtcNow.AddMinutes(-5));
-    private readonly RecordingBroadcaster _broadcaster;
+    private readonly ActivityHarness _h = new();
+    private readonly ManualTimeProvider _time;
+    private readonly ActivityHarness.RecordingBroadcaster _broadcaster;
     private readonly DownloadProgressNotifier _downloads;
     private readonly ProgramRefreshNotifier _sync;
     private readonly JobOutcomeNotifier _jobOutcomes;
-    private readonly ISettingsStore _settings = Substitute.For<ISettingsStore>();
-    private readonly ServiceProvider _services;
     private readonly ActivityMonitor _sut;
 
     public ActivityMonitorTests()
     {
-        _broadcaster = new RecordingBroadcaster(_time);
-        _downloads = new DownloadProgressNotifier(_broadcaster, _time);
-        _sync = new ProgramRefreshNotifier(_time);
-        _jobOutcomes = new JobOutcomeNotifier(_time);
-        _settings.Current.Returns(new RuvarrSettings(
-            SonarrBaseAddress: "http://localhost",
-            SonarrApiKey: "key",
-            TvdbApiKey: "key",
-            TmdbApiKey: "key"));
-
-        string databaseName = Guid.NewGuid().ToString();
-        _services = new ServiceCollection()
-            .AddDbContext<RuvarrDbContext>(o => o.UseInMemoryDatabase(databaseName))
-            .BuildServiceProvider();
-
-        _sut = new ActivityMonitor(
-            _broadcaster,
-            _downloads,
-            _sync,
-            _jobOutcomes,
-            _settings,
-            _services.GetRequiredService<IServiceScopeFactory>(),
-            _time,
-            NullLogger<ActivityMonitor>.Instance);
+        _time = _h.Time;
+        _broadcaster = _h.Broadcaster;
+        _downloads = _h.Downloads;
+        _sync = _h.Sync;
+        _jobOutcomes = _h.JobOutcomes;
+        _sut = _h.Monitor;
     }
 
-    public async ValueTask InitializeAsync() => await _sut.StartAsync(TestContext.Current.CancellationToken);
-
-    public async ValueTask DisposeAsync()
-    {
-        await _sut.StopAsync(CancellationToken.None);
-        await _sut.DisposeAsync();
-        await _services.DisposeAsync();
-    }
+    public ValueTask DisposeAsync() => _h.DisposeAsync();
 
     [Fact]
     public void BurstOfProgressReports_PublishesAtMostOncePerSecond()
     {
         // Arrange
-        StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 100_000_000);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 100_000_000);
         _time.Advance(TimeSpan.FromSeconds(3));
         int before = _broadcaster.Changes.Count;
 
@@ -101,7 +72,7 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     public void DownloadRunningUnderTwoSeconds_IsNotInSnapshot()
     {
         // Arrange
-        StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: null);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: null);
 
         // Act
         _time.Advance(TimeSpan.FromMilliseconds(1999));
@@ -118,7 +89,7 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
             .WithProgram(new RuvProgramBuilder().WithName("Kraftaflan").Build())
             .WithTitle("Þáttur 16")
             .Build();
-        StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), totalSize: 1000);
 
         // Act
         _time.Advance(TimeSpan.FromSeconds(2));
@@ -134,11 +105,11 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        StartDownload(item, totalSize: null);
+        _h.StartDownload(item, totalSize: null);
         _time.Advance(TimeSpan.FromSeconds(1));
 
         // Act
-        CompleteDownload(item);
+        _h.CompleteDownload(item);
         _time.Advance(TimeSpan.FromSeconds(10));
 
         // Assert
@@ -150,13 +121,13 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        StartDownload(item, totalSize: null);
+        _h.StartDownload(item, totalSize: null);
         _downloads.ReportProgress(new FfmpegProgressData(612_000_000, TimeSpan.FromMinutes(1)));
         _sut.OnDownloadProgress();
         _time.Advance(TimeSpan.FromSeconds(151));
 
         // Act
-        CompleteDownload(item);
+        _h.CompleteDownload(item);
         _time.Advance(TimeSpan.FromSeconds(1));
         ActivitySnapshot during = _sut.Current;
         _time.Advance(TimeSpan.FromSeconds(3));
@@ -173,14 +144,14 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     {
         // Arrange
         DownloadQueueItem first = new DownloadQueueItemBuilder().Build();
-        StartDownload(first, totalSize: null);
+        _h.StartDownload(first, totalSize: null);
         _time.Advance(TimeSpan.FromSeconds(2));
         ActivityRunId firstRun = _sut.Current.Download!.RunId;
-        CompleteDownload(first);
+        _h.CompleteDownload(first);
         _time.Advance(TimeSpan.FromSeconds(5));
 
         // Act
-        StartDownload(first, totalSize: null);
+        _h.StartDownload(first, totalSize: null);
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
@@ -224,10 +195,10 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        StartDownload(item, totalSize: null);
+        _h.StartDownload(item, totalSize: null);
         _time.Advance(TimeSpan.FromSeconds(3));
         ActivityRunId run = _sut.Current.Download!.RunId;
-        CompleteDownload(item);
+        _h.CompleteDownload(item);
         _time.Advance(TimeSpan.FromSeconds(10));
         item.MarkFailed("Sonarr import failed");
 
@@ -249,7 +220,7 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
         ActivityRunId failedRun = _sut.Current.Download!.RunId;
 
         // Act
-        StartDownload(item, totalSize: null);
+        _h.StartDownload(item, totalSize: null);
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
@@ -261,12 +232,12 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     public void SyncRunningForTwoSeconds_ShowsProgressAndIsIdentifiedByBatchStart()
     {
         // Arrange
-        EnqueueSync(1, 2, 3, 4);
+        _h.EnqueueSync(1, 2, 3, 4);
         DateTimeOffset batchStartedAt = _sync.BatchStartedAt!.Value;
         _time.Advance(TimeSpan.FromSeconds(30));
 
         // Act
-        CompleteSync(1);
+        _h.CompleteSync(1);
 
         // Assert
         SyncRunning running = _sut.Current.Sync.ShouldBeOfType<SyncRunning>();
@@ -280,11 +251,11 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     public void SyncUnderTwoSeconds_PublishesNothing()
     {
         // Arrange
-        EnqueueSync(1);
+        _h.EnqueueSync(1);
         _time.Advance(TimeSpan.FromSeconds(1));
 
         // Act
-        CompleteSync(1);
+        _h.CompleteSync(1);
         _time.Advance(TimeSpan.FromSeconds(10));
 
         // Assert
@@ -295,17 +266,17 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     public async Task SyncFinishedWithNewEpisodes_ShowsDoneWithTheirCount()
     {
         // Arrange
-        await SeedEpisodesAsync(2);
-        EnqueueSync(1, 2, 3);
+        await _h.SeedEpisodesAsync(2);
+        _h.EnqueueSync(1, 2, 3);
         _time.Advance(TimeSpan.FromSeconds(5));
-        CompleteSync(1);
-        CompleteSync(2);
+        _h.CompleteSync(1);
+        _h.CompleteSync(2);
 
         // Act
-        CompleteSync(3);
+        _h.CompleteSync(3);
 
         // Assert
-        SyncDone done = await WaitForAsync(() => _sut.Current.Sync as SyncDone);
+        SyncDone done = await ActivityHarness.WaitForAsync(() => _sut.Current.Sync as SyncDone);
         done.ProgramCount.ShouldBe(3);
         done.NewEpisodeCount.ShouldBe(2);
     }
@@ -314,14 +285,14 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     public async Task SyncFinishedWithNoNewEpisodes_LeavesWithoutConfirmation()
     {
         // Arrange
-        EnqueueSync(1);
+        _h.EnqueueSync(1);
         _time.Advance(TimeSpan.FromSeconds(5));
 
         // Act
-        CompleteSync(1);
+        _h.CompleteSync(1);
 
         // Assert
-        await WaitForAsync(() => _broadcaster.Changes[^1].Snapshot.Sync is null ? true : (bool?)null);
+        await ActivityHarness.WaitForAsync(() => _broadcaster.Changes[^1].Snapshot.Sync is null ? true : (bool?)null);
         _broadcaster.Changes.ShouldNotContain(c => c.Snapshot.Sync is SyncDone);
     }
 
@@ -354,7 +325,7 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
     public void SettingsNotReady_ShowsNoActivity()
     {
         // Arrange
-        _settings.Current.Returns(new RuvarrSettings(
+        _h.Settings.Current.Returns(new RuvarrSettings(
             SonarrBaseAddress: string.Empty,
             SonarrApiKey: string.Empty,
             TvdbApiKey: string.Empty,
@@ -378,99 +349,7 @@ public sealed class ActivityMonitorTests : IAsyncLifetime
         _broadcaster.Publish(new DownloadFailedEvent(item));
 
         // Assert
-        DownloadFailed failed = await WaitForAsync(() => _sut.Current.Download as DownloadFailed);
+        DownloadFailed failed = await ActivityHarness.WaitForAsync(() => _sut.Current.Download as DownloadFailed);
         failed.Status.ShouldBe(DownloadQueueStatus.Exhausted);
-    }
-
-    private void StartDownload(DownloadQueueItem item, long? totalSize)
-    {
-        _sut.OnDownloadStarted(item);
-        _downloads.StartDownload(item.Episode.Program.Name, item.Episode.Title, item.Episode.SeasonEpisodeLabel, totalSize);
-        _sut.OnDownloadProgress();
-    }
-
-    private void CompleteDownload(DownloadQueueItem item)
-    {
-        item.MarkDownloaded();
-        _downloads.CompleteDownload();
-        _sut.OnDownloadProgress();
-        _sut.OnDownloadCompleted(item);
-    }
-
-    private void EnqueueSync(params int[] ruvIds)
-    {
-        foreach (int ruvId in ruvIds)
-        {
-            _sync.Enqueue(ruvId, $"Program {ruvId}");
-        }
-
-        _sut.OnSyncQueueChanged();
-    }
-
-    private void CompleteSync(int ruvId)
-    {
-        _sync.MarkComplete(ruvId);
-        _sut.OnSyncQueueChanged();
-    }
-
-    private async Task SeedEpisodesAsync(int count)
-    {
-        await using AsyncServiceScope scope = _services.CreateAsyncScope();
-        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
-        RuvProgram program = new RuvProgramBuilder().Build();
-        for (int i = 0; i < count; i++)
-        {
-            dbContext.Set<RuvEpisode>().Add(new RuvEpisodeBuilder().WithProgram(program).Build());
-        }
-
-        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-    }
-
-    private static async Task<T> WaitForAsync<T>(Func<T?> probe)
-    {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
-        while (true)
-        {
-            if (probe() is { } value)
-            {
-                return value;
-            }
-
-            await Task.Delay(10, timeout.Token);
-        }
-    }
-
-    private sealed class RecordingBroadcaster(TimeProvider time) : IDomainEventBroadcaster
-    {
-        private readonly DomainEventBroadcaster _inner = new();
-        private readonly Lock _lock = new();
-        private readonly List<(DateTimeOffset, ActivitySnapshot)> _changes = [];
-
-        public IReadOnlyList<(DateTimeOffset At, ActivitySnapshot Snapshot)> Changes
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return [.. _changes];
-                }
-            }
-        }
-
-        public void Publish<TEvent>(TEvent @event) where TEvent : class
-        {
-            if (@event is ActivityChangedEvent changed)
-            {
-                lock (_lock)
-                {
-                    _changes.Add((time.GetUtcNow(), changed.Snapshot));
-                }
-            }
-
-            _inner.Publish(@event);
-        }
-
-        public IAsyncEnumerable<TEvent> Subscribe<TEvent>(CancellationToken cancellationToken) where TEvent : class =>
-            _inner.Subscribe<TEvent>(cancellationToken);
     }
 }

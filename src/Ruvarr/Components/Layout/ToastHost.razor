@@ -1,0 +1,259 @@
+@* Prerendering would create and dispose a throwaway instance on every navigation request; without
+   it the one interactive instance survives enhanced navigation and keeps its circuit's dismissals. *@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Ruvarr.Abstractions
+@using Ruvarr.Activity
+@inject ActivityMonitor Monitor
+@inject IDomainEventBroadcaster Broadcaster
+@inject ToastDismissals Dismissals
+@inject TimeProvider Time
+@implements IAsyncDisposable
+
+<section class="toast-host" aria-label="Activity">
+    <div class="visually-hidden" role="status" aria-live="polite">@_announcement</div>
+    @foreach (Toast toast in _visible)
+    {
+        <div class="toast toast--@toast.Tone.ToString().ToLowerInvariant() @(IsLeaving(toast) ? "toast--leaving" : "")"
+             @key="toast.Key"
+             @onmouseenter="() => Hold(toast, HoldReason.Hover)"
+             @onmouseleave="() => Release(toast, HoldReason.Hover)"
+             @onfocusin="() => Hold(toast, HoldReason.Focus)"
+             @onfocusout="() => Release(toast, HoldReason.Focus)">
+            <svg class="toast__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                @switch (toast.Icon)
+                {
+                    case ToastIcon.Download:
+                        <path d="M12 4v12" /><path d="m7 11 5 5 5-5" /><path d="M5 20h14" />
+                        break;
+                    case ToastIcon.Sync:
+                        <path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 4v5h-5" />
+                        break;
+                    case ToastIcon.Done:
+                        <path d="m5 12 5 5 9-10" />
+                        break;
+                    default:
+                        <path d="M12 3 2 21h20z" /><path d="M12 10v5" /><path d="M12 18h.01" />
+                        break;
+                }
+            </svg>
+            <a class="toast__link" href="@toast.Href">
+                <span class="toast__title">@toast.Title</span>
+                <span class="toast__meta">@toast.Meta</span>
+            </a>
+            <button type="button" class="toast__x" aria-label="Hide @toast.Title" @onclick="() => Hide(toast)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12" /><path d="M18 6 6 18" />
+                </svg>
+            </button>
+            @if (toast.Bar is { } bar)
+            {
+                <span class="toast__bar"
+                      role="progressbar"
+                      aria-label="@toast.Title"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      aria-valuenow="@bar.Percent"
+                      aria-valuetext="@bar.ValueText">
+                    @if (bar.Percent is { } percent)
+                    {
+                        <span class="toast__fill" style="width: @(percent)%"></span>
+                    }
+                    else
+                    {
+                        <span class="toast__fill toast__fill--indeterminate"></span>
+                    }
+                </span>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    internal static readonly TimeSpan DoneDisplay = ActivityMonitor.DoneWindow;
+    private static readonly TimeSpan LeaveDuration = TimeSpan.FromMilliseconds(200);
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Dictionary<string, DoneClock> _doneClocks = [];
+    private readonly HashSet<string> _announced = [];
+    private readonly Toast?[] _retainedDone = new Toast?[2];
+    private ActivitySnapshot _snapshot = ActivitySnapshot.Idle;
+    private List<Toast> _visible = [];
+    private string _announcement = string.Empty;
+    private ITimer? _timer;
+
+    protected override void OnInitialized()
+    {
+        IAsyncEnumerable<ActivityChangedEvent> changes = Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token);
+        _timer = Time.CreateTimer(_ => InvokeAsync(RecomputeAndRender), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _snapshot = Monitor.Current;
+        Recompute();
+        _ = WatchAsync(changes);
+    }
+
+    private async Task WatchAsync(IAsyncEnumerable<ActivityChangedEvent> changes)
+    {
+        await foreach (ActivityChangedEvent change in changes)
+        {
+            await InvokeAsync(() =>
+            {
+                _snapshot = change.Snapshot;
+                RecomputeAndRender();
+            });
+        }
+    }
+
+    private void RecomputeAndRender()
+    {
+        Recompute();
+        StateHasChanged();
+    }
+
+    private void Recompute()
+    {
+        DateTimeOffset now = Time.GetUtcNow();
+        Toast?[] slots =
+        [
+            _snapshot.Sync is { } sync ? Toast.From(sync) : null,
+            _snapshot.Download is { } download ? Toast.From(download, Time.LocalTimeZone) : null,
+        ];
+
+        List<Toast> visible = [];
+        for (int slot = 0; slot < slots.Length; slot++)
+        {
+            Toast? toast = slots[slot];
+            if (toast is { Tone: ToastTone.Done })
+            {
+                _retainedDone[slot] = toast;
+                _doneClocks.TryAdd(toast.Key, new DoneClock(DoneDisplay, now));
+            }
+            else if (toast is null && _retainedDone[slot] is { } retained)
+            {
+                // The monitor's done window may end while the toast is paused under hover or focus.
+                toast = retained;
+            }
+            else
+            {
+                _retainedDone[slot] = null;
+            }
+
+            if (toast is null || Dismissals.IsHidden(toast.DismissKey))
+            {
+                continue;
+            }
+
+            if (toast.Tone == ToastTone.Done && _doneClocks[toast.Key].Remaining(now) <= -LeaveDuration)
+            {
+                _retainedDone[slot] = null;
+                continue;
+            }
+
+            visible.Add(toast);
+        }
+
+        foreach (Toast toast in visible.Where(t => _announced.Add(t.Key)))
+        {
+            _announcement = toast.Announcement;
+        }
+
+        _visible = visible;
+        ScheduleTimer(now);
+    }
+
+    private void ScheduleTimer(DateTimeOffset now)
+    {
+        TimeSpan? next = null;
+        foreach (Toast toast in _visible.Where(t => t.Tone == ToastTone.Done))
+        {
+            DoneClock clock = _doneClocks[toast.Key];
+            if (clock.IsPaused)
+            {
+                continue;
+            }
+
+            TimeSpan remaining = clock.Remaining(now);
+            TimeSpan due = remaining > TimeSpan.Zero ? remaining : remaining + LeaveDuration;
+            next = next is null || due < next ? due : next;
+        }
+
+        if (next is null)
+        {
+            _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            return;
+        }
+
+        _timer?.Change(TimeSpan.FromTicks(Math.Max(next.Value.Ticks, TimeSpan.TicksPerMillisecond)), Timeout.InfiniteTimeSpan);
+    }
+
+    private bool IsLeaving(Toast toast) =>
+        toast.Tone == ToastTone.Done && _doneClocks[toast.Key].Remaining(Time.GetUtcNow()) <= TimeSpan.Zero;
+
+    private void Hold(Toast toast, HoldReason reason)
+    {
+        if (_doneClocks.TryGetValue(toast.Key, out DoneClock? clock))
+        {
+            clock.Hold(reason, Time.GetUtcNow());
+            Recompute();
+        }
+    }
+
+    private void Release(Toast toast, HoldReason reason)
+    {
+        if (_doneClocks.TryGetValue(toast.Key, out DoneClock? clock))
+        {
+            clock.Release(reason, Time.GetUtcNow());
+            Recompute();
+        }
+    }
+
+    private void Hide(Toast toast)
+    {
+        Dismissals.Hide(toast.DismissKey);
+        Recompute();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync();
+        _cts.Dispose();
+        if (_timer is not null)
+        {
+            await _timer.DisposeAsync();
+        }
+    }
+
+    // Counts down a done toast's display time, stopping while it is hovered or focused (WCAG 2.2.1).
+    private enum HoldReason
+    {
+        Hover,
+        Focus,
+    }
+
+    private sealed class DoneClock(TimeSpan remaining, DateTimeOffset startedAt)
+    {
+        private readonly HashSet<HoldReason> _holds = [];
+        private TimeSpan _banked = remaining;
+        private DateTimeOffset? _runningSince = startedAt;
+
+        public bool IsPaused => _runningSince is null;
+
+        public TimeSpan Remaining(DateTimeOffset now) =>
+            _runningSince is { } since ? _banked - (now - since) : _banked;
+
+        public void Hold(HoldReason reason, DateTimeOffset now)
+        {
+            if (_holds.Add(reason) && _runningSince is not null)
+            {
+                _banked = Remaining(now);
+                _runningSince = null;
+            }
+        }
+
+        public void Release(HoldReason reason, DateTimeOffset now)
+        {
+            if (_holds.Remove(reason) && _holds.Count == 0)
+            {
+                _runningSince = now;
+            }
+        }
+    }
+}

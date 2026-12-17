@@ -1,4 +1,5 @@
 using Bunit;
+using Bunit.TestDoubles;
 
 using NSubstitute;
 
@@ -11,7 +12,11 @@ namespace Ruvarr.UnitTests.Components.Layout;
 
 public sealed class MainLayoutTests : BunitContext
 {
-    public MainLayoutTests() => JSInterop.Mode = JSRuntimeMode.Loose;
+    public MainLayoutTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        ComponentFactories.AddStub<ToastHost>();
+    }
 
     [Fact]
     public void RendersNavDrawer()
@@ -24,6 +29,19 @@ public sealed class MainLayoutTests : BunitContext
 
         // Assert
         cut.FindComponent<NavDrawer>().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void RendersToastHost()
+    {
+        // Arrange
+        RegisterSettingsStore();
+
+        // Act
+        IRenderedComponent<MainLayout> cut = Render<MainLayout>();
+
+        // Assert
+        cut.FindComponents<Stub<ToastHost>>().Count.ShouldBe(1);
     }
 
     private void RegisterSettingsStore()
