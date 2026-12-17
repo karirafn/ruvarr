@@ -11,6 +11,8 @@ namespace Ruvarr.UnitTests.Components.Layout;
 
 public sealed class MainLayoutTests : BunitContext
 {
+    public MainLayoutTests() => JSInterop.Mode = JSRuntimeMode.Loose;
+
     [Fact]
     public void RendersNavDrawer()
     {
