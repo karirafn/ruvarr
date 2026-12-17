@@ -3,6 +3,7 @@
 using Quartz;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Activity;
 using Ruvarr.Dashboard;
 using Ruvarr.Downloads;
 using Ruvarr.Health;
@@ -55,6 +56,7 @@ public static class ServiceCollectionExtensions
         services.AddDashboard();
         services.AddPrograms();
         services.AddDownloads();
+        services.AddActivity();
         services.AddSonarrWebhook();
         services.AddSonarrFolderCheck();
         services.AddHealth();

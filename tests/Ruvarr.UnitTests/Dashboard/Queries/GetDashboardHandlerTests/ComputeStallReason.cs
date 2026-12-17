@@ -1,5 +1,4 @@
 using Ruvarr.Dashboard;
-using Ruvarr.Dashboard.Queries.GetDashboard;
 using Ruvarr.Jobs.Monitoring;
 
 using Shouldly;
@@ -22,7 +21,7 @@ public sealed class ComputeStallReason
             LastError: "test error");
 
         // Act
-        StallReason result = GetDashboardHandler.ComputeStallReason(stalledFor, programRefreshOutcome);
+        StallReason result = EpisodeSyncStall.ComputeReason(stalledFor, programRefreshOutcome);
 
         // Assert
         result.ShouldBe(StallReason.UpstreamRefreshFailing);
@@ -40,7 +39,7 @@ public sealed class ComputeStallReason
             LastError: null);
 
         // Act
-        StallReason result = GetDashboardHandler.ComputeStallReason(stalledFor, programRefreshOutcome);
+        StallReason result = EpisodeSyncStall.ComputeReason(stalledFor, programRefreshOutcome);
 
         // Assert
         result.ShouldBe(StallReason.Unknown);
@@ -58,7 +57,7 @@ public sealed class ComputeStallReason
             LastError: "error");
 
         // Act
-        StallReason result = GetDashboardHandler.ComputeStallReason(stalledFor, programRefreshOutcome);
+        StallReason result = EpisodeSyncStall.ComputeReason(stalledFor, programRefreshOutcome);
 
         // Assert
         result.ShouldBe(StallReason.Unknown);
@@ -71,7 +70,7 @@ public sealed class ComputeStallReason
         TimeSpan stalledFor = TimeSpan.FromHours(3);
 
         // Act
-        StallReason result = GetDashboardHandler.ComputeStallReason(stalledFor, null);
+        StallReason result = EpisodeSyncStall.ComputeReason(stalledFor, null);
 
         // Assert
         result.ShouldBe(StallReason.Unknown);

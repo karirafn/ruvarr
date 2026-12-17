@@ -303,23 +303,13 @@ internal sealed class GetDashboardHandler(
             // Scheduler not started or job not found
         }
 
-        // Stall is judged on ingest completion, not the seconds-apart sync tick. The program refresh
-        // feeds this queue, so the threshold follows its interval and moves when that interval changes.
         DateTimeOffset? lastCompletedAt = programRefreshNotifier.LastCompletedAt;
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        TimeSpan elapsed = now - (lastCompletedAt ?? programRefreshNotifier.StartedAt);
-        TimeSpan threshold = TimeSpan.FromHours(RefreshSchedule.ProgramRefreshIntervalHours * 2);
-
-        // Strict >: elapsed exactly equal to threshold is "within" per AC#4 (LastCompletedAt within
-        // that threshold → no stall warning), so the boundary itself must not stall.
-        TimeSpan? stalledFor = elapsed > threshold ? elapsed : null;
-
-        JobOutcome? programRefreshOutcome = jobOutcomeNotifier.GetOutcome(nameof(RuvProgramRefreshJob));
         JobOutcome? episodeSyncOutcome = jobOutcomeNotifier.GetOutcome(nameof(RuvEpisodesSyncJob));
-        StallReason stallReason = ComputeStallReason(stalledFor, programRefreshOutcome);
-        int upstreamRefreshFailureCount = stallReason == StallReason.UpstreamRefreshFailing
-            ? programRefreshOutcome!.ConsecutiveFailures
-            : 0;
+        EpisodeSyncStall? stall = EpisodeSyncStall.Compute(
+            timeProvider.GetUtcNow(),
+            lastCompletedAt,
+            programRefreshNotifier.StartedAt,
+            jobOutcomeNotifier.GetOutcome(nameof(RuvProgramRefreshJob)));
 
         return new EpisodeSyncCardInfo(
             isRunning,
@@ -330,10 +320,10 @@ internal sealed class GetDashboardHandler(
             programRefreshNotifier.LastRunDuration,
             programRefreshNotifier.LastRunTotal,
             nextFireTimeUtc,
-            stalledFor,
-            Reason: stallReason,
+            stall?.StalledFor,
+            Reason: stall?.Reason ?? StallReason.Unknown,
             Failure: ToFailureInfo(episodeSyncOutcome),
-            UpstreamRefreshFailureCount: upstreamRefreshFailureCount);
+            UpstreamRefreshFailureCount: stall?.UpstreamRefreshFailureCount ?? 0);
     }
 
     private async Task<TvdbSeriesLookupCardInfo> GetTvdbSeriesLookupCardInfoAsync(CancellationToken cancellationToken)
@@ -438,16 +428,6 @@ internal sealed class GetDashboardHandler(
             lastOutcome.TriedUrls,
             lastOutcome.AttemptedAt,
             nextAttemptUtc);
-    }
-
-    internal static StallReason ComputeStallReason(TimeSpan? stalledFor, JobOutcome? programRefreshOutcome)
-    {
-        if (stalledFor is not null && programRefreshOutcome is { ConsecutiveFailures: > 0 })
-        {
-            return StallReason.UpstreamRefreshFailing;
-        }
-
-        return StallReason.Unknown;
     }
 
     private static JobFailureInfo? ToFailureInfo(JobOutcome? outcome)
