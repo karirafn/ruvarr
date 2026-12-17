@@ -79,6 +79,7 @@
     private ActivitySnapshot _snapshot = ActivitySnapshot.Idle;
     private List<Toast> _visible = [];
     private string _announcement = string.Empty;
+    private string? _announcedKey;
     private ITimer? _timer;
 
     protected override void OnInitialized()
@@ -150,13 +151,32 @@
             visible.Add(toast);
         }
 
+        // Emptying the region once its toast leaves lets an identical next announcement be heard.
+        if (_announcedKey is not null && visible.All(t => t.Key != _announcedKey))
+        {
+            _announcement = string.Empty;
+            _announcedKey = null;
+        }
+
         foreach (Toast toast in visible.Where(t => _announced.Add(t.Key)))
         {
             _announcement = toast.Announcement;
+            _announcedKey = toast.Key;
         }
 
+        Forget(slots.Concat(_retainedDone).OfType<Toast>().Select(t => t.Key).ToHashSet());
         _visible = visible;
         ScheduleTimer(now);
+    }
+
+    // A key no longer in the snapshot never returns: each run and state gets a fresh one.
+    private void Forget(HashSet<string> live)
+    {
+        _announced.IntersectWith(live);
+        foreach (string key in _doneClocks.Keys.Where(k => !live.Contains(k)).ToList())
+        {
+            _doneClocks.Remove(key);
+        }
     }
 
     private void ScheduleTimer(DateTimeOffset now)
