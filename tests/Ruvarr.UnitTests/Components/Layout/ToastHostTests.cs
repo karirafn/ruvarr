@@ -1,0 +1,454 @@
+using System.Reflection;
+
+using AngleSharp.Dom;
+
+using Bunit;
+
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+
+using Ruvarr.Abstractions;
+using Ruvarr.Activity;
+using Ruvarr.Components.Layout;
+using Ruvarr.Downloads.Domain;
+using Ruvarr.Infrastructure.FFmpeg;
+using Ruvarr.Jobs;
+using Ruvarr.Programs.Domain;
+using Ruvarr.Testing.Builders;
+using Ruvarr.UnitTests.Activity;
+
+using Shouldly;
+
+namespace Ruvarr.UnitTests.Components.Layout;
+
+public sealed class ToastHostTests : BunitContext
+{
+    private readonly ActivityHarness _h = new();
+
+    public ToastHostTests()
+    {
+        Services.AddSingleton(_h.Monitor);
+        Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
+        Services.AddSingleton<TimeProvider>(_h.Time);
+        Services.AddScoped<ToastDismissals>();
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _h.DisposeAsync();
+    }
+
+    [Fact]
+    public void RendersInteractivelyWithoutPrerendering()
+    {
+        // Act
+        RenderModeAttribute? attribute = typeof(ToastHost).GetCustomAttribute<RenderModeAttribute>();
+
+        // Assert
+        attribute.ShouldNotBeNull();
+        attribute.Mode.ShouldBeOfType<InteractiveServerRenderMode>().Prerender.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void DownloadUnderTwoSeconds_ShowsNoToast()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+
+        // Act
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        cut.FindAll(".toast").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void DownloadOfKnownSize_ShowsPercentRateAndTimeLeft()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+
+        // Act
+        Report(40_000_000);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+        Report(42_000_000);
+        _h.Time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            IElement toast = cut.Find(".toast");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Kraftaflan S01E16");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("42% · 1.9 MB/s · <1 min left");
+            IElement bar = toast.QuerySelector("[role=progressbar]")!;
+            bar.GetAttribute("aria-valuenow").ShouldBe("42");
+            bar.GetAttribute("aria-valuetext").ShouldBe("42%, <1 min left");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/downloads");
+        });
+    }
+
+    [Fact]
+    public void DownloadOfUnknownSize_ShowsBytesWithAnIndeterminateBar()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
+
+        // Act
+        Report(118 * 1024 * 1024);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            IElement toast = cut.Find(".toast");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("118.0 MB");
+            IElement bar = toast.QuerySelector("[role=progressbar]")!;
+            bar.HasAttribute("aria-valuenow").ShouldBeFalse();
+            bar.GetAttribute("aria-valuetext").ShouldBe("118.0 MB downloaded");
+            toast.QuerySelector(".toast__fill--indeterminate").ShouldNotBeNull();
+        });
+    }
+
+    [Fact]
+    public void SyncRunning_ShowsProgramsDoneOfTotalAndTimeLeft()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.EnqueueSync(1, 2, 3, 4);
+        _h.Time.Advance(TimeSpan.FromSeconds(60));
+
+        // Act
+        _h.CompleteSync(1);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            IElement toast = cut.Find(".toast");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Syncing RÚV episodes");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("1 of 4 programs · 4 min left");
+            toast.QuerySelector("[role=progressbar]")!.GetAttribute("aria-valuenow").ShouldBe("25");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/");
+        });
+    }
+
+    [Fact]
+    public void DownloadDone_ShowsGreenSentToSonarrThenLeavesAfterFourSeconds()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = Item("Kraftaflan", "S01E16");
+        _h.StartDownload(item, totalSize: null);
+        Report(612L * 1024 * 1024);
+        _h.Time.Advance(TimeSpan.FromSeconds(151));
+
+        // Act
+        _h.CompleteDownload(item);
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            IElement toast = cut.Find(".toast--done");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Kraftaflan S01E16 sent to Sonarr");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("Downloaded 612.0 MB in 2 min 31 s");
+        });
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => cut.FindAll(".toast").ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void HoveringADoneToast_PausesItsTimer()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = Item("Kraftaflan", "S01E16");
+        _h.StartDownload(item, totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
+        _h.CompleteDownload(item);
+        cut.WaitForAssertion(() => cut.Find(".toast--done"));
+
+        // Act
+        cut.Find(".toast").MouseEnter();
+        _h.Time.Advance(TimeSpan.FromSeconds(30));
+
+        // Assert
+        cut.FindAll(".toast--done").Count.ShouldBe(1);
+        cut.Find(".toast").MouseLeave();
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => cut.FindAll(".toast").ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void FocusingADoneToast_PausesItsTimer()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = Item("Kraftaflan", "S01E16");
+        _h.StartDownload(item, totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
+        _h.CompleteDownload(item);
+        cut.WaitForAssertion(() => cut.Find(".toast--done"));
+
+        // Act
+        cut.Find(".toast").FocusIn();
+        _h.Time.Advance(TimeSpan.FromSeconds(30));
+
+        // Assert
+        cut.FindAll(".toast--done").Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task SyncDone_ShowsProgramAndNewEpisodeCounts()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        await _h.SeedEpisodesAsync(12);
+        _h.EnqueueSync(1, 2, 3);
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
+        _h.CompleteSync(1);
+        _h.CompleteSync(2);
+
+        // Act
+        _h.CompleteSync(3);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Sync as SyncDone);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement toast = cut.Find(".toast--done");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Synced 3 programs");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("12 new episodes");
+        });
+    }
+
+    [Fact]
+    public void DownloadFailed_ShowsRedToastWithRetryTimeAndLinkToDownloads()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = Item("Kraftaflan", "S01E16");
+        _h.Monitor.OnDownloadStarted(item);
+
+        // Act
+        _h.FailDownload(item, "ffmpeg failed");
+
+        // Assert
+        string retryAt = DateTime.SpecifyKind(item.NextRetryAt!.Value, DateTimeKind.Utc).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        cut.WaitForAssertion(() =>
+        {
+            IElement toast = cut.Find(".toast--failed");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Kraftaflan S01E16 failed");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe($"Retrying at {retryAt} · open Downloads");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/downloads");
+            toast.QuerySelector("[role=progressbar]").ShouldBeNull();
+        });
+    }
+
+    [Fact]
+    public void DownloadExhausted_ShowsTriesUsed()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(Episode("Kraftaflan", "S01E16")).Exhausted().Build();
+
+        // Act
+        _h.Monitor.OnDownloadFailed(item);
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find(".toast--failed .toast__meta").TextContent
+            .ShouldBe($"Gave up after {item.RetryCount} tries · open Downloads"));
+    }
+
+    [Fact]
+    public void FailedToast_StaysUntilTheRetryStartsThenRunsAgain()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = Item("Kraftaflan", "S01E16");
+        _h.Monitor.OnDownloadStarted(item);
+        _h.FailDownload(item, "ffmpeg failed");
+        _h.Time.Advance(TimeSpan.FromMinutes(10));
+        cut.WaitForAssertion(() => cut.Find(".toast--failed"));
+
+        // Act
+        _h.StartDownload(item, totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            cut.FindAll(".toast--failed").ShouldBeEmpty();
+            cut.Find(".toast--running .toast__title").TextContent.ShouldBe("Kraftaflan S01E16");
+        });
+    }
+
+    [Fact]
+    public void SyncFailing_ShowsRunsInARowAndLinksToDashboard()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.JobOutcomes.RecordFailure(nameof(RuvEpisodesSyncJob), "boom");
+        _h.JobOutcomes.RecordFailure(nameof(RuvEpisodesSyncJob), "boom");
+        _h.JobOutcomes.RecordFailure(nameof(RuvEpisodesSyncJob), "boom");
+
+        // Act
+        _h.Time.Advance(TimeSpan.FromSeconds(60));
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            IElement toast = cut.Find(".toast--failed");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Episode sync failing");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("3 runs in a row · open Dashboard");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/");
+        });
+    }
+
+    [Fact]
+    public void SyncStalled_ShowsTimeSinceTheLastFinishedSync()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+
+        // Act
+        _h.Time.Advance(TimeSpan.FromHours(3));
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            IElement toast = cut.Find(".toast--failed");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Episode sync stalled");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("No sync finished in 3 h 0 min · open Dashboard");
+        });
+    }
+
+    [Fact]
+    public void SyncStalledWhileProgramRefreshFails_NamesTheUpstreamFailure()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.JobOutcomes.RecordFailure(nameof(RuvProgramRefreshJob), "boom");
+        _h.JobOutcomes.RecordFailure(nameof(RuvProgramRefreshJob), "boom");
+
+        // Act
+        _h.Time.Advance(TimeSpan.FromHours(3));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find(".toast--failed .toast__meta").TextContent
+            .ShouldBe("Program refresh failing 2 runs in a row · open Dashboard"));
+    }
+
+    [Fact]
+    public void HidingARunningToast_HidesThatRunButNotItsFailure()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = Item("Kraftaflan", "S01E16");
+        _h.StartDownload(item, totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+        cut.WaitForAssertion(() => cut.Find(".toast--running"));
+
+        // Act
+        cut.Find(".toast__x").Click();
+
+        // Assert
+        cut.FindAll(".toast").ShouldBeEmpty();
+        _h.FailDownload(item, "ffmpeg failed");
+        cut.WaitForAssertion(() => cut.Find(".toast--failed"));
+    }
+
+    [Fact]
+    public void HiddenRun_StaysHiddenForANewHostInTheSameCircuit()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> first = Render<ToastHost>();
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+        first.WaitForAssertion(() => first.Find(".toast--running"));
+        first.Find(".toast__x").Click();
+
+        // Act
+        IRenderedComponent<ToastHost> second = Render<ToastHost>();
+
+        // Assert
+        second.FindAll(".toast").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void NextRunAfterAHiddenOne_ShowsAgain()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem first = Item("Kraftaflan", "S01E16");
+        _h.StartDownload(first, totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+        cut.WaitForAssertion(() => cut.Find(".toast--running"));
+        cut.Find(".toast__x").Click();
+        _h.CompleteDownload(first);
+        _h.Time.Advance(TimeSpan.FromSeconds(10));
+
+        // Act
+        _h.StartDownload(Item("Kraftaflan", "S01E17"), totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find(".toast--running .toast__title").TextContent.ShouldBe("Kraftaflan S01E17"));
+    }
+
+    [Fact]
+    public async Task LiveRegion_AnnouncesTheStartButNotProgressTicks()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+        await cut.WaitForAssertionAsync(() => cut.Find("[role=status]").TextContent.ShouldBe("Downloading Kraftaflan S01E16"));
+        int renders = cut.RenderCount;
+
+        // Act
+        Report(50_000_000);
+        _h.Time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        await cut.WaitForStateAsync(() => cut.RenderCount > renders);
+        IElement status = cut.Find("[role=status]");
+        status.GetAttribute("aria-live").ShouldBe("polite");
+        status.TextContent.ShouldBe("Downloading Kraftaflan S01E16");
+        cut.Find(".toast").QuerySelector("[aria-live]").ShouldBeNull();
+    }
+
+    [Fact]
+    public void LiveRegion_AnnouncesTheFailure()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(Episode("Kraftaflan", "S01E16")).Exhausted().Build();
+
+        // Act
+        _h.Monitor.OnDownloadFailed(item);
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find("[role=status]").TextContent
+            .ShouldBe($"Kraftaflan S01E16 failed. Gave up after {item.RetryCount} tries"));
+    }
+
+    private void Report(long bytes)
+    {
+        _h.Downloads.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.Zero));
+        _h.Monitor.OnDownloadProgress();
+    }
+
+    private static DownloadQueueItem Item(string programName, string title) =>
+        new DownloadQueueItemBuilder().WithEpisode(Episode(programName, title)).Build();
+
+    // Unmatched episodes fall back to their title, so the title stands in for SxxEyy here.
+    private static RuvEpisode Episode(string programName, string title) => new RuvEpisodeBuilder()
+        .WithProgram(new RuvProgramBuilder().WithName(programName).Build())
+        .WithTitle(title)
+        .Build();
+}
