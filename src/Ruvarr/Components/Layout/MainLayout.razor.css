@@ -7,7 +7,7 @@
     background: color-mix(in oklch, var(--color-status-waiting) 10%, transparent);
     border: 1px solid color-mix(in oklch, var(--color-status-waiting) 40%, transparent);
     border-radius: var(--radius-md);
-    color: var(--color-status-waiting);
+    color: var(--color-text);
     font-size: var(--text-sm);
 }
 
@@ -19,15 +19,14 @@
 }
 
 .setup-banner__link {
-    color: var(--color-status-waiting);
+    color: var(--color-text);
     text-decoration: underline;
     font-weight: 500;
     margin-left: auto;
 }
 
 .setup-banner__link:hover {
-    color: var(--color-text);
-    text-decoration: underline;
+    text-decoration-thickness: 2px;
 }
 
 .setup-banner__link:focus-visible {
