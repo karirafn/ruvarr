@@ -123,7 +123,9 @@ internal sealed class ActivityMonitor(
     {
         lock (_lock)
         {
-            if (downloadNotifier.IsDownloading)
+            // Only a start ends a failure: progress events arrive on their own reader thread and
+            // can trail the failure, and some failure paths leave IsDownloading set.
+            if (downloadNotifier.IsDownloading && _download is not { Phase: DownloadPhase.Failed })
             {
                 if (_download is not { Phase: DownloadPhase.Running })
                 {

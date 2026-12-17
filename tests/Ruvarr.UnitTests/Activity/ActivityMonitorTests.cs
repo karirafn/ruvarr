@@ -210,6 +210,23 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     }
 
     [Fact]
+    public void ProgressHandledAfterAFailure_KeepsTheFailure()
+    {
+        // Arrange
+        DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(item, totalSize: null);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        ActivityRunId run = _sut.Current.Download!.RunId;
+        _h.FailDownload(item, "move to completed failed");
+
+        // Act
+        _sut.OnDownloadProgress();
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadFailed>().RunId.ShouldBe(run);
+    }
+
+    [Fact]
     public void RetryStartingAfterFailure_BecomesARunningDownloadAgain()
     {
         // Arrange
