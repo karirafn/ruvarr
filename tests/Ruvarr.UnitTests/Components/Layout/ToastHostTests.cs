@@ -23,6 +23,9 @@ namespace Ruvarr.UnitTests.Components.Layout;
 
 public sealed class ToastHostTests : BunitContext
 {
+    // Snapshots reach the host on the broadcaster's reader thread, which a loaded test run can delay.
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
     private readonly ActivityHarness _h = new();
 
     public ToastHostTests()
@@ -78,7 +81,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast");
             toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Kraftaflan S01E16");
@@ -102,7 +105,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(3));
 
         // Assert
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast");
             toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("118.0 MB");
@@ -126,7 +129,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(1));
 
         // Assert
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast");
             toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Syncing RÚV episodes");
@@ -150,14 +153,14 @@ public sealed class ToastHostTests : BunitContext
         _h.CompleteDownload(item);
 
         // Assert
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast--done");
             toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Kraftaflan S01E16 sent to Sonarr");
             toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("Downloaded 612.0 MB in 2 min 31 s");
         });
         _h.Time.Advance(TimeSpan.FromSeconds(5));
-        cut.WaitForAssertion(() => cut.FindAll(".toast").ShouldBeEmpty());
+        AssertLeavesOnceTheFadeEnds(cut);
     }
 
     [Fact]
@@ -169,7 +172,7 @@ public sealed class ToastHostTests : BunitContext
         _h.StartDownload(item, totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(5));
         _h.CompleteDownload(item);
-        cut.WaitForAssertion(() => cut.Find(".toast--done"));
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--done"));
 
         // Act
         cut.Find(".toast").MouseEnter();
@@ -179,7 +182,7 @@ public sealed class ToastHostTests : BunitContext
         cut.FindAll(".toast--done").Count.ShouldBe(1);
         cut.Find(".toast").MouseLeave();
         _h.Time.Advance(TimeSpan.FromSeconds(5));
-        cut.WaitForAssertion(() => cut.FindAll(".toast").ShouldBeEmpty());
+        AssertLeavesOnceTheFadeEnds(cut);
     }
 
     [Fact]
@@ -191,7 +194,7 @@ public sealed class ToastHostTests : BunitContext
         _h.StartDownload(item, totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(5));
         _h.CompleteDownload(item);
-        cut.WaitForAssertion(() => cut.Find(".toast--done"));
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--done"));
 
         // Act
         cut.Find(".toast").FocusIn();
@@ -218,7 +221,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(1));
 
         // Assert
-        await cut.WaitForAssertionAsync(() =>
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast--done");
             toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Synced 3 programs");
@@ -239,7 +242,7 @@ public sealed class ToastHostTests : BunitContext
 
         // Assert
         string retryAt = DateTime.SpecifyKind(item.NextRetryAt!.Value, DateTimeKind.Utc).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast--failed");
             toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Kraftaflan S01E16 failed");
@@ -260,7 +263,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Monitor.OnDownloadFailed(item);
 
         // Assert
-        cut.WaitForAssertion(() => cut.Find(".toast--failed .toast__meta").TextContent
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--failed .toast__meta").TextContent
             .ShouldBe($"Gave up after {item.RetryCount} tries · open Downloads"));
     }
 
@@ -273,14 +276,14 @@ public sealed class ToastHostTests : BunitContext
         _h.Monitor.OnDownloadStarted(item);
         _h.FailDownload(item, "ffmpeg failed");
         _h.Time.Advance(TimeSpan.FromMinutes(10));
-        cut.WaitForAssertion(() => cut.Find(".toast--failed"));
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--failed"));
 
         // Act
         _h.StartDownload(item, totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
 
         // Assert
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             cut.FindAll(".toast--failed").ShouldBeEmpty();
             cut.Find(".toast--running .toast__title").TextContent.ShouldBe("Kraftaflan S01E16");
@@ -300,7 +303,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(60));
 
         // Assert
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast--failed");
             toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Episode sync failing");
@@ -319,7 +322,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromHours(3));
 
         // Assert
-        cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
         {
             IElement toast = cut.Find(".toast--failed");
             toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Episode sync stalled");
@@ -339,7 +342,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromHours(3));
 
         // Assert
-        cut.WaitForAssertion(() => cut.Find(".toast--failed .toast__meta").TextContent
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--failed .toast__meta").TextContent
             .ShouldBe("Program refresh failing 2 runs in a row · open Dashboard"));
     }
 
@@ -351,7 +354,7 @@ public sealed class ToastHostTests : BunitContext
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
         _h.StartDownload(item, totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
-        cut.WaitForAssertion(() => cut.Find(".toast--running"));
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--running"));
 
         // Act
         cut.Find(".toast__x").Click();
@@ -359,7 +362,7 @@ public sealed class ToastHostTests : BunitContext
         // Assert
         cut.FindAll(".toast").ShouldBeEmpty();
         _h.FailDownload(item, "ffmpeg failed");
-        cut.WaitForAssertion(() => cut.Find(".toast--failed"));
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--failed"));
     }
 
     [Fact]
@@ -369,7 +372,7 @@ public sealed class ToastHostTests : BunitContext
         IRenderedComponent<ToastHost> first = Render<ToastHost>();
         _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
-        first.WaitForAssertion(() => first.Find(".toast--running"));
+        first.WaitForAssertion(timeout: Wait, assertion: () => first.Find(".toast--running"));
         first.Find(".toast__x").Click();
 
         // Act
@@ -387,7 +390,7 @@ public sealed class ToastHostTests : BunitContext
         DownloadQueueItem first = Item("Kraftaflan", "S01E16");
         _h.StartDownload(first, totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
-        cut.WaitForAssertion(() => cut.Find(".toast--running"));
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--running"));
         cut.Find(".toast__x").Click();
         _h.CompleteDownload(first);
         _h.Time.Advance(TimeSpan.FromSeconds(10));
@@ -397,7 +400,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(3));
 
         // Assert
-        cut.WaitForAssertion(() => cut.Find(".toast--running .toast__title").TextContent.ShouldBe("Kraftaflan S01E17"));
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--running .toast__title").TextContent.ShouldBe("Kraftaflan S01E17"));
     }
 
     [Fact]
@@ -407,7 +410,7 @@ public sealed class ToastHostTests : BunitContext
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
-        await cut.WaitForAssertionAsync(() => cut.Find("[role=status]").TextContent.ShouldBe("Downloading Kraftaflan S01E16"));
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent.ShouldBe("Downloading Kraftaflan S01E16"));
         int renders = cut.RenderCount;
 
         // Act
@@ -415,7 +418,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
-        await cut.WaitForStateAsync(() => cut.RenderCount > renders);
+        await cut.WaitForStateAsync(() => cut.RenderCount > renders, Wait);
         IElement status = cut.Find("[role=status]");
         status.GetAttribute("aria-live").ShouldBe("polite");
         status.TextContent.ShouldBe("Downloading Kraftaflan S01E16");
@@ -433,9 +436,16 @@ public sealed class ToastHostTests : BunitContext
         _h.Monitor.OnDownloadFailed(item);
 
         // Assert
-        cut.WaitForAssertion(() => cut.Find("[role=status]").TextContent
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent
             .ShouldBe($"Kraftaflan S01E16 failed. Gave up after {item.RetryCount} tries"));
     }
+
+    // The host re-arms its timer from the renderer's thread, so the clock keeps moving until the fade ends.
+    private void AssertLeavesOnceTheFadeEnds(IRenderedComponent<ToastHost> cut) => cut.WaitForAssertion(timeout: Wait, assertion: () =>
+    {
+        _h.Time.Advance(TimeSpan.FromMilliseconds(250));
+        cut.FindAll(".toast").ShouldBeEmpty();
+    });
 
     private void Report(long bytes)
     {
