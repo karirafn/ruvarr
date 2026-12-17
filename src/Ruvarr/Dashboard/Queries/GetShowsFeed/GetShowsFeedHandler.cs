@@ -1,0 +1,111 @@
+using System.Globalization;
+
+using Microsoft.EntityFrameworkCore;
+
+using Ruvarr.Abstractions;
+using Ruvarr.Programs.Domain;
+
+namespace Ruvarr.Dashboard.Queries.GetShowsFeed;
+
+internal sealed class GetShowsFeedHandler(RuvarrDbContext dbContext, TimeProvider timeProvider)
+    : IRequestHandler<GetShowsFeedQuery, ShowsFeed>
+{
+    internal const int WindowDays = 7;
+
+    public async Task<ShowsFeed> Handle(GetShowsFeedQuery request, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        DateTime cutoff = now.UtcDateTime - TimeSpan.FromDays(WindowDays);
+        DateOnly today = DashboardFormat.LocalDate(now, timeProvider.LocalTimeZone);
+
+        IReadOnlyList<FeedDay> yourShows = await GetYourShowsAsync(cutoff, cancellationToken);
+        IReadOnlyList<NewProgram> newOnRuv = await GetNewOnRuvAsync(cutoff, cancellationToken);
+
+        return new ShowsFeed(today, yourShows, newOnRuv);
+    }
+
+    private async Task<IReadOnlyList<FeedDay>> GetYourShowsAsync(DateTime cutoff, CancellationToken cancellationToken)
+    {
+        List<RuvEpisode> episodes = await dbContext.Set<RuvEpisode>()
+            .AsSplitQuery()
+            .Include(e => e.Program)
+            .Include(e => e.TvdbEpisodes)
+            .Include(e => e.DownloadQueueItems)
+            .Where(e => e.Program.IsMonitored)
+            .Where(e => e.Created >= cutoff)
+            .ToListAsync(cancellationToken);
+
+        TimeZoneInfo zone = timeProvider.LocalTimeZone;
+
+        return episodes
+            .GroupBy(e => DashboardFormat.LocalDate(new DateTimeOffset(DateTime.SpecifyKind(e.Created, DateTimeKind.Utc)), zone))
+            .OrderByDescending(day => day.Key)
+            .Select(day => new FeedDay(
+                day.Key,
+                [.. day
+                    .GroupBy(e => e.Program.RuvId)
+                    .OrderByDescending(p => p.Max(e => e.Created))
+                    .ThenBy(p => p.First().Program.Name, StringComparer.CurrentCulture)
+                    .Select(p => ToFeedProgram(p.First().Program, p))]))
+            .ToList();
+    }
+
+    private static FeedProgram ToFeedProgram(RuvProgram program, IEnumerable<RuvEpisode> episodes) =>
+        new(
+            program.RuvId,
+            program.Name,
+            program.ImageUrl,
+            [.. episodes
+                .OrderByDescending(e => e.TvdbEpisodes.Count == 0 ? -1 : e.TvdbEpisodes.Max(t => t.SeasonNumber))
+                .ThenByDescending(e => e.TvdbEpisodes.Count == 0 ? -1 : e.TvdbEpisodes.Max(t => t.EpisodeNumber))
+                .ThenByDescending(e => e.FirstRun)
+                .Select(e => new FeedEpisode(
+                    e.RuvId,
+                    EpisodeLabel(e),
+                    e.Title,
+                    EpisodeProgressRule.From(
+                        e.TvdbEpisodes.Count > 0,
+                        [.. e.DownloadQueueItems.Select(d => d.Status)],
+                        e.SonarrStatus)))]);
+
+    // One feed line per RÚV episode: a multi-episode match in one season reads as a range (S01E29–30).
+    internal static string? EpisodeLabel(RuvEpisode episode)
+    {
+        List<TvdbEpisode> ordered = [.. episode.TvdbEpisodes.OrderBy(t => t.SeasonNumber).ThenBy(t => t.EpisodeNumber)];
+        if (ordered.Count < 2 || ordered.Any(t => t.SeasonNumber != ordered[0].SeasonNumber))
+        {
+            return episode.SeasonEpisodeLabel;
+        }
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"S{ordered[0].SeasonNumber:D2}E{ordered[0].EpisodeNumber:D2}–{ordered[^1].EpisodeNumber:D2}");
+    }
+
+    private async Task<IReadOnlyList<NewProgram>> GetNewOnRuvAsync(DateTime cutoff, CancellationToken cancellationToken)
+    {
+        var programs = await dbContext.Set<RuvProgram>()
+            .Where(p => p.Created >= cutoff)
+            .OrderByDescending(p => p.Created)
+            .Select(p => new
+            {
+                p.RuvId,
+                p.Name,
+                p.ImageUrl,
+                p.HasMultipleEpisodes,
+                HasSeries = p.Series != null,
+                HasMovie = p.Movie != null,
+                p.IsMonitored,
+            })
+            .ToListAsync(cancellationToken);
+
+        return programs
+            .Select(p => new NewProgram(
+                p.RuvId,
+                p.Name,
+                p.ImageUrl,
+                p.HasMultipleEpisodes,
+                NewProgram.ActionFor(p.HasSeries, p.HasMovie, p.IsMonitored)))
+            .ToList();
+    }
+}

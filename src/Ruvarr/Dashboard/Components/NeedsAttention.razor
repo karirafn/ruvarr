@@ -1,0 +1,173 @@
+@namespace Ruvarr.Dashboard.Components
+@using Ruvarr.Abstractions
+@using Ruvarr.Dashboard.Queries.GetNeedsAttention
+@using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
+@using Ruvarr.Downloads.Events
+@using Ruvarr.Programs.Events
+@using Ruvarr.SonarrFolderCheck
+@using Ruvarr.SonarrWebhook
+@inherits DashboardSection<GetNeedsAttentionQuery, NeedsAttentionList>
+@inject TimeProvider Clock
+
+@if (Data is null)
+{
+    <div class="needs needs--loading" role="status" aria-label="Loading needs you">
+        <span class="skeleton needs__skeleton"></span>
+        <span class="skeleton needs__skeleton"></span>
+    </div>
+}
+else if (!Data.IsAllClear)
+{
+    <section class="needs" aria-labelledby="needs-heading">
+        <h2 class="dashboard-heading" id="needs-heading">Needs you <span class="dashboard-count">@Data.Items.Count</span></h2>
+        <ul class="needs__list">
+            @foreach (NeedsAttentionItem item in Data.Items)
+            {
+                <li class="need @(item.IsFailing ? "need--failing" : "need--waiting")">
+                    @switch (item)
+                    {
+                        case JobFailingItem job:
+                            <div class="need__text">
+                                <p class="need__title">@job.Job.DisplayName() failing</p>
+                                <p class="need__why">
+                                    @Runs(job.Failure.ConsecutiveFailures) in a row@(string.IsNullOrEmpty(job.Failure.LastError) ? "" : $" · {job.Failure.LastError}")
+                                </p>
+                            </div>
+                            <button type="button" class="need__action need__action--link" @onclick="() => OnShowStage.InvokeAsync(job.Job.Stage())">Details</button>
+                            break;
+
+                        case EpisodeSyncStalledItem stalled:
+                            <div class="need__text">
+                                <p class="need__title">Episode sync stalled</p>
+                                <p class="need__why">
+                                    @if (stalled.Reason == StallReason.UpstreamRefreshFailing)
+                                    {
+                                        @:Program refresh failing (@Runs(stalled.UpstreamRefreshFailureCount))
+                                    }
+                                    else
+                                    {
+                                        @:No completion for @DashboardFormat.FormatDuration(stalled.StalledFor)
+                                    }
+                                </p>
+                            </div>
+                            <button type="button" class="need__action need__action--link" @onclick="() => OnShowStage.InvokeAsync(PipelineStage.Ruv)">Details</button>
+                            break;
+
+                        case SonarrWebhookFailingItem { Status: SonarrWebhookStatus.SonarrUnreachable }:
+                            <div class="need__text">
+                                <p class="need__title">Webhook registration failing &mdash; Sonarr unreachable</p>
+                                <p class="need__why">Could not connect to Sonarr. Check the Sonarr URL and API key in Settings.</p>
+                            </div>
+                            <a class="need__action need__action--link" href="/settings">Settings</a>
+                            break;
+
+                        case SonarrWebhookFailingItem webhook:
+                            <div class="need__text">
+                                <p class="need__title">Webhook registration failing &mdash; Sonarr could not reach Ruvarr</p>
+                                <p class="need__why">
+                                    @if (webhook.TriedUrls.Count == 1)
+                                    {
+                                        @:Sonarr could not reach Ruvarr at <code class="need__code">@webhook.TriedUrls[0].AbsoluteUri</code>. Make sure Ruvarr is reachable from the Sonarr host.
+                                    }
+                                    else if (webhook.TriedUrls.Count > 1)
+                                    {
+                                        @:Sonarr could not reach Ruvarr at any of @webhook.TriedUrls.Count addresses tried. Make sure Ruvarr is reachable from the Sonarr host.
+                                    }
+                                    else
+                                    {
+                                        @:Ruvarr is not listening on a plain HTTP address to offer Sonarr.
+                                    }
+                                </p>
+                            </div>
+                            <button type="button" class="need__action need__action--link" @onclick="() => OnShowStage.InvokeAsync(PipelineStage.Sonarr)">Details</button>
+                            break;
+
+                        case SonarrFolderCheckFailingItem folder:
+                            <div class="need__text">
+                                <p class="need__title">Sonarr can't see Ruvarr's download folder</p>
+                                <p class="need__why">
+                                    Ruvarr asked Sonarr to scan <code class="need__code">@folder.Check.Folder</code>, and Sonarr did not find Ruvarr's files there.
+                                    Mount the downloads share at the same container path in both Ruvarr and Sonarr.
+                                </p>
+                            </div>
+                            <button type="button" class="need__action need__action--link" @onclick="() => OnShowStage.InvokeAsync(PipelineStage.Sonarr)">Details</button>
+                            break;
+
+                        case DownloadExhaustedItem exhausted:
+                            <div class="need__text">
+                                <p class="need__title">@exhausted.EpisodeName</p>
+                                <p class="need__why">Download gave up after @exhausted.Tries @(exhausted.Tries == 1 ? "try" : "tries")</p>
+                                @if (_retryErrors.TryGetValue(exhausted.EpisodeRuvId, out string? retryError))
+                                {
+                                    <p class="need__error" role="alert">@retryError</p>
+                                }
+                            </div>
+                            <button type="button" class="need__action" disabled="@_retrying.Contains(exhausted.EpisodeRuvId)" @onclick="() => RetryAsync(exhausted.EpisodeRuvId)">Retry</button>
+                            break;
+
+                        case DownloadRetryingItem retrying:
+                            <div class="need__text">
+                                <p class="need__title">@retrying.EpisodeName</p>
+                                <p class="need__why">Download failed · retrying @(retrying.NextRetryAtUtc is { } at ? $"at {DashboardFormat.FormatClock(at, Clock.LocalTimeZone)}" : "soon")</p>
+                            </div>
+                            break;
+
+                        case UnmatchedEpisodesItem unmatched:
+                            <div class="need__text">
+                                <p class="need__title">@unmatched.ProgramName</p>
+                                <p class="need__why">@unmatched.EpisodeCount @(unmatched.EpisodeCount == 1 ? "episode" : "episodes") won't match</p>
+                            </div>
+                            <a class="need__action" href="/program/@unmatched.ProgramRuvId">Match</a>
+                            break;
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    private static readonly TimeSpan Refresh = TimeSpan.FromMinutes(1);
+
+    private readonly HashSet<string> _retrying = [];
+    private readonly Dictionary<string, string> _retryErrors = [];
+
+    [Parameter]
+    public EventCallback<bool> OnAllClearChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<PipelineStage> OnShowStage { get; set; }
+
+    protected override TimeSpan? RefreshInterval => Refresh;
+
+    protected override void WatchChanges()
+    {
+        Watch<DownloadStartedEvent>();
+        Watch<DownloadCompletedEvent>();
+        Watch<DownloadFailedEvent>();
+        Watch<DownloadRetryScheduledEvent>();
+        Watch<DownloadDismissedEvent>();
+        Watch<EpisodeMatchedEvent>();
+        Watch<ProgramMatchedTvdbEvent>();
+        Watch<SonarrWebhookReconciledEvent>();
+        Watch<SonarrFolderCheckedEvent>();
+    }
+
+    protected override Task OnLoadedAsync(NeedsAttentionList data) => OnAllClearChanged.InvokeAsync(data.IsAllClear);
+
+    private async Task RetryAsync(string episodeRuvId)
+    {
+        _retrying.Add(episodeRuvId);
+        _retryErrors.Remove(episodeRuvId);
+        RuvarrResult result = await SendAsync(new RetryDownloadQueueItemCommand(episodeRuvId));
+        _retrying.Remove(episodeRuvId);
+        if (result.IsFailure)
+        {
+            _retryErrors[episodeRuvId] = result.Error.Description;
+        }
+
+        await ReloadAsync();
+    }
+
+    private static string Runs(int count) => count == 1 ? "1 run" : $"{count} runs";
+}

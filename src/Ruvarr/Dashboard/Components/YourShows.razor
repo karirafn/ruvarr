@@ -1,0 +1,106 @@
+@namespace Ruvarr.Dashboard.Components
+@using Ruvarr.Dashboard.Queries.GetShowsFeed
+@using Ruvarr.Downloads.Events
+@using Ruvarr.Programs.Events
+@using Ruvarr.Abstractions
+@using Ruvarr.Contracts
+@inherits DashboardSection<GetShowsFeedQuery, ShowsFeed>
+
+<section class="shows" aria-labelledby="shows-heading">
+    <h2 class="dashboard-heading" id="shows-heading">
+        Your shows
+        @if (Data is { YourShows.Count: > 0 })
+        {
+            int programs = Data.YourShows.SelectMany(d => d.Programs).Select(p => p.RuvId).Distinct().Count();
+            <span class="dashboard-count">@programs @(programs == 1 ? "program" : "programs") this week</span>
+        }
+    </h2>
+
+    @if (Data is null)
+    {
+        <div class="shows__loading" role="status" aria-label="Loading your shows">
+            @for (int i = 0; i < 3; i++)
+            {
+                <div class="show show--skeleton">
+                    <span class="skeleton shows__skeleton-thumb"></span>
+                    <span class="shows__skeleton-lines">
+                        <span class="skeleton shows__skeleton-line"></span>
+                        <span class="skeleton shows__skeleton-line shows__skeleton-line--short"></span>
+                    </span>
+                </div>
+            }
+        </div>
+    }
+    else if (Data.YourShows.Count == 0)
+    {
+        <p class="dashboard-empty">No new episodes of your shows this week. <a href="/programs">Browse programs</a></p>
+    }
+    else
+    {
+        @foreach (FeedDay day in Data.YourShows)
+        {
+            bool showAllPrograms = _expandedDays.Contains(day.Date);
+            IEnumerable<FeedProgram> programs = showAllPrograms ? day.Programs : day.Programs.Take(ProgramsPerDay);
+            <section class="day" aria-label="@DashboardFormat.FormatDayHeader(day.Date, Data.Today)">
+                <h3 class="day__head">
+                    @DashboardFormat.FormatDayHeader(day.Date, Data.Today)
+                    <small class="day__count">@day.EpisodeCount @(day.EpisodeCount == 1 ? "episode" : "episodes")</small>
+                </h3>
+                <ul class="day__programs">
+                    @foreach (FeedProgram program in programs)
+                    {
+                        (DateOnly, int) key = (day.Date, program.RuvId);
+                        bool showAllEpisodes = _expandedPrograms.Contains(key);
+                        <li class="show">
+                            <span class="show__thumb"><ProgramThumb ImageUrl="program.ImageUrl" /></span>
+                            <div class="show__body">
+                                <a class="show__name" href="/program/@program.RuvId">@program.Name</a>
+                                <ul class="show__episodes">
+                                    @foreach (FeedEpisode episode in showAllEpisodes ? program.Episodes : program.Episodes.Take(EpisodesPerProgram))
+                                    {
+                                        <li class="ep">
+                                            <span class="ep__se">@episode.SeasonEpisodeLabel</span>
+                                            <span class="ep__title">@episode.Title</span>
+                                            <EpisodeTrack Progress="episode.Progress" />
+                                        </li>
+                                    }
+                                </ul>
+                                @if (!showAllEpisodes && program.Episodes.Count > EpisodesPerProgram)
+                                {
+                                    <button type="button" class="dashboard-more" @onclick="() => _expandedPrograms.Add(key)">+ @(program.Episodes.Count - EpisodesPerProgram) more</button>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+                @if (!showAllPrograms && day.Programs.Count > ProgramsPerDay)
+                {
+                    int hidden = day.Programs.Count - ProgramsPerDay;
+                    <button type="button" class="dashboard-more" @onclick="() => _expandedDays.Add(day.Date)">@hidden more @(hidden == 1 ? "program" : "programs")</button>
+                }
+            </section>
+        }
+    }
+</section>
+
+@code {
+    internal const int EpisodesPerProgram = 3;
+    internal const int ProgramsPerDay = 6;
+
+    private readonly HashSet<DateOnly> _expandedDays = [];
+    private readonly HashSet<(DateOnly, int)> _expandedPrograms = [];
+
+    protected override void WatchChanges()
+    {
+        // New episodes land while the episode sync drains its queue; the debounce waits for it to settle.
+        Watch<QueueChangedEvent<ProgramRefreshQueueItemSummary>>();
+        Watch<EpisodeMatchedEvent>();
+        Watch<ProgramMatchedTvdbEvent>();
+        Watch<ProgramMatchedTmdbEvent>();
+        Watch<DownloadStartedEvent>();
+        Watch<DownloadCompletedEvent>();
+        Watch<DownloadFailedEvent>();
+        Watch<DownloadRetryScheduledEvent>();
+        Watch<DownloadDismissedEvent>();
+    }
+}

@@ -2,6 +2,12 @@ using Ruvarr.Jobs.Monitoring;
 
 namespace Ruvarr.Dashboard;
 
+public enum StallReason
+{
+    Unknown,
+    UpstreamRefreshFailing,
+}
+
 internal sealed record EpisodeSyncStall(TimeSpan StalledFor, StallReason Reason, int UpstreamRefreshFailureCount)
 {
     // Stall is judged on ingest completion, not the seconds-apart sync tick. The program refresh

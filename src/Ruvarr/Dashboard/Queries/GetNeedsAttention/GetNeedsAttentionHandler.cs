@@ -1,0 +1,105 @@
+using Microsoft.EntityFrameworkCore;
+
+using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
+using Ruvarr.Dashboard.Queries.GetPipelineHealth;
+using Ruvarr.Downloads.Domain;
+using Ruvarr.Jobs.Monitoring;
+using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
+using Ruvarr.SonarrFolderCheck;
+using Ruvarr.SonarrWebhook;
+
+namespace Ruvarr.Dashboard.Queries.GetNeedsAttention;
+
+internal sealed class GetNeedsAttentionHandler(
+    RuvarrDbContext dbContext,
+    ProgramRefreshNotifier programRefreshNotifier,
+    JobOutcomeNotifier jobOutcomeNotifier,
+    SonarrWebhookHealth sonarrWebhookHealth,
+    SonarrFolderCheckHealth sonarrFolderCheckHealth,
+    ISettingsStore settingsStore,
+    TimeProvider timeProvider)
+    : IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList>
+{
+    public async Task<NeedsAttentionList> Handle(GetNeedsAttentionQuery request, CancellationToken cancellationToken)
+    {
+        List<NeedsAttentionItem> items = [];
+
+        foreach (PipelineJob job in PipelineJobExtensions.All)
+        {
+            if (JobFailureInfo.From(jobOutcomeNotifier.GetOutcome(job.JobKey().Name)) is { } failure)
+            {
+                items.Add(new JobFailingItem(job, failure));
+            }
+        }
+
+        EpisodeSyncStall? stall = EpisodeSyncStall.Compute(
+            timeProvider.GetUtcNow(),
+            programRefreshNotifier.LastCompletedAt,
+            programRefreshNotifier.StartedAt,
+            jobOutcomeNotifier.GetOutcome(PipelineJob.ProgramRefresh.JobKey().Name));
+        if (stall is not null)
+        {
+            items.Add(new EpisodeSyncStalledItem(stall.StalledFor, stall.Reason, stall.UpstreamRefreshFailureCount));
+        }
+
+        SonarrWebhookCardInfo webhook = GetPipelineHealthHandler.ToSonarrWebhookCard(
+            settingsStore.Current.IsSonarrConfigured,
+            sonarrWebhookHealth.LastOutcome,
+            nextAttemptUtc: null);
+        if (webhook.Status is SonarrWebhookStatus.SonarrUnreachable or SonarrWebhookStatus.CallbackUnreachable)
+        {
+            items.Add(new SonarrWebhookFailingItem(webhook.Status, webhook.TriedUrls));
+        }
+
+        if (sonarrFolderCheckHealth.LastResult is { Status: SonarrFolderCheckStatus.Failing } failingCheck)
+        {
+            items.Add(new SonarrFolderCheckFailingItem(failingCheck));
+        }
+
+        items.AddRange(await GetFailedDownloadsAsync(cancellationToken));
+        items.AddRange(await GetUnmatchedEpisodesAsync(cancellationToken));
+
+        return new NeedsAttentionList(items);
+    }
+
+    private async Task<IEnumerable<NeedsAttentionItem>> GetFailedDownloadsAsync(CancellationToken cancellationToken)
+    {
+        List<DownloadQueueItem> failed = await dbContext.Set<DownloadQueueItem>()
+            .Include(x => x.Episode).ThenInclude(e => e.Program)
+            .Include(x => x.Episode).ThenInclude(e => e.TvdbEpisodes)
+            .Where(x => x.Status == DownloadQueueStatus.Exhausted || x.Status == DownloadQueueStatus.Failed)
+            .ToListAsync(cancellationToken);
+
+        return failed
+            .OrderBy(x => x.Status == DownloadQueueStatus.Exhausted ? 0 : 1)
+            .ThenByDescending(x => x.Created)
+            .Select(x =>
+            {
+                string name = $"{x.Episode.Program.Name} {x.Episode.SeasonEpisodeLabel ?? x.Episode.Title}";
+                return x.Status == DownloadQueueStatus.Exhausted
+                    ? (NeedsAttentionItem)new DownloadExhaustedItem(x.Episode.RuvId, name, x.RetryCount)
+                    : new DownloadRetryingItem(x.Episode.RuvId, name, x.NextRetryAt);
+            });
+    }
+
+    private async Task<IEnumerable<NeedsAttentionItem>> GetUnmatchedEpisodesAsync(CancellationToken cancellationToken)
+    {
+        var candidates = await dbContext.Set<RuvEpisode>()
+            .Where(e => e.Program.IsMonitored)
+            .Where(e => e.Program.HasMissingEpisodes)
+            .Where(e => e.Program.Series != null)
+            .Where(e => e.TvdbEpisodes.Count == 0)
+            .Select(e => new { e.Program.RuvId, e.Program.Name, e.Title })
+            .ToListAsync(cancellationToken);
+
+        return candidates
+            .Where(e => !RuvProgram.IsGenericEpisodeTitle(e.Title))
+            .GroupBy(e => new { e.RuvId, e.Name })
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key.Name, StringComparer.CurrentCulture)
+            .Select(g => new UnmatchedEpisodesItem(g.Key.RuvId, g.Key.Name, g.Count()));
+    }
+}

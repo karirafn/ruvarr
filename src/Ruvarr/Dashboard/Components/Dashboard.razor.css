@@ -1,0 +1,60 @@
+/* The wrapper is the query container: a container query styles descendants only. */
+.dashboard {
+    container-type: inline-size;
+}
+
+.dashboard__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-5);
+}
+
+.dashboard__head h1 {
+    margin: 0;
+}
+
+.dashboard__all-clear {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-stretch: 85%;
+}
+
+.dashboard__dot {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+    background: var(--color-status-done);
+}
+
+.dashboard__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+}
+
+.dashboard__needs--clear {
+    display: none;
+}
+
+.dashboard__side {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+}
+
+@container (min-width: 900px) {
+    .dashboard__grid {
+        grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+    }
+
+    .dashboard__needs {
+        grid-column: 1 / -1;
+    }
+}

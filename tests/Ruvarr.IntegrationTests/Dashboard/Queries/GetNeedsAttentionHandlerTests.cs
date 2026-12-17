@@ -1,0 +1,131 @@
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+
+using Ruvarr.Abstractions;
+using Ruvarr.Dashboard;
+using Ruvarr.Dashboard.Queries.GetNeedsAttention;
+using Ruvarr.Jobs.Monitoring;
+using Ruvarr.Programs.Domain;
+using Ruvarr.Testing.Builders;
+
+using Shouldly;
+
+namespace Ruvarr.IntegrationTests.Dashboard.Queries;
+
+public sealed class GetNeedsAttentionHandlerTests(IntegrationTestFactory factory) : IClassFixture<IntegrationTestFactory>, IAsyncLifetime
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+
+    public async ValueTask InitializeAsync() => await factory.ResetDatabaseAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task IsAllClear_WhenNothingNeedsAttention()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        result.IsAllClear.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task CountsUnmatchedEpisodesPerMonitoredProgram_SkippingGenericTitlesAndOtherPrograms()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram missing = Series(3001, "Konráð og Baldur", monitored: true, hasMissing: true);
+        missing.TryAddEpisode("a", new Uri("http://test.com"), "Jólin", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        missing.TryAddEpisode("b", new Uri("http://test.com"), "Vond lykt", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        missing.TryAddEpisode("generic", new Uri("http://test.com"), "Þáttur 3 af 10", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        missing.TryAddEpisode("matched", new Uri("http://test.com"), "Mótmæli", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        missing.Episodes.Single(e => e.RuvId == "matched").Match(401, 1, 1, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+        RuvProgram notMissing = Series(3002, "All there", monitored: true, hasMissing: false);
+        notMissing.TryAddEpisode("c", new Uri("http://test.com"), "Saga", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        RuvProgram notMonitored = Series(3003, "Not mine", monitored: false, hasMissing: true);
+        notMonitored.TryAddEpisode("d", new Uri("http://test.com"), "Önnur saga", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        dbContext.AddRange(missing, notMissing, notMonitored);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        result.Items.ShouldBe([new UnmatchedEpisodesItem(3001, "Konráð og Baldur", 2)]);
+    }
+
+    [Fact]
+    public async Task ListsExhaustedDownloadsBeforeRetryingOnes()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram program = Series(3101, "Kraftaflan", monitored: true, hasMissing: false);
+        program.TryAddEpisode("retrying", new Uri("http://test.com"), "Kraftafmæli", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        program.TryAddEpisode("exhausted", new Uri("http://test.com"), "Hernaðaraðgerð", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        program.Episodes.Single(e => e.RuvId == "exhausted").Match(501, 1, 16, SonarrStatuses.Missing(501), MatchOrigin.Automatic);
+        dbContext.Add(program);
+        dbContext.AddRange(
+            new DownloadQueueItemBuilder().WithEpisode(program.Episodes.Single(e => e.RuvId == "retrying")).Failed("timeout").Build(),
+            new DownloadQueueItemBuilder().WithEpisode(program.Episodes.Single(e => e.RuvId == "exhausted")).Exhausted().Build());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        result.Items.Count.ShouldBe(2);
+        DownloadExhaustedItem exhausted = result.Items[0].ShouldBeOfType<DownloadExhaustedItem>();
+        exhausted.EpisodeName.ShouldBe("Kraftaflan S01E16");
+        exhausted.EpisodeRuvId.ShouldBe("exhausted");
+        DownloadRetryingItem retrying = result.Items[1].ShouldBeOfType<DownloadRetryingItem>();
+        retrying.EpisodeName.ShouldBe("Kraftaflan Kraftafmæli");
+        retrying.NextRetryAtUtc.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task NamesEachFailingJobWithItsLastError()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        JobOutcomeNotifier outcomes = app.Services.GetRequiredService<JobOutcomeNotifier>();
+        outcomes.RecordFailure("TvdbEpisodeLookupJob", "TVDB timed out");
+        outcomes.RecordFailure("TvdbEpisodeLookupJob", "TVDB timed out");
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        JobFailingItem failing = result.Items.ShouldHaveSingleItem().ShouldBeOfType<JobFailingItem>();
+        failing.Job.ShouldBe(PipelineJob.TvdbEpisodeLookup);
+        failing.Failure.ConsecutiveFailures.ShouldBe(2);
+        failing.Failure.LastError.ShouldBe("TVDB timed out");
+    }
+
+    private static RuvProgram Series(int ruvId, string name, bool monitored, bool hasMissing)
+    {
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithName(name).WithMultipleEpisodes().Build();
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(ruvId + 7000).Build());
+        program.SetMonitoredStatus(monitored);
+        program.SetHasMissingEpisodes(hasMissing);
+        return program;
+    }
+
+    private static IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList> Handler(AsyncServiceScope scope) =>
+        scope.ServiceProvider.GetRequiredService<IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList>>();
+}

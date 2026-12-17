@@ -1,0 +1,116 @@
+@namespace Ruvarr.Dashboard.Components
+@using Ruvarr.Abstractions
+@using Ruvarr.Activity
+@using Ruvarr.Dashboard.Queries.GetShowsFeed
+@implements IDisposable
+@inject ActivityMonitor Activity
+@inject IDomainEventBroadcaster Broadcaster
+
+@{
+    string text = Text;
+}
+<span class="track track--@Kind" role="img" aria-label="@text">
+    <span class="track__steps" aria-hidden="true">
+        <span class="track__dot track__dot--done"></span>
+        <span class="track__seg @(Progress == EpisodeProgress.NotMatched ? "track__seg--todo" : "")"></span>
+        <span class="track__dot @(Progress == EpisodeProgress.NotMatched ? "track__dot--todo" : "track__dot--done")"></span>
+        @switch (Progress)
+        {
+            case EpisodeProgress.ViaRuvarr or EpisodeProgress.AlreadyInSonarr:
+                <span class="track__seg"></span>
+                <span class="track__dot track__dot--in"></span>
+                break;
+            case EpisodeProgress.Downloading:
+                <span class="track__seg track__seg--fill" style="--track-fill: @(_percent ?? 0)%"></span>
+                <span class="track__dot track__dot--todo"></span>
+                break;
+            case EpisodeProgress.DownloadFailed:
+                <span class="track__seg track__seg--failed"></span>
+                <span class="track__dot track__dot--todo"></span>
+                break;
+            default:
+                <span class="track__seg track__seg--todo"></span>
+                <span class="track__dot track__dot--todo"></span>
+                break;
+        }
+    </span>
+    <span class="track__label">@text</span>
+</span>
+
+@code {
+    private CancellationTokenSource? _watching;
+    private int? _percent;
+
+    [Parameter, EditorRequired]
+    public EpisodeProgress Progress { get; set; }
+
+    private string Kind => Progress.ToString().ToLowerInvariant();
+
+    private string Text => Progress switch
+    {
+        EpisodeProgress.NotMatched => "not matched",
+        EpisodeProgress.Downloading => _percent is { } percent ? $"downloading {percent}%" : "downloading",
+        EpisodeProgress.DownloadFailed => "download failed",
+        EpisodeProgress.ViaRuvarr => "via Ruvarr",
+        EpisodeProgress.AlreadyInSonarr => "already in Sonarr",
+        _ => "waiting for Sonarr",
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (Progress != EpisodeProgress.Downloading)
+        {
+            StopWatching();
+            _percent = null;
+            return;
+        }
+
+        if (_watching is not null)
+        {
+            return;
+        }
+
+        // The feed knows which episode downloads; ActivityMonitor knows how far, at most once a second.
+        _watching = new CancellationTokenSource();
+        IAsyncEnumerable<ActivityChangedEvent> changes = Broadcaster.Subscribe<ActivityChangedEvent>(_watching.Token);
+        _percent = PercentOf(Activity.Current);
+        _ = WatchAsync(changes, _watching.Token);
+    }
+
+    internal static int? PercentOf(ActivitySnapshot snapshot) =>
+        snapshot.Download is DownloadRunning { TotalSize: > 0 } running
+            ? (int)Math.Clamp(running.BytesDownloaded * 100 / running.TotalSize.Value, 0, 100)
+            : null;
+
+    private async Task WatchAsync(IAsyncEnumerable<ActivityChangedEvent> changes, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (ActivityChangedEvent change in changes.WithCancellation(cancellationToken))
+            {
+                int? percent = PercentOf(change.Snapshot);
+                if (percent != _percent)
+                {
+                    await InvokeAsync(() =>
+                    {
+                        _percent = percent;
+                        StateHasChanged();
+                    });
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Track left the download state or was removed
+        }
+    }
+
+    private void StopWatching()
+    {
+        _watching?.Cancel();
+        _watching?.Dispose();
+        _watching = null;
+    }
+
+    public void Dispose() => StopWatching();
+}

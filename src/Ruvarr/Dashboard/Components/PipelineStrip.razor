@@ -1,0 +1,209 @@
+@namespace Ruvarr.Dashboard.Components
+@using Ruvarr.Abstractions
+@using Ruvarr.Contracts
+@using Ruvarr.Dashboard.Queries.GetPipelineHealth
+@using Ruvarr.Downloads.Events
+@using Ruvarr.SonarrFolderCheck
+@using Ruvarr.SonarrWebhook
+@inherits DashboardSection<GetPipelineHealthQuery, PipelineHealth>
+
+<section class="strip" aria-labelledby="strip-heading" @onkeydown="OnKeyDown">
+    <h2 class="dashboard-heading" id="strip-heading">System</h2>
+    <div class="strip__stages">
+        @foreach (PipelineStage stage in Stages)
+        {
+            StageStatus status = Data?.StatusOf(stage) ?? StageStatus.Unknown;
+            <button type="button"
+                    class="stage stage--@status.ToString().ToLowerInvariant()"
+                    aria-expanded="@(_open == stage ? "true" : "false")"
+                    aria-controls="strip-panel"
+                    @ref="_buttons[(int)stage]"
+                    @onclick="() => Toggle(stage)">
+                <span class="stage__dot" aria-hidden="true"></span>
+                @stage.DisplayName()<span class="visually-hidden">, @StatusText(status)</span>
+            </button>
+        }
+    </div>
+
+    @if (Data is null)
+    {
+        <span class="skeleton strip__skeleton" role="status" aria-label="Loading system status"></span>
+    }
+
+    @if (_open is { } openStage)
+    {
+        <div class="strip__panel" id="strip-panel" role="region" aria-label="@openStage.DisplayName() details">
+            @if (Data is null)
+            {
+                <p class="strip__note">Loading&hellip;</p>
+            }
+            else
+            {
+                @switch (openStage)
+                {
+                    case PipelineStage.Ruv:
+                        @JobPanel(PipelineJob.ProgramRefresh, Data.ProgramRefresh.LastRunAt, Data.ProgramRefresh.NextRunAt,
+                            ("Queued last run", Data.ProgramRefresh.LastQueuedCount?.ToString() ?? "—"), Data.ProgramRefresh.Failure)
+                        @JobPanel(PipelineJob.EpisodeSync, Data.EpisodeSync.LastCompletedAt, Data.EpisodeSync.NextRunAt,
+                            ("Pending", Data.EpisodeSync.PendingCount.ToString()), Data.EpisodeSync.Failure)
+                        @if (Data.EpisodeSync.Stall is { } stall)
+                        {
+                            <p class="strip__error">
+                                @if (stall.Reason == StallReason.UpstreamRefreshFailing)
+                                {
+                                    @:Stalled &mdash; program refresh failing (@stall.UpstreamRefreshFailureCount @(stall.UpstreamRefreshFailureCount == 1 ? "run" : "runs"))
+                                }
+                                else
+                                {
+                                    @:Stalled &mdash; no completion for @DashboardFormat.FormatDuration(stall.StalledFor)
+                                }
+                            </p>
+                        }
+                        break;
+
+                    case PipelineStage.Matching:
+                        @JobPanel(PipelineJob.TvdbSeriesLookup, Data.TvdbSeriesLookup.LastRunAt, Data.TvdbSeriesLookup.NextRunAt,
+                            ("Pending", Data.TvdbSeriesLookup.PendingCount.ToString()), Data.TvdbSeriesLookup.Failure)
+                        @JobPanel(PipelineJob.TvdbEpisodeLookup, Data.TvdbEpisodeLookup.LastRunAt, Data.TvdbEpisodeLookup.NextRunAt,
+                            ("Pending", Data.TvdbEpisodeLookup.PendingCount.ToString()), Data.TvdbEpisodeLookup.Failure)
+                        break;
+
+                    case PipelineStage.Download:
+                        @JobPanel(PipelineJob.Download, Data.Download.LastDownloadedAt, Data.Download.NextRunAt,
+                            ("Pending", $"{Data.Download.PendingCount} · {Data.Download.RetryingCount} retrying · {Data.Download.ExhaustedCount} gave up"), Data.Download.Failure)
+                        break;
+
+                    case PipelineStage.Sonarr:
+                        @if (Data.SonarrWebhook.Status == SonarrWebhookStatus.NotConfigured)
+                        {
+                            <p class="strip__note">Set the Sonarr URL and API key in <a href="/settings">Settings</a> to register the webhook.</p>
+                        }
+                        <div class="strip__job">
+                            <h3 class="strip__job-name">Webhook <span class="strip__job-state">@WebhookText(Data.SonarrWebhook.Status)</span></h3>
+                            <dl class="strip__details">
+                                <dt>Last run</dt><dd>@DashboardFormat.FormatTimestamp(Data.SonarrWebhook.LastAttemptAt)</dd>
+                                <dt>Next run</dt><dd>@DashboardFormat.FormatNextRun(Data.SonarrWebhook.NextAttemptUtc)</dd>
+                                <dt>Callback URL</dt><dd class="strip__url">@(Data.SonarrWebhook.CallbackUrl?.AbsoluteUri ?? "—")</dd>
+                                @if (Data.SonarrWebhook.TriedUrls.Count > 0)
+                                {
+                                    <dt>Tried URLs</dt>
+                                    <dd>
+                                        <ul class="strip__urls">
+                                            @foreach (Uri tried in Data.SonarrWebhook.TriedUrls)
+                                            {
+                                                <li class="strip__url">@tried.AbsoluteUri</li>
+                                            }
+                                        </ul>
+                                    </dd>
+                                }
+                            </dl>
+                        </div>
+                        <div class="strip__job">
+                            <h3 class="strip__job-name">Folder check <span class="strip__job-state">@FolderCheckText(Data.SonarrFolderCheck.Status)</span></h3>
+                            <dl class="strip__details">
+                                <dt>Last run</dt><dd>@DashboardFormat.FormatTimestamp(Data.SonarrFolderCheck.LastCheck?.CheckedAt)</dd>
+                                <dt>Next run</dt><dd>@DashboardFormat.FormatNextRun(Data.SonarrFolderCheck.NextCheckUtc)</dd>
+                                <dt>Folder</dt><dd class="strip__url">@(Data.SonarrFolderCheck.LastCheck?.Folder ?? "—")</dd>
+                            </dl>
+                            @if (Data.SonarrFolderCheck.Status == SonarrFolderCheckStatus.Unknown)
+                            {
+                                <p class="strip__note">Ruvarr checks this folder once Sonarr is configured and reachable.</p>
+                            }
+                        </div>
+                        break;
+                }
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly PipelineStage[] Stages = Enum.GetValues<PipelineStage>();
+    private static readonly TimeSpan Refresh = TimeSpan.FromMinutes(1);
+
+    private readonly ElementReference[] _buttons = new ElementReference[Stages.Length];
+    private PipelineStage? _open;
+
+    protected override TimeSpan? RefreshInterval => Refresh;
+
+    protected override void WatchChanges()
+    {
+        Watch<QueueChangedEvent<ProgramRefreshQueueItemSummary>>();
+        Watch<QueueChangedEvent<TvdbSeriesLookupQueueItemSummary>>();
+        Watch<QueueChangedEvent<TvdbEpisodeLookupQueueItemSummary>>();
+        Watch<DownloadStartedEvent>();
+        Watch<DownloadCompletedEvent>();
+        Watch<DownloadFailedEvent>();
+        Watch<DownloadRetryScheduledEvent>();
+        Watch<DownloadDismissedEvent>();
+        Watch<SonarrWebhookReconciledEvent>();
+        Watch<SonarrFolderCheckedEvent>();
+    }
+
+    public async Task OpenAsync(PipelineStage stage)
+    {
+        _open = stage;
+        StateHasChanged();
+        await _buttons[(int)stage].FocusAsync();
+    }
+
+    private void Toggle(PipelineStage stage) => _open = _open == stage ? null : stage;
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key != "Escape" || _open is not { } open)
+        {
+            return;
+        }
+
+        _open = null;
+        await _buttons[(int)open].FocusAsync();
+    }
+
+    private static string StatusText(StageStatus status) => status switch
+    {
+        StageStatus.Healthy => "healthy",
+        StageStatus.Running => "running",
+        StageStatus.Waiting => "waiting",
+        StageStatus.Failing => "failing",
+        _ => "unknown",
+    };
+
+    private static string WebhookText(SonarrWebhookStatus status) => status switch
+    {
+        SonarrWebhookStatus.Registered => "Registered",
+        SonarrWebhookStatus.Pending => "Pending",
+        SonarrWebhookStatus.NotConfigured => "Not configured",
+        _ => "Failing",
+    };
+
+    private static string FolderCheckText(SonarrFolderCheckStatus status) => status switch
+    {
+        SonarrFolderCheckStatus.Passing => "Passing",
+        SonarrFolderCheckStatus.Failing => "Failing",
+        _ => "Unknown",
+    };
+
+    private static RenderFragment JobPanel(
+        PipelineJob job,
+        DateTimeOffset? lastRun,
+        DateTimeOffset? nextRun,
+        (string Label, string Value) pending,
+        JobFailureInfo? failure) => __builder =>
+    {
+        <div class="strip__job">
+            <h3 class="strip__job-name">@job.DisplayName()</h3>
+            <dl class="strip__details">
+                <dt>Last run</dt><dd>@DashboardFormat.FormatTimestamp(lastRun)</dd>
+                <dt>Next run</dt><dd>@DashboardFormat.FormatNextRun(nextRun)</dd>
+                <dt>@pending.Label</dt><dd>@pending.Value</dd>
+            </dl>
+            @if (failure is not null)
+            {
+                <p class="strip__error">
+                    Failing &mdash; @failure.ConsecutiveFailures consecutive @(failure.ConsecutiveFailures == 1 ? "run" : "runs")@(string.IsNullOrEmpty(failure.LastError) ? "" : $": {failure.LastError}")
+                </p>
+            }
+        </div>
+    };
+}

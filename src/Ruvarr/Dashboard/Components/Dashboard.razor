@@ -1,109 +1,41 @@
 @page "/"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @namespace Ruvarr.Dashboard.Components
-@implements IAsyncDisposable
-@using Ruvarr.Abstractions
-@using Ruvarr.Contracts
-@using Ruvarr.Dashboard.Queries.GetDashboard
-@using Ruvarr.Downloads.Events
-@using Ruvarr.Programs.Events
-@using Ruvarr.SonarrFolderCheck
-@using Ruvarr.SonarrWebhook
-@inject IServiceScopeFactory ScopeFactory
-@inject IDomainEventBroadcaster Broadcaster
 
-<h1>Dashboard</h1>
+<div class="dashboard">
+    <header class="dashboard__head">
+        <h1>Dashboard</h1>
+        @if (_isAllClear)
+        {
+            <span class="dashboard__all-clear"><span class="dashboard__dot" aria-hidden="true"></span>All clear</span>
+        }
+    </header>
 
-@if (_data is null)
-{
-    <div class="spinner" role="status" aria-label="Loading"></div>
-}
-else
-{
-    <ProgramStatisticsRow Statistics="_data.Statistics.Programs" />
-    <EpisodeStatisticsRow Statistics="_data.Statistics.Episodes" />
-    <ProgramRefreshCard Info="_data.ProgramRefresh" />
-    <EpisodeSyncCard Info="_data.EpisodeSync" />
-    <TvdbSeriesLookupCard Info="_data.TvdbSeriesLookup" />
-    <TvdbEpisodeLookupCard Info="_data.TvdbEpisodeLookup" />
-    <DownloadCard Info="_data.Download" />
-    <SonarrFolderCheckCard Info="_data.SonarrFolderCheck" />
-    <SonarrWebhookCard Info="_data.SonarrWebhook" />
-    <RecentlyAddedEpisodesSection Episodes="_data.RecentlyAddedEpisodes" />
-    <RequiresTranslationSection Episodes="_data.RequiresTranslationEpisodes" />
-    <LikelyDownloadedOnceMatchedSection Episodes="_data.LikelyDownloadedOnceMatchedEpisodes" />
-}
+    <div class="dashboard__grid">
+        <div class="dashboard__needs @(_isAllClear ? "dashboard__needs--clear" : "")">
+            <NeedsAttention OnAllClearChanged="OnAllClearChanged" OnShowStage="ShowStageAsync" />
+        </div>
+        <div class="dashboard__shows">
+            <YourShows />
+        </div>
+        <div class="dashboard__side">
+            <NewOnRuv />
+            <PipelineStrip @ref="_strip" />
+        </div>
+    </div>
+</div>
 
 @code {
-    private const int DebounceDelayMs = 500;
+    private bool _isAllClear;
+    private PipelineStrip? _strip;
 
-    private DashboardData? _data;
-    private readonly CancellationTokenSource _cts = new();
-    private CancellationTokenSource? _debounceTokenSource;
+    private void OnAllClearChanged(bool isAllClear) => _isAllClear = isAllClear;
 
-    protected override Task OnInitializedAsync()
+    private async Task ShowStageAsync(PipelineStage stage)
     {
-        _ = LoadDataAsync();
-        _ = WatchAsync(Broadcaster.Subscribe<ProgramCreatedEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<ProgramMatchedTvdbEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<EpisodeMatchedEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<DownloadCompletedEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<DownloadProgressUpdatedEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<QueueChangedEvent<TvdbSeriesLookupQueueItemSummary>>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<QueueChangedEvent<TvdbEpisodeLookupQueueItemSummary>>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<SonarrWebhookReconciledEvent>(_cts.Token));
-        _ = WatchAsync(Broadcaster.Subscribe<SonarrFolderCheckedEvent>(_cts.Token));
-        return Task.CompletedTask;
-    }
-
-    private async Task LoadDataAsync()
-    {
-        await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
-        IRequestHandler<GetDashboardQuery, DashboardData> handler =
-            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetDashboardQuery, DashboardData>>();
-        _data = await handler.Handle(new GetDashboardQuery(), _cts.Token);
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task WatchAsync<T>(IAsyncEnumerable<T> events) where T : class
-    {
-        await foreach (T _ in events)
+        if (_strip is not null)
         {
-            await DebouncedLoadDataAsync();
+            await _strip.OpenAsync(stage);
         }
-    }
-
-    private async Task DebouncedLoadDataAsync()
-    {
-        if (_debounceTokenSource is not null)
-        {
-            await _debounceTokenSource.CancelAsync();
-            _debounceTokenSource.Dispose();
-        }
-        _debounceTokenSource = new CancellationTokenSource();
-
-        try
-        {
-            await Task.Delay(DebounceDelayMs, _debounceTokenSource.Token);
-            await LoadDataAsync();
-        }
-        catch (OperationCanceledException)
-        {
-            // Debounce reset or component disposed, discard
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_debounceTokenSource is not null)
-        {
-            await _debounceTokenSource.CancelAsync();
-            _debounceTokenSource.Dispose();
-        }
-        await _cts.CancelAsync();
-        _cts.Dispose();
     }
 }
