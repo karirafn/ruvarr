@@ -34,6 +34,29 @@ body {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+    position: sticky;
+    inset-block-start: 0;
+    block-size: 100vh;
+    overflow-y: auto;
+}
+
+.build-version {
+    margin-block-start: auto;
+    padding: 0.75rem 1.25rem 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.5);
+    text-decoration: none;
+}
+
+a.build-version:hover {
+    color: #fff;
+    text-decoration: underline;
+}
+
+.build-version:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: 1px;
 }
 
 .nav-link {
@@ -1072,6 +1095,12 @@ dialog input[type="number"]:focus {
         border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     }
 
+    .mobile-topbar .build-version {
+        margin-block-start: 0;
+        margin-inline-start: auto;
+        padding: 0;
+    }
+
     .mobile-topbar__title {
         font-size: 1rem;
         font-weight: 600;
@@ -1245,6 +1274,12 @@ dialog input[type="number"]:focus {
 }
 
 @media (pointer: coarse) {
+    a.build-version {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
+
     .nav-link {
         min-height: 44px;
         display: flex;
