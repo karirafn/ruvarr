@@ -1,0 +1,59 @@
+.track {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-stretch: 85%;
+    white-space: nowrap;
+}
+
+.track__steps {
+    display: inline-flex;
+    align-items: center;
+}
+
+.track__dot {
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: var(--color-accent);
+}
+
+.track__dot--in {
+    background: var(--color-status-done);
+}
+
+.track__dot--todo {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--color-text-muted);
+}
+
+.track__seg {
+    position: relative;
+    inline-size: 18px;
+    block-size: 2px;
+    background: var(--color-accent);
+}
+
+.track__seg--todo,
+.track__seg--fill {
+    background: color-mix(in oklch, var(--color-text-muted) 35%, transparent);
+}
+
+.track__seg--fill::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--track-fill, 0%);
+    background: var(--color-accent);
+}
+
+.track__seg--failed {
+    background: var(--color-status-failing);
+}
+
+.track--downloadfailed .track__label {
+    color: var(--color-status-failing);
+}

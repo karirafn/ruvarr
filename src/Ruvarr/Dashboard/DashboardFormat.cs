@@ -4,29 +4,6 @@ namespace Ruvarr.Dashboard;
 
 internal static class DashboardFormat
 {
-    internal static double GetProgressPercent(EpisodeSyncCardInfo info)
-    {
-        int total = info.CompletedCount + info.Depth;
-        return total == 0 ? 0 : (double)info.CompletedCount / total * 100;
-    }
-
-    internal static TimeSpan? GetEta(EpisodeSyncCardInfo info)
-    {
-        if (!info.IsRunning || info.LastRunDuration is null)
-        {
-            return null;
-        }
-
-        int total = info.CompletedCount + info.Depth;
-        if (total == 0)
-        {
-            return null;
-        }
-
-        double remaining = 1.0 - (double)info.CompletedCount / total;
-        return info.LastRunDuration.Value * remaining;
-    }
-
     internal static string FormatDuration(TimeSpan duration)
     {
         if (duration.TotalHours >= 1)
@@ -40,16 +17,6 @@ internal static class DashboardFormat
         }
 
         return $"{(int)duration.TotalSeconds}s";
-    }
-
-    internal static double GetDownloadPercent(DownloadCardInfo download)
-    {
-        if (download.TotalSize is null or 0 || download.BytesDownloaded is null)
-        {
-            return 0;
-        }
-
-        return (double)download.BytesDownloaded.Value / download.TotalSize.Value * 100;
     }
 
     internal static string FormatBytes(long bytes)
@@ -81,4 +48,25 @@ internal static class DashboardFormat
 
     internal static string FormatNextRun(DateTimeOffset? ts) =>
         ts?.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture) ?? "—";
+
+    internal static DateOnly LocalDate(DateTimeOffset instant, TimeZoneInfo zone) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime);
+
+    internal static string FormatDayHeader(DateOnly day, DateOnly today)
+    {
+        if (day == today)
+        {
+            return "Today";
+        }
+
+        if (day == today.AddDays(-1))
+        {
+            return "Yesterday";
+        }
+
+        return day.ToString("dddd d MMMM", CultureInfo.InvariantCulture);
+    }
+
+    internal static string FormatClock(DateTime utc, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("HH:mm", CultureInfo.InvariantCulture);
 }

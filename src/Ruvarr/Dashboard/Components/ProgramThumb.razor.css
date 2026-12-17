@@ -1,0 +1,15 @@
+.thumb {
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    overflow: hidden;
+}
+
+.thumb__img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+}

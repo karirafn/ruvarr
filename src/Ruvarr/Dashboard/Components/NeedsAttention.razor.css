@@ -1,0 +1,104 @@
+.needs__list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.need {
+    --need-tone: var(--color-status-waiting);
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-inline-start: 3px solid var(--need-tone);
+    border-radius: var(--radius-md);
+}
+
+.need--failing {
+    --need-tone: var(--color-status-failing);
+}
+
+.need__text {
+    flex: 1;
+    min-width: 0;
+}
+
+.need__title {
+    margin: 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.need__why,
+.need__error {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-stretch: 85%;
+    overflow-wrap: anywhere;
+}
+
+.need__error {
+    color: var(--color-status-failing);
+}
+
+.need__code {
+    font-size: var(--text-xs);
+}
+
+.need__action {
+    flex-shrink: 0;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid color-mix(in oklch, var(--color-accent) 70%, transparent);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-accent);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.need__action--link {
+    border-color: transparent;
+}
+
+.need__action:hover {
+    background: color-mix(in oklch, var(--color-accent) 12%, transparent);
+}
+
+.need__action:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+.needs--loading {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.needs__skeleton {
+    block-size: 3.5rem;
+    border-radius: var(--radius-md);
+}
+
+@media (pointer: coarse) {
+    .need__action {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
+}
+
+@container (max-width: 600px) {
+    .need {
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+}

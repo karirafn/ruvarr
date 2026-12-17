@@ -957,6 +957,78 @@
         border: 1px solid var(--color-line);
     }
 
+    /* Dashboard sections (shared across the section components) */
+
+    .dashboard-heading {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-2);
+        margin: 0 0 var(--space-3);
+        font-size: var(--text-md);
+        font-stretch: 112%;
+        font-weight: 650;
+    }
+
+    .dashboard-count {
+        color: var(--color-text-muted);
+        font-size: var(--text-sm);
+        font-stretch: 85%;
+        font-weight: 500;
+    }
+
+    .dashboard-empty {
+        color: var(--color-text-muted);
+        font-size: var(--text-sm);
+    }
+
+    .dashboard-empty a {
+        color: var(--color-accent);
+    }
+
+    .dashboard-more {
+        display: inline-block;
+        margin-top: var(--space-1);
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--color-accent);
+        font: inherit;
+        font-size: var(--text-sm);
+        font-stretch: 85%;
+        cursor: pointer;
+    }
+
+    .dashboard-more:hover {
+        text-decoration: underline;
+    }
+
+    @media (pointer: coarse) {
+        .dashboard-more {
+            min-height: 44px;
+        }
+    }
+
+    .skeleton {
+        display: block;
+        border-radius: var(--radius-sm);
+        background: linear-gradient(90deg,
+            var(--color-surface) 0%,
+            var(--color-surface-raised) 50%,
+            var(--color-surface) 100%) 0 0 / 200% 100%;
+        animation: skeleton-shimmer var(--duration-slide) ease-in-out infinite;
+    }
+
+    @keyframes skeleton-shimmer {
+        from { background-position: 100% 0; }
+        to { background-position: -100% 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .skeleton {
+            animation: none;
+        }
+    }
+
     /* Empty message */
 
     .empty-message {

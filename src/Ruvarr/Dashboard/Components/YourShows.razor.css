@@ -1,0 +1,130 @@
+.day {
+    margin-bottom: var(--space-5);
+}
+
+.day__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-2);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-line);
+    font-size: var(--text-lg);
+    font-stretch: 125%;
+    font-weight: 750;
+    letter-spacing: -0.01em;
+}
+
+.day__count {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-stretch: 85%;
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.day__programs,
+.show__episodes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.show {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid color-mix(in oklch, var(--color-line) 50%, transparent);
+}
+
+.show:last-child {
+    border-bottom: 0;
+}
+
+.show__thumb {
+    display: block;
+    inline-size: 7rem;
+}
+
+.show__body {
+    min-width: 0;
+}
+
+.show__name {
+    display: block;
+    overflow: hidden;
+    color: inherit;
+    font-weight: 650;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.show__name:hover {
+    color: var(--color-accent);
+}
+
+.ep {
+    display: grid;
+    grid-template-columns: 5.2rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: 3px;
+    font-size: var(--text-sm);
+    font-stretch: 85%;
+}
+
+.ep__se {
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.ep__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.show--skeleton {
+    align-items: center;
+}
+
+.shows__skeleton-thumb {
+    aspect-ratio: 16 / 9;
+}
+
+.shows__skeleton-lines {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.shows__skeleton-line {
+    block-size: 0.9rem;
+}
+
+.shows__skeleton-line--short {
+    inline-size: 60%;
+}
+
+@container (max-width: 700px) {
+    .show {
+        grid-template-columns: 5rem minmax(0, 1fr);
+        gap: var(--space-3);
+    }
+
+    .show__thumb {
+        inline-size: 5rem;
+    }
+
+    .ep {
+        grid-template-columns: auto minmax(0, 1fr);
+        row-gap: 2px;
+        margin-top: 6px;
+    }
+
+    .ep ::deep .track {
+        grid-column: 1 / -1;
+    }
+}

@@ -1,0 +1,15 @@
+@namespace Ruvarr.Dashboard.Components
+
+<span class="thumb">
+    @if (ImageUrl is not null && !_failed)
+    {
+        <img class="thumb__img" src="@ImageUrl.AbsoluteUri" alt="" loading="lazy" decoding="async" width="160" height="90" @onerror="() => _failed = true" />
+    }
+</span>
+
+@code {
+    private bool _failed;
+
+    [Parameter]
+    public Uri? ImageUrl { get; set; }
+}

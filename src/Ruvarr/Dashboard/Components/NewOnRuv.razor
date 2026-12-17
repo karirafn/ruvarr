@@ -1,0 +1,86 @@
+@namespace Ruvarr.Dashboard.Components
+@using Ruvarr.Dashboard.Queries.GetShowsFeed
+@using Ruvarr.Programs.Components
+@using Ruvarr.Programs.Events
+@inherits DashboardSection<GetShowsFeedQuery, ShowsFeed>
+
+<section class="rail" aria-labelledby="new-heading">
+    <h2 class="dashboard-heading" id="new-heading">
+        New on RÚV
+        @if (Data is { NewOnRuv.Count: > 0 })
+        {
+            <span class="dashboard-count">@Data.NewOnRuv.Count this week</span>
+        }
+    </h2>
+
+    @if (Data is null)
+    {
+        <div class="rail__loading" role="status" aria-label="Loading new programs">
+            @for (int i = 0; i < 4; i++)
+            {
+                <div class="tile tile--skeleton">
+                    <span class="skeleton rail__skeleton-thumb"></span>
+                    <span class="skeleton rail__skeleton-line"></span>
+                </div>
+            }
+        </div>
+    }
+    else if (Data.NewOnRuv.Count == 0)
+    {
+        <p class="dashboard-empty">Nothing new on RÚV this week</p>
+    }
+    else
+    {
+        <ul class="rail__list">
+            @foreach (NewProgram program in _showAll ? Data.NewOnRuv : Data.NewOnRuv.Take(Visible))
+            {
+                <li class="tile">
+                    <a class="tile__link" href="/program/@program.RuvId">
+                        <span class="tile__thumb"><ProgramThumb ImageUrl="program.ImageUrl" /></span>
+                        <span class="tile__text">
+                            <span class="tile__name">@program.Name</span>
+                            <span class="tile__kind">@(program.IsSeries ? "Series" : "One-off")</span>
+                        </span>
+                    </a>
+                    @switch (program.Action)
+                    {
+                        case NewProgramAction.AddToSonarr:
+                            <button type="button" class="tile__action" aria-label="Add @program.Name to Sonarr" @onclick="() => OpenAddToSonarrAsync(program)">Add to Sonarr</button>
+                            break;
+                        case NewProgramAction.Match:
+                            <button type="button" class="tile__action" aria-label="Match @program.Name" @onclick="() => OpenMatchAsync(program)">Match</button>
+                            break;
+                    }
+                </li>
+            }
+        </ul>
+        @if (!_showAll && Data.NewOnRuv.Count > Visible)
+        {
+            <button type="button" class="dashboard-more rail__more" @onclick="() => _showAll = true">@(Data.NewOnRuv.Count - Visible) more new programs</button>
+        }
+    }
+</section>
+
+<MatchProgramDialog @ref="_matchDialog" OnMatchComplete="ReloadAsync" />
+<AddToSonarrDialog @ref="_addDialog" OnAddComplete="ReloadAsync" />
+
+@code {
+    internal const int Visible = 7;
+
+    private bool _showAll;
+    private MatchProgramDialog? _matchDialog;
+    private AddToSonarrDialog? _addDialog;
+
+    protected override void WatchChanges()
+    {
+        Watch<ProgramCreatedEvent>();
+        Watch<ProgramMatchedTvdbEvent>();
+        Watch<ProgramMatchedTmdbEvent>();
+    }
+
+    private Task OpenMatchAsync(NewProgram program) =>
+        _matchDialog?.OpenAsync(program.RuvId, null, program.Name, isFixMatch: false) ?? Task.CompletedTask;
+
+    private Task OpenAddToSonarrAsync(NewProgram program) =>
+        _addDialog?.OpenAsync(program.RuvId) ?? Task.CompletedTask;
+}
