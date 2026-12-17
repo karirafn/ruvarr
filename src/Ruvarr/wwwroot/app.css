@@ -43,8 +43,9 @@
         --color-status-failing: light-dark(oklch(0.55 0.20 25), oklch(0.70 0.18 25));
         --color-scrim: oklch(0 0 0 / 0.6);
 
-        --shadow-float: light-dark(0 12px 32px oklch(0.3 0.03 250 / 0.18), 0 12px 32px oklch(0 0 0 / 0.5));
+        --shadow-float: 0 12px 32px light-dark(oklch(0.3 0.03 250 / 0.18), oklch(0 0 0 / 0.5));
 
+        --space-0: 0.125rem;
         --space-1: 0.25rem;
         --space-2: 0.5rem;
         --space-3: 0.75rem;
@@ -254,7 +255,7 @@
         display: inline-flex;
         border: 1px solid var(--color-line);
         border-radius: var(--radius-pill);
-        padding: 2px;
+        padding: var(--space-0);
     }
 
     .theme-switch button {
@@ -752,7 +753,7 @@
         display: inline-block;
         width: 14px;
         height: 14px;
-        margin-right: 6px;
+        margin-inline-end: var(--space-2);
         border: 2px solid color-mix(in oklch, var(--color-text) 30%, transparent);
         border-top-color: var(--color-text);
         border-radius: 50%;
@@ -1424,7 +1425,7 @@
 
     .episode-combobox-popup {
         position: absolute;
-        top: calc(100% + 4px);
+        top: calc(100% + var(--space-1));
         left: 0;
         right: 0;
         z-index: var(--z-popup);
@@ -1449,7 +1450,7 @@
         border-left: 2px solid color-mix(in oklch, var(--color-accent) 80%, transparent);
         background-color: color-mix(in oklch, var(--color-accent) 10%, transparent);
         color: var(--color-accent);
-        padding-left: calc(var(--space-3) - 2px);
+        padding-left: calc(var(--space-3) - var(--space-0));
     }
 
     .episode-combobox-empty,
