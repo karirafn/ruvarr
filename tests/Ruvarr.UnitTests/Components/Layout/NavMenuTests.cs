@@ -1,0 +1,26 @@
+using Bunit;
+
+using Microsoft.AspNetCore.Components;
+
+using Ruvarr.Components.Layout;
+
+using Shouldly;
+
+namespace Ruvarr.UnitTests.Components.Layout;
+
+public sealed class NavMenuTests : BunitContext
+{
+    [Fact]
+    public void ActiveLinkExposesAriaCurrentPage()
+    {
+        // Arrange
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/programs");
+
+        // Act
+        IRenderedComponent<NavMenu> cut = Render<NavMenu>();
+
+        // Assert
+        cut.Find("a[href='/programs']").GetAttribute("aria-current").ShouldBe("page");
+        cut.Find("a[href='/']").HasAttribute("aria-current").ShouldBeFalse();
+    }
+}
