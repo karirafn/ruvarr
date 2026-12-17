@@ -26,7 +26,7 @@
 
 .suggestion-item {
     background: transparent;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-line-control);
     border-radius: var(--radius-sm);
     padding: var(--space-2) var(--space-3);
     cursor: pointer;
@@ -39,7 +39,7 @@
 
 .suggestion-item:hover {
     background: color-mix(in oklch, var(--color-text) 6%, transparent);
-    border-color: var(--color-line);
+    border-color: color-mix(in oklch, var(--color-text) 70%, transparent);
 }
 
 .suggestion-item:focus-visible {
