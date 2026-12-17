@@ -877,7 +877,7 @@ dialog input[type="number"]:focus {
     border-color: rgba(255, 255, 255, 0.4);
 }
 
-.action-button:focus {
+.action-button:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.6);
     outline-offset: 1px;
 }
@@ -1150,6 +1150,7 @@ dialog input[type="number"]:focus {
     .nav           { transition: none; }
     .nav-backdrop  { transition: none; }
     .icon--spinning { animation: none; }
+    .button-spinner { animation: none; }
 }
 
 /* ── Episode combobox (#374) ──────────────────────────────────────────── */
@@ -1244,6 +1245,12 @@ dialog input[type="number"]:focus {
 }
 
 @media (pointer: coarse) {
+    .nav-link {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+    }
+
     .episode-combobox-input {
         min-height: 44px;
     }
