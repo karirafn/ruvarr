@@ -21,78 +21,77 @@
 <h1>Programs</h1>
 
 <div class="filter-panel">
+    <input type="text" class="filter-search" placeholder="Search programs" aria-label="Search programs" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Program filters">
-        <span class="filter-group-label">Programs</span>
         <button class="filter-chip @(FilterState.FilterMatch != MatchFilter.All ? "filter-chip--active" : "")"
                 aria-pressed="@(FilterState.FilterMatch != MatchFilter.All)"
                 type="button"
                 @onclick="ToggleMatchFilter">
-            @(FilterState.FilterMatch switch
+            Match <b>@(FilterState.FilterMatch switch
             {
                 MatchFilter.Matched => "Matched",
                 MatchFilter.Unmatched => "Unmatched",
-                _ => "Match: All"
-            })
+                _ => "All"
+            })</b>
         </button>
         <button class="filter-chip @(FilterState.FilterMonitored != MonitoredFilter.All ? "filter-chip--active" : "")"
                 aria-pressed="@(FilterState.FilterMonitored != MonitoredFilter.All)"
                 type="button"
                 @onclick="ToggleMonitored">
-            @(FilterState.FilterMonitored switch
+            Monitored <b>@(FilterState.FilterMonitored switch
             {
-                MonitoredFilter.Monitored => "Monitored",
-                MonitoredFilter.NotMonitored => "Not Monitored",
-                _ => "Monitored: All"
-            })
+                MonitoredFilter.Monitored => "Yes",
+                MonitoredFilter.NotMonitored => "No",
+                _ => "All"
+            })</b>
         </button>
         <button class="filter-chip @(FilterState.FilterMissingEpisodes != MissingEpisodesFilter.All ? "filter-chip--active" : "")"
                 aria-pressed="@(FilterState.FilterMissingEpisodes != MissingEpisodesFilter.All)"
                 type="button"
                 @onclick="ToggleMissing">
-            @(FilterState.FilterMissingEpisodes switch
+            Missing <b>@(FilterState.FilterMissingEpisodes switch
             {
-                MissingEpisodesFilter.MissingEpisodes => "Missing Episodes",
-                MissingEpisodesFilter.NotMissingEpisodes => "Not Missing Episodes",
-                _ => "Missing: All"
-            })
+                MissingEpisodesFilter.MissingEpisodes => "Yes",
+                MissingEpisodesFilter.NotMissingEpisodes => "No",
+                _ => "All"
+            })</b>
         </button>
         <button class="filter-chip @(FilterState.FilterPendingLookup != PendingLookupFilter.All ? "filter-chip--active" : "")"
                 aria-pressed="@(FilterState.FilterPendingLookup != PendingLookupFilter.All)"
                 type="button"
                 @onclick="TogglePendingLookup">
-            @(FilterState.FilterPendingLookup switch
+            Pending <b>@(FilterState.FilterPendingLookup switch
             {
-                PendingLookupFilter.PendingLookup => "Pending Lookup",
-                PendingLookupFilter.NotPendingLookup => "Not Pending",
-                _ => "Pending: All"
-            })
+                PendingLookupFilter.PendingLookup => "Yes",
+                PendingLookupFilter.NotPendingLookup => "No",
+                _ => "All"
+            })</b>
         </button>
         <button class="filter-chip @(FilterState.FilterForeignName != ForeignNameFilter.All ? "filter-chip--active" : "")"
                 aria-pressed="@(FilterState.FilterForeignName != ForeignNameFilter.All)"
                 type="button"
                 @onclick="ToggleForeignName">
-            @(FilterState.FilterForeignName switch
+            Foreign name <b>@(FilterState.FilterForeignName switch
             {
-                ForeignNameFilter.HasForeignName => "Has Foreign Name",
-                ForeignNameFilter.NoForeignName => "No Foreign Name",
-                _ => "Foreign Name: All"
-            })
+                ForeignNameFilter.HasForeignName => "Yes",
+                ForeignNameFilter.NoForeignName => "No",
+                _ => "All"
+            })</b>
         </button>
     </div>
     <span class="filter-divider"></span>
     <div class="filter-group" role="group" aria-label="Episode filters">
-        <span class="filter-group-label">Episodes</span>
         <button class="filter-chip @(FilterState.FilterEpisodeMatch != EpisodeMatchFilter.All ? "filter-chip--active" : "")"
                 aria-pressed="@(FilterState.FilterEpisodeMatch != EpisodeMatchFilter.All)"
                 type="button"
                 @onclick="ToggleEpisodeMatchFilter">
-            @(FilterState.FilterEpisodeMatch switch
+            Episodes <b>@(FilterState.FilterEpisodeMatch switch
             {
-                EpisodeMatchFilter.FullyMatched => "All Matched",
-                EpisodeMatchFilter.PartiallyMatched => "Partial Match",
-                EpisodeMatchFilter.NoneMatched => "None Matched",
-                _ => "Match: All"
-            })
+                EpisodeMatchFilter.FullyMatched => "All matched",
+                EpisodeMatchFilter.PartiallyMatched => "Partial",
+                EpisodeMatchFilter.NoneMatched => "None",
+                _ => "All"
+            })</b>
         </button>
     </div>
     <span class="filter-divider"></span>
@@ -104,10 +103,6 @@
         }
     </select>
     <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
-</div>
-
-<div class="search-bar">
-    <input type="text" placeholder="Search programs..." @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
 </div>
 
 @if (_programs is null)
@@ -138,12 +133,12 @@ else
                 <tr>
                     <th>Program</th>
                     <th>Channel</th>
-                    <th>TVDB Series</th>
+                    <th class="col-hide-narrow">TVDB Series</th>
                     <th class="col-center">Episodes</th>
                     <th class="col-center"></th>
                     <th class="col-center"></th>
                     <th class="col-center"></th>
-                    <th></th>
+                    <th class="col-hide-narrow"></th>
                 </tr>
             </thead>
             <tbody>
@@ -151,7 +146,7 @@ else
                     <tr @key="program.ProgramRuvId">
                         <td><a class="program-link" href="/program/@program.ProgramRuvId">@program.ProgramName</a></td>
                         <td><span class="channel-tag">@program.Channel</span></td>
-                        <td>
+                        <td class="col-hide-narrow">
                             @if (program.TvdbUrl is not null)
                             {
                                 <a class="series-link" href="@program.TvdbUrl" target="_blank" rel="noopener noreferrer">@program.SeriesName</a>
@@ -193,7 +188,7 @@ else
                             }
                             <span title="@ariaLabel"><Icon Type="IconType.CheckmarkCircle" Class="@($"icon {cssClass}")" AriaLabel="@ariaLabel" /></span>
                         </td>
-                        <td>
+                        <td class="col-hide-narrow">
                             <div class="row-actions">
                                 <button class="icon-button" @onclick="() => OpenMatchProgramDialog(program)" title="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch)">
                                     <Icon Type="IconType.Link" Class="icon" AriaLabel="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch)" />

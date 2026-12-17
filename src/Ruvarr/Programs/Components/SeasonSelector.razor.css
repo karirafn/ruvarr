@@ -3,13 +3,13 @@
 }
 
 .season-selector-body {
-    padding: 1.5rem;
+    padding: var(--space-5);
 }
 
 .season-selector-help {
-    margin: -0.75rem 0 1rem;
+    margin: calc(-1 * var(--space-3)) 0 var(--space-4);
     font-size: 0.85rem;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--color-text-muted);
 }
 
 .season-selector-fieldset {
@@ -22,10 +22,10 @@
 .season-selector-dialog label.season-selector-row {
     flex-direction: row;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.4rem 0.6rem;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2);
     margin: 0;
-    color: rgba(255, 255, 255, 0.85);
+    color: var(--color-text);
     font-size: 0.9rem;
     cursor: pointer;
     border-left: 2px solid transparent;
@@ -36,15 +36,15 @@
 }
 
 .season-selector-dialog label.season-selector-row.is-selected {
-    border-left-color: rgba(96, 165, 250, 0.8);
-    background-color: rgba(96, 165, 250, 0.1);
-    color: var(--color-blue);
+    border-left-color: color-mix(in oklch, var(--color-accent) 80%, transparent);
+    background-color: color-mix(in oklch, var(--color-accent) 10%, transparent);
+    color: var(--color-accent);
 }
 
 .season-selector-divider {
     border: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    margin: 0.5rem 0;
+    border-top: 1px solid var(--color-line);
+    margin: var(--space-2) 0;
 }
 
 .season-selector-list {
@@ -53,14 +53,14 @@
 }
 
 .season-selector-missing {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--color-text-muted);
     font-size: 0.8rem;
 }
 
 .season-selector-empty {
-    margin: 0.5rem 0;
+    margin: var(--space-2) 0;
     font-size: 0.85rem;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--color-text-muted);
 }
 
 @media (pointer: coarse) {
