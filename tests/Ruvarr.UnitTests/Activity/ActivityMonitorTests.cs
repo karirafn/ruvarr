@@ -1,5 +1,3 @@
-
-
 using NSubstitute;
 
 using Ruvarr.Activity;

@@ -1,3 +1,4 @@
+using Ruvarr.Activity;
 using Ruvarr.Components.Layout;
 
 using Shouldly;
@@ -34,15 +35,35 @@ public sealed class ToastDismissalsTests
     }
 
     [Fact]
-    public void NewInstance_ForgetsHiddenKeys()
+    public void NewCircuitScope_ForgetsKeysHiddenInAnotherCircuit()
     {
         // Arrange
-        new ToastDismissals().Hide("download-1");
+        using ServiceProvider provider = new ServiceCollection().AddActivity().BuildServiceProvider();
+        using (IServiceScope firstCircuit = provider.CreateScope())
+        {
+            firstCircuit.ServiceProvider.GetRequiredService<ToastDismissals>().Hide("download-1");
+        }
 
         // Act
-        ToastDismissals reloaded = new();
+        using IServiceScope reloadedCircuit = provider.CreateScope();
+        ToastDismissals reloaded = reloadedCircuit.ServiceProvider.GetRequiredService<ToastDismissals>();
 
         // Assert
         reloaded.IsHidden("download-1").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void SameCircuitScope_SharesHiddenKeysAcrossComponents()
+    {
+        // Arrange
+        using ServiceProvider provider = new ServiceCollection().AddActivity().BuildServiceProvider();
+        using IServiceScope circuit = provider.CreateScope();
+        circuit.ServiceProvider.GetRequiredService<ToastDismissals>().Hide("download-1");
+
+        // Act
+        ToastDismissals afterNavigation = circuit.ServiceProvider.GetRequiredService<ToastDismissals>();
+
+        // Assert
+        afterNavigation.IsHidden("download-1").ShouldBeTrue();
     }
 }
