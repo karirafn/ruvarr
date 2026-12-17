@@ -1,8 +1,8 @@
 .settings-section {
-    background-color: #2a2a2a;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    padding: 1.25rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
 }
 
 .settings-section-title {
@@ -10,8 +10,8 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: rgba(255, 255, 255, 0.65);
-    margin: 0 0 1rem;
+    color: var(--color-text-muted);
+    margin: 0 0 var(--space-4);
     border: none;
     padding: 0;
 }
@@ -19,8 +19,8 @@
 .settings-field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    margin-bottom: 1rem;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
 }
 
 .settings-field:last-child {
@@ -29,52 +29,52 @@
 
 .settings-field label {
     font-size: 0.85rem;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--color-text-muted);
 }
 
 .settings-field input {
-    background-color: #1a1a1a;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 4px;
-    color: #fff;
-    padding: 0.5rem 0.6rem;
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    padding: var(--space-2) var(--space-2);
     font-size: 0.95rem;
     width: 100%;
 }
 
-.settings-field input:focus {
-    outline: 2px solid #60a5fa;
+.settings-field input:focus-visible {
+    outline: 2px solid var(--color-accent);
     outline-offset: 1px;
-    border-color: #60a5fa;
+    border-color: var(--color-accent);
 }
 
 .field-error {
-    color: #ff6b6b;
+    color: var(--color-status-failing);
     font-size: 0.82rem;
 }
 
 .settings-field input.has-error {
-    border-color: #ff6b6b;
+    border-color: var(--color-status-failing);
 }
 
 .test-button {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-2);
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 4px;
-    color: rgba(255, 255, 255, 0.7);
-    padding: 0.45rem 0.9rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    padding: var(--space-2) var(--space-4);
     font-size: 0.9rem;
     cursor: pointer;
-    transition: color 0.15s ease, border-color 0.15s ease;
+    transition: color var(--duration-fast) ease, border-color var(--duration-fast) ease;
     align-self: flex-start;
 }
 
 .test-button:hover {
-    color: #fff;
-    border-color: #60a5fa;
+    color: var(--color-text);
+    border-color: var(--color-accent);
 }
 
 .test-button:disabled {
@@ -84,7 +84,7 @@
 }
 
 .test-button:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline: 2px solid var(--color-accent);
     outline-offset: 1px;
 }
 
@@ -93,10 +93,10 @@
 }
 
 .test-result--success {
-    color: #4ade80;
+    color: var(--color-status-done);
 }
 
 .test-result--failure {
-    color: #ff6b6b;
+    color: var(--color-status-failing);
 }
 

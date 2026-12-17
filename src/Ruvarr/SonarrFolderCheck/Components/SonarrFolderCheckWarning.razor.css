@@ -1,11 +1,11 @@
 .folder-check-warning__strip {
-    margin-block-end: 1rem;
+    margin-block-end: var(--space-4);
 }
 
 .folder-check-warning__text {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: var(--space-1);
     min-width: 0;
 }
 
@@ -18,7 +18,7 @@
 .folder-check-warning__meta {
     margin: 0;
     font-size: 0.78rem;
-    color: #fcd9a0;
+    color: var(--color-text);
 }
 
 .folder-check-warning__path {
