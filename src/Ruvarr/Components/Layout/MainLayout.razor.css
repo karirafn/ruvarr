@@ -1,37 +1,37 @@
 .setup-banner {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    margin-bottom: 1rem;
-    background: rgba(245, 158, 11, 0.08);
-    border: 1px solid rgba(245, 158, 11, 0.25);
-    border-radius: 8px;
-    color: #fbbf24;
-    font-size: 0.875rem;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
+    background: color-mix(in oklch, var(--color-status-waiting) 10%, transparent);
+    border: 1px solid color-mix(in oklch, var(--color-status-waiting) 40%, transparent);
+    border-radius: var(--radius-md);
+    color: var(--color-status-waiting);
+    font-size: var(--text-sm);
 }
 
 .setup-banner__icon {
     width: 1.25rem;
     height: 1.25rem;
     flex-shrink: 0;
-    color: #f59e0b;
+    color: var(--color-status-waiting);
 }
 
 .setup-banner__link {
-    color: #f59e0b;
+    color: var(--color-status-waiting);
     text-decoration: underline;
     font-weight: 500;
     margin-left: auto;
 }
 
 .setup-banner__link:hover {
-    color: #fbbf24;
+    color: var(--color-text);
     text-decoration: underline;
 }
 
 .setup-banner__link:focus-visible {
-    outline: 2px solid #f59e0b;
+    outline: 2px solid var(--color-status-waiting);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
 }

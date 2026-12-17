@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en">
+@* Static SSR exposes HttpContext, so the cookie is read here and the theme is in the first HTML, before first paint. *@
+<html lang="en" data-theme="@Theme">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,6 +13,11 @@
     <Routes />
     <script src="_framework/blazor.web.js"></script>
     <script>
+        window.getTheme = () => document.documentElement.dataset.theme;
+        window.setTheme = (value) => {
+            document.documentElement.dataset.theme = value;
+            document.cookie = 'ruvarr-theme=' + value + '; Path=/; SameSite=Lax; Max-Age=31536000';
+        };
         window.showDialog = (el) => el.showModal();
         window.closeDialog = (el) => el.close();
         window.copyToClipboard = async (text) => {
@@ -94,3 +100,19 @@
     </script>
 </body>
 </html>
+
+@code {
+    internal const string ThemeCookieName = "ruvarr-theme";
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string Theme => ParseTheme(HttpContext?.Request.Cookies[ThemeCookieName]);
+
+    internal static string ParseTheme(string? cookieValue) => cookieValue switch
+    {
+        "light" => "light",
+        "dark" => "dark",
+        _ => "system",
+    };
+}

@@ -10,6 +10,8 @@ namespace Ruvarr.UnitTests.Components.Layout;
 
 public sealed class NavMenuTests : BunitContext
 {
+    public NavMenuTests() => JSInterop.Mode = JSRuntimeMode.Loose;
+
     [Fact]
     public void ActiveLinkExposesAriaCurrentPage()
     {

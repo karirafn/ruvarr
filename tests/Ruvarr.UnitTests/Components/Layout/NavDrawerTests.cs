@@ -15,6 +15,8 @@ namespace Ruvarr.UnitTests.Components.Layout;
 
 public sealed class NavDrawerTests : BunitContext
 {
+    public NavDrawerTests() => JSInterop.Mode = JSRuntimeMode.Loose;
+
     private const string OpenClass = "nav-drawer--open";
 
     [Fact]

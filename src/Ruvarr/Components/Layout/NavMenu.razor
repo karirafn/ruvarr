@@ -1,7 +1,11 @@
 <nav id="main-nav" class="nav" aria-label="Main">
+    <div class="nav__brand">Ruv<span>arr</span></div>
     <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">Dashboard</NavLink>
     <NavLink class="nav-link" href="/programs">Programs</NavLink>
     <NavLink class="nav-link" href="/downloads">Downloads</NavLink>
     <NavLink class="nav-link" href="/settings">Settings</NavLink>
-    <BuildVersion />
+    <div class="nav__foot">
+        <ThemeSwitch />
+        <BuildVersion />
+    </div>
 </nav>
