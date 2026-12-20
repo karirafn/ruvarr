@@ -175,12 +175,12 @@ public sealed class ToastHostTests : BunitContext
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--done"));
 
         // Act
-        await cut.Find(".toast").MouseEnterAsync(new());
+        await cut.InvokeAsync(() => cut.Find(".toast").MouseEnterAsync(new()));
         _h.Time.Advance(TimeSpan.FromSeconds(30));
 
         // Assert
         cut.FindAll(".toast--done").Count.ShouldBe(1);
-        await cut.Find(".toast").MouseLeaveAsync(new());
+        await cut.InvokeAsync(() => cut.Find(".toast").MouseLeaveAsync(new()));
         _h.Time.Advance(TimeSpan.FromSeconds(5));
         AssertLeavesOnceTheFadeEnds(cut);
     }
@@ -197,7 +197,7 @@ public sealed class ToastHostTests : BunitContext
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--done"));
 
         // Act
-        await cut.Find(".toast").FocusInAsync(new());
+        await cut.InvokeAsync(() => cut.Find(".toast").FocusInAsync(new()));
         _h.Time.Advance(TimeSpan.FromSeconds(30));
 
         // Assert
@@ -357,7 +357,7 @@ public sealed class ToastHostTests : BunitContext
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--running"));
 
         // Act
-        await cut.Find(".toast__x").ClickAsync(new());
+        await cut.InvokeAsync(() => cut.Find(".toast__x").ClickAsync(new()));
 
         // Assert
         cut.FindAll(".toast").ShouldBeEmpty();
@@ -373,7 +373,7 @@ public sealed class ToastHostTests : BunitContext
         _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
         await first.WaitForAssertionAsync(timeout: Wait, assertion: () => first.Find(".toast--running"));
-        await first.Find(".toast__x").ClickAsync(new());
+        await first.InvokeAsync(() => first.Find(".toast__x").ClickAsync(new()));
 
         // Act
         IRenderedComponent<ToastHost> second = Render<ToastHost>();
@@ -391,7 +391,7 @@ public sealed class ToastHostTests : BunitContext
         _h.StartDownload(first, totalSize: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--running"));
-        await cut.Find(".toast__x").ClickAsync(new());
+        await cut.InvokeAsync(() => cut.Find(".toast__x").ClickAsync(new()));
         _h.CompleteDownload(first);
         _h.Time.Advance(TimeSpan.FromSeconds(10));
 
