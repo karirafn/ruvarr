@@ -37,7 +37,7 @@ else
         }
     </text>;
     <div class="episodes-table-scroll" role="region" aria-label="Episodes" tabindex="0">
-        <table class="episodes-table">
+        <table class="episodes-table @(IsMovie ? "episodes-table--movie" : "")">
             <thead>
                 @if (IsMovie)
                 {
