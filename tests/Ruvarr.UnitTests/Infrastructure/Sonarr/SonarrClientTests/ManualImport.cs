@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -38,6 +39,24 @@ public sealed class ManualImport
         result.IsSuccess.ShouldBeTrue();
         handler.Method.ShouldBe(HttpMethod.Post);
         handler.Path.ShouldBe("/api/v3/command");
+        handler.RequestBody.ShouldNotBeNull().ShouldContain("\"importMode\":\"Move\"");
+    }
+
+    [Fact]
+    public async Task ManualImportFilesAsync_SendsImportModeMove_AndNoModeProperty()
+    {
+        // Arrange
+        using RecordingHttpMessageHandler handler = new(HttpStatusCode.Created);
+        SonarrClient sut = CreateSut(handler);
+
+        // Act
+        await sut.ManualImportFilesAsync([Request], TestContext.Current.CancellationToken);
+
+        // Assert
+        using JsonDocument body = JsonDocument.Parse(handler.RequestBody.ShouldNotBeNull());
+        body.RootElement.GetProperty("name").GetString().ShouldBe("ManualImport");
+        body.RootElement.GetProperty("importMode").GetString().ShouldBe("Move");
+        body.RootElement.TryGetProperty("mode", out _).ShouldBeFalse();
     }
 
     [Theory]
