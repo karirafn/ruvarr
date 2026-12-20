@@ -1,6 +1,8 @@
 ﻿using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Infrastructure.Radarr.Models;
 using Ruvarr.Infrastructure.Sonarr.Models;
+using Ruvarr.Programs.Commands.AddProgramToRadarr;
 using Ruvarr.Programs.Commands.AddProgramToSonarr;
 using Ruvarr.Programs.Commands.ClearManualSeasons;
 using Ruvarr.Programs.Filters;
@@ -16,6 +18,8 @@ using Ruvarr.Programs.Queries.GetEpisodeMatchSuggestion;
 using Ruvarr.Programs.Queries.GetProgram;
 using Ruvarr.Programs.Queries.GetProgramEpisodes;
 using Ruvarr.Programs.Queries.GetPrograms;
+using Ruvarr.Programs.Queries.GetRadarrQualityProfiles;
+using Ruvarr.Programs.Queries.GetRadarrRootFolders;
 using Ruvarr.Programs.Queries.GetSonarrQualityProfiles;
 using Ruvarr.Programs.Queries.GetSonarrRootFolders;
 using Ruvarr.Programs.Queries.GetTvdbSeriesEpisodes;
@@ -52,6 +56,9 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IRequestHandler<AddProgramToSonarrCommand>, AddProgramToSonarrHandler>();
         services.AddTransient<IRequestHandler<GetSonarrRootFoldersQuery, Result<IReadOnlyList<RootFolder>>>, GetSonarrRootFoldersHandler>();
         services.AddTransient<IRequestHandler<GetSonarrQualityProfilesQuery, Result<IReadOnlyList<QualityProfile>>>, GetSonarrQualityProfilesHandler>();
+        services.AddTransient<IRequestHandler<AddProgramToRadarrCommand>, AddProgramToRadarrHandler>();
+        services.AddTransient<IRequestHandler<GetRadarrRootFoldersQuery, Result<IReadOnlyList<RadarrRootFolder>>>, GetRadarrRootFoldersHandler>();
+        services.AddTransient<IRequestHandler<GetRadarrQualityProfilesQuery, Result<IReadOnlyList<RadarrQualityProfile>>>, GetRadarrQualityProfilesHandler>();
         services.AddScoped<ProgramsFilterState>();
 
         return services;

@@ -87,6 +87,12 @@
                             ParsedSeasonNumber="Program.ParsedSeasonNumber"
                             OnSaved="OnSeasonsSaved" />
         }
+        @if (IsRadarrConfigured && Program.IsMovie && Program.TmdbMovieId is not null && Program.RadarrStatus == RadarrMovieStatus.NotTracked)
+        {
+            <button class="action-button" @onclick="OnAddToRadarr">
+                <Icon Type="IconType.Plus" Width="12" Height="12" /> Add to Radarr
+            </button>
+        }
         @if (!Program.IsMovie && Program.TvdbSeriesId is not null && !Program.IsMonitored)
         {
             <button class="action-button" @onclick="OnAddToSonarr">
@@ -124,6 +130,9 @@
 
     [Parameter]
     public EventCallback OnAddToSonarr { get; set; }
+
+    [Parameter]
+    public EventCallback OnAddToRadarr { get; set; }
 
     [Parameter]
     public EventCallback OnCreateOnTvdb { get; set; }

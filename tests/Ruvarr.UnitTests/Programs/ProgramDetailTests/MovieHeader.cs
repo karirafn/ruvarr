@@ -189,4 +189,77 @@ public sealed class MovieHeader : BunitContext
         cut.FindAll(".series-meta .status-pill").ShouldBeEmpty();
         cut.Find(".episodes-table .unmatched-dash").TextContent.ShouldBe("—");
     }
+
+    private static string[] HeaderButtonLabels(IRenderedComponent<ProgramDetail> cut) =>
+        [.. cut.FindAll(".series-meta button").Select(b => b.TextContent.Trim())];
+
+    [Fact]
+    public void ShowsAddToRadarr_ForAMatchedMovieThatRadarrDoesNotTrack()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.NotTracked);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        HeaderButtonLabels(cut).ShouldContain("Add to Radarr");
+    }
+
+    [Theory]
+    [InlineData(RadarrMovieStatus.Missing)]
+    [InlineData(RadarrMovieStatus.Downloaded)]
+    public void HidesAddToRadarr_ForAMovieThatRadarrTracks(RadarrMovieStatus status)
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, status);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        HeaderButtonLabels(cut).ShouldNotContain("Add to Radarr");
+    }
+
+    [Fact]
+    public void HidesAddToRadarr_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        _settings.Current.Returns(RuvarrSettings.Empty);
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.NotTracked);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        HeaderButtonLabels(cut).ShouldNotContain("Add to Radarr");
+    }
+
+    [Fact]
+    public void HidesAddToRadarr_ForAnUnmatchedCandidate()
+    {
+        // Arrange
+        GivenProgram(true, null, null, null, null);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        HeaderButtonLabels(cut).ShouldNotContain("Add to Radarr");
+    }
+
+    [Fact]
+    public void AddToRadarr_OpensTheDialogTitledWithTheTmdbTitleAndYear()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.NotTracked);
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Act
+        cut.FindAll(".series-meta button").Single(b => b.TextContent.Trim() == "Add to Radarr").Click();
+
+        // Assert
+        cut.Find(".radarr-add-title").TextContent.Trim().ShouldBe("Add The Family Stone (2005) to Radarr");
+        JSInterop.VerifyInvoke("showDialog");
+    }
 }

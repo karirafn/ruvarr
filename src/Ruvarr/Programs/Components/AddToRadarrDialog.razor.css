@@ -1,0 +1,9 @@
+.radarr-add-title {
+    overflow-wrap: anywhere;
+}
+
+.radarr-add-note {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    margin: var(--space-3) 0 0;
+}
