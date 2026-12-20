@@ -8,6 +8,7 @@ using Ruvarr.Downloads.Commands.DismissDownloadQueueItem;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Events;
 using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 
 using Shouldly;
@@ -158,6 +159,40 @@ public sealed class DismissDownloadQueueItemHandlerTests(IntegrationTestFactory 
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe(DownloadErrors.ItemNotFoundCode);
+    }
+
+    [Fact]
+    public async Task DeletesTheCompletedFileOfAMovieItemFromTheMovieDirectory()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        string fileName;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+            RuvProgram program = RuvProgram.Create(2, "RUV1", "Aleinn heima", null, multipleEpisodes: false);
+            program.MatchTmdb(new TmdbMovieBuilder().WithName("Home Alone").WithYear(1990).Build());
+            dbContext.Set<RuvProgram>().Add(program);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            program.TryAddEpisode("MOV001", new Uri("https://example.com/movie.mp4"), "Aleinn heima", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(98));
+            DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(program.Episodes[0]).Failed("import failed").Build();
+            dbContext.Set<DownloadQueueItem>().Add(item);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            fileName = item.FileName!;
+        }
+
+        RuvarrSettings settings = factory.Services.GetRequiredService<ISettingsStore>().Current;
+        string movieDirectory = settings.ResolvedMovieDownloadDirectory;
+        Directory.CreateDirectory(movieDirectory);
+        string moviePath = Path.Join(movieDirectory, fileName);
+        await File.WriteAllTextAsync(moviePath, "movie", cancellationToken);
+
+        // Act
+        RuvarrResult result = await DismissAsync("MOV001", cancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        File.Exists(moviePath).ShouldBeFalse();
     }
 
     private async Task ArrangeAsync(

@@ -1,4 +1,5 @@
 using Ruvarr.Downloads;
+using Ruvarr.Downloads.Domain;
 using Ruvarr.Settings;
 
 using Shouldly;
@@ -37,11 +38,11 @@ public sealed class CompletedFileExists : IDisposable
         // Arrange
         string fileName = "Show.S01E01-RUV.mp4";
         Directory.CreateDirectory(_settings.ResolvedEpisodeDownloadDirectory);
-        string completedPath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
         File.WriteAllText(completedPath, "episode data");
 
         // Act
-        bool result = DownloadFileStore.CompletedFileExists(_settings, fileName);
+        bool result = DownloadFileStore.CompletedFileExists(_settings, DownloadKind.Episode, fileName);
 
         // Assert
         result.ShouldBeTrue();
@@ -54,7 +55,7 @@ public sealed class CompletedFileExists : IDisposable
         string fileName = "Show.S01E01-RUV.mp4";
 
         // Act
-        bool result = DownloadFileStore.CompletedFileExists(_settings, fileName);
+        bool result = DownloadFileStore.CompletedFileExists(_settings, DownloadKind.Episode, fileName);
 
         // Assert
         result.ShouldBeFalse();

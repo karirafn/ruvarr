@@ -264,6 +264,58 @@ public sealed class DownloadsTests : BunitContext
         await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").ShouldBeEmpty());
     }
 
+    [Fact]
+    public async Task TitleColumn_IsHeadedTitle()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.FindAll("thead th").Select(th => th.TextContent.Trim()).ShouldContain("Title"));
+    }
+
+    [Fact]
+    public async Task MovieRow_ReadsTitleAndYear_WithAMovieSubLabel()
+    {
+        // Arrange
+        ReturnsQueue(new DownloadQueueItemSummary(
+            "MOV1", 42, "Aleinn heima", "Aleinn heima", DownloadQueueStatus.Pending, null, 0, null, DateTime.UtcNow,
+            MovieName: "Home Alone", MovieYear: 1990));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement cell = cut.FindAll("tbody tr td")[1];
+            cell.QuerySelector(".downloads-kind").ShouldNotBeNull().TextContent.ShouldBe("Movie");
+            cell.TextContent.Trim().ShouldStartWith("Home Alone (1990)");
+        });
+    }
+
+    [Fact]
+    public async Task EpisodeRow_ReadsTheEpisodeTitle_WithoutASubLabel()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement cell = cut.FindAll("tbody tr td")[1];
+            cell.TextContent.Trim().ShouldBe("Episode one");
+            cell.QuerySelector(".downloads-kind").ShouldBeNull();
+        });
+    }
+
     private void ReturnsQueue(params DownloadQueueItemSummary[] items) =>
         _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>())
             .Returns(items);

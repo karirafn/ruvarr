@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Ruvarr.Downloads;
+using Ruvarr.Downloads.Domain;
 using Ruvarr.Settings;
 
 using Shouldly;
@@ -40,11 +41,11 @@ public sealed class DeleteCompleted : IDisposable
     {
         // Arrange
         string fileName = "Show.S01E01-RUV.mp4";
-        string filePath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string filePath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
         File.WriteAllText(filePath, "data");
 
         // Act
-        _sut.DeleteCompleted(_settings, fileName);
+        _sut.DeleteCompleted(_settings, DownloadKind.Episode, fileName);
 
         // Assert
         File.Exists(filePath).ShouldBeFalse();
@@ -54,12 +55,12 @@ public sealed class DeleteCompleted : IDisposable
     public void WhenOtherFileInCompletedDirectory_LeavesItInPlace()
     {
         // Arrange
-        string otherPath = DownloadFileStore.CompletedPath(_settings, "Other.S01E02-RUV.mp4");
-        File.WriteAllText(DownloadFileStore.CompletedPath(_settings, "Show.S01E01-RUV.mp4"), "data");
+        string otherPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, "Other.S01E02-RUV.mp4");
+        File.WriteAllText(DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, "Show.S01E01-RUV.mp4"), "data");
         File.WriteAllText(otherPath, "other");
 
         // Act
-        _sut.DeleteCompleted(_settings, "Show.S01E01-RUV.mp4");
+        _sut.DeleteCompleted(_settings, DownloadKind.Episode, "Show.S01E01-RUV.mp4");
 
         // Assert
         File.Exists(otherPath).ShouldBeTrue();
@@ -72,6 +73,6 @@ public sealed class DeleteCompleted : IDisposable
         string fileName = "NonExistent.S01E01-RUV.mp4";
 
         // Act / Assert
-        Should.NotThrow(() => _sut.DeleteCompleted(_settings, fileName));
+        Should.NotThrow(() => _sut.DeleteCompleted(_settings, DownloadKind.Episode, fileName));
     }
 }

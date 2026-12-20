@@ -21,13 +21,18 @@ internal sealed class DownloadQueueProcessor(
     ISettingsStore settingsStore,
     DownloadProgressNotifier progressNotifier,
     DownloadFileStore fileStore,
-    SonarrImporter sonarrImporter) : IJob
+    SonarrImporter sonarrImporter,
+    RadarrImporter radarrImporter) : IJob
 {
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
-        if (!settingsStore.Current.IsSonarrConfigured)
+        RuvarrSettings settings = settingsStore.Current;
+        bool sonarrConfigured = settings.IsSonarrConfigured;
+        bool radarrConfigured = settings.IsRadarrConfigured;
+
+        if (!sonarrConfigured && !radarrConfigured)
         {
-            logger.LogDebug("Skipping {JobName}: Sonarr is not configured", nameof(DownloadQueueProcessor));
+            logger.LogDebug("Skipping {JobName}: neither Sonarr nor Radarr is configured", nameof(DownloadQueueProcessor));
             return;
         }
 
@@ -47,9 +52,10 @@ internal sealed class DownloadQueueProcessor(
             .Include(x => x.Episode)
                 .ThenInclude(x => x.TvdbEpisodes)
             .Where(x => x.Status == DownloadQueueStatus.Pending)
-            // A movie item would download under episode naming into the TV directory and never import,
-            // so it stays Pending until movie downloading and the Radarr import exist.
-            .Where(x => x.Episode.Program.Movie == null)
+            // Each item needs the service that imports it: an item of an unconfigured kind stays Pending,
+            // and is never picked, so it cannot block the queue for the other kind.
+            .Where(x => (sonarrConfigured && x.Episode.Program.Movie == null)
+                || (radarrConfigured && x.Episode.Program.Movie != null))
             .OrderBy(x => x.Created)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -62,13 +68,13 @@ internal sealed class DownloadQueueProcessor(
         item.MarkDownloading();
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        RuvarrSettings settings = settingsStore.Current;
         string fileName = item.FileName!;
-        string completedPath = DownloadFileStore.CompletedPath(settings, fileName);
+        DownloadKind kind = item.Kind;
+        string completedPath = DownloadFileStore.CompletedPath(settings, kind, fileName);
 
         // A file in the completed directory is whole (ADR 0002), so a retry after a failed import
         // goes straight to the import instead of downloading again.
-        bool reuseExisting = DownloadFileStore.CompletedFileExists(settings, fileName);
+        bool reuseExisting = DownloadFileStore.CompletedFileExists(settings, kind, fileName);
 
         if (!reuseExisting)
         {
@@ -124,7 +130,7 @@ internal sealed class DownloadQueueProcessor(
 
             try
             {
-                completedPath = DownloadFileStore.MoveToCompleted(settings, fileName);
+                completedPath = DownloadFileStore.MoveToCompleted(settings, kind, fileName);
             }
 #pragma warning disable CA1031 // Move failure must not leave item stuck in Downloading state
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -145,6 +151,12 @@ internal sealed class DownloadQueueProcessor(
         progressNotifier.CompleteDownload();
 
         await dbContext.SaveChangesAsync(outcomeWrite);
+
+        if (item.Episode.Program.Movie is { } movie)
+        {
+            await radarrImporter.ImportAsync(item, movie, settings, fileName, completedPath, cancellationToken);
+            return;
+        }
 
         await sonarrImporter.ImportAsync(item, settings, fileName, completedPath, cancellationToken);
     }

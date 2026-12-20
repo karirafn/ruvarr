@@ -1,3 +1,6 @@
+using System.Collections.Specialized;
+using System.Web;
+
 using Polly;
 
 using Ruvarr.Abstractions;
@@ -47,6 +50,17 @@ internal sealed class RadarrClient : ApiClient, IRadarrClient
 
     public Task<Result<IReadOnlyList<RadarrMovie>>> GetMoviesAsync(int tmdbId, CancellationToken cancellationToken = default) =>
         GetMany<RadarrMovie>($"api/v3/movie?tmdbId={tmdbId}", cancellationToken);
+
+    public Task<Result<IReadOnlyList<RadarrManualImportFile>>> GetManualImportsAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        NameValueCollection parameters = HttpUtility.ParseQueryString(string.Empty);
+        parameters.Add("folder", folder);
+
+        return GetMany<RadarrManualImportFile>($"api/v3/manualimport?{HttpUtility.UrlPathEncode(parameters.ToString())}", cancellationToken);
+    }
+
+    public Task<RuvarrResult> ManualImportFilesAsync(IEnumerable<RadarrManualImportRequest> files, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, "api/v3/command", new RadarrManualImportCommand(files), cancellationToken);
 
     public async Task<Result<IReadOnlyCollection<RadarrMovie>>> GetMissingMoviesAsync(CancellationToken cancellationToken = default)
     {

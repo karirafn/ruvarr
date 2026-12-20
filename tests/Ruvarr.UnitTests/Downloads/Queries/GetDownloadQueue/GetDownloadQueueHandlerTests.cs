@@ -206,4 +206,47 @@ public sealed class GetDownloadQueueHandlerTests
         // Assert
         result.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task MovieItem_CarriesTheTmdbTitleAndYear()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
+        program.TryAddEpisode("mov001", new Uri("http://ruv.is/mov"), "Aleinn heima", "", DateTime.UtcNow, TimeSpan.FromMinutes(98));
+        program.MatchTmdb(new TmdbMovieBuilder().WithName("Home Alone").WithYear(1990).Build());
+        dbContext.Set<RuvProgram>().Add(program);
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(program.Episodes[0]));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext).Handle(
+            new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        DownloadQueueItemSummary summary = result.ShouldHaveSingleItem();
+        summary.MovieName.ShouldBe("Home Alone");
+        summary.MovieYear.ShouldBe(1990);
+    }
+
+    [Fact]
+    public async Task EpisodeItem_CarriesNoMovie()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = new RuvProgramBuilder().Build();
+        program.TryAddEpisode("ep001", new Uri("http://ruv.is/ep1"), "Episode 1", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        dbContext.Set<RuvProgram>().Add(program);
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(program.Episodes[0]));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext).Handle(
+            new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        DownloadQueueItemSummary summary = result.ShouldHaveSingleItem();
+        summary.MovieName.ShouldBeNull();
+        summary.MovieYear.ShouldBeNull();
+    }
 }

@@ -105,7 +105,7 @@ public sealed class SonarrImport : IDisposable
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         string fileName = item.FileName!;
-        string completedPath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
         return (fileName, completedPath);
     }
 

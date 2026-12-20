@@ -5,6 +5,7 @@ using NSubstitute;
 using Ruvarr.Downloads;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Events;
+using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 
@@ -64,7 +65,7 @@ public sealed class Handle : IDisposable
     {
         // Arrange
         DownloadDismissedEvent @event = DismissedFailedItem(out string fileName);
-        string completedPath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
         await File.WriteAllTextAsync(completedPath, "data", TestContext.Current.CancellationToken);
 
         // Act
@@ -120,7 +121,7 @@ public sealed class Handle : IDisposable
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
         string episodeFileName = item.Episode.ToFilename();
-        string completedPath = DownloadFileStore.CompletedPath(_settings, episodeFileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, episodeFileName);
         string incompletePath = DownloadFileStore.IncompletePath(_settings, episodeFileName);
         await File.WriteAllTextAsync(completedPath, "data", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(incompletePath, "data", TestContext.Current.CancellationToken);
@@ -132,5 +133,25 @@ public sealed class Handle : IDisposable
         item.FileName.ShouldBeNull();
         File.Exists(completedPath).ShouldBeTrue();
         File.Exists(incompletePath).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task OfAMovieItem_DeletesCompletedFileFromMovieDirectory()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithName("Home Alone").WithYear(1990).Build());
+        RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).Build();
+        DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(episode).Failed("reason").Build();
+        item.Dismiss();
+        Directory.CreateDirectory(_settings.ResolvedMovieDownloadDirectory);
+        string moviePath = Path.Join(_settings.ResolvedMovieDownloadDirectory, item.FileName);
+        await File.WriteAllTextAsync(moviePath, "data", TestContext.Current.CancellationToken);
+
+        // Act
+        await _sut.Handle(new DownloadDismissedEvent(item), TestContext.Current.CancellationToken);
+
+        // Assert
+        File.Exists(moviePath).ShouldBeFalse();
     }
 }

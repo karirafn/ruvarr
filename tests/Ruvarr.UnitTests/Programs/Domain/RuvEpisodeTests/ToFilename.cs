@@ -117,4 +117,27 @@ public sealed class ToFilename
         // Assert
         result.ShouldBe("Blja.Skjaldbökustrákur-RUV.mp4");
     }
+
+    [Theory]
+    [InlineData("Home Alone", 1990, "Home.Alone.1990-RUV.mp4")]
+    [InlineData("Riða (Director's Cut)", 2024, "Riða.Director.s.Cut.2024-RUV.mp4")]
+    public void ReturnsFilename_WithMovieTitle_and_Year_WhenProgramIsMatchedToAMovie(string movieName, int year, string expected)
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder()
+            .WithName("Aleinn heima")
+            .WithMovieCandidate()
+            .Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithName(movieName).WithYear(year).Build());
+        RuvEpisode sut = new RuvEpisodeBuilder()
+            .WithProgram(program)
+            .WithTitle("Aleinn heima")
+            .Build();
+
+        // Act
+        string result = sut.ToFilename();
+
+        // Assert
+        result.ShouldBe(expected);
+    }
 }

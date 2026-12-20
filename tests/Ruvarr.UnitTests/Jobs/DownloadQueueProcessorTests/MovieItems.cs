@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -11,6 +13,8 @@ using Ruvarr.Downloads;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Infrastructure.FFmpeg;
+using Ruvarr.Infrastructure.Radarr;
+using Ruvarr.Infrastructure.Radarr.Models;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
@@ -25,22 +29,32 @@ namespace Ruvarr.UnitTests.Jobs.DownloadQueueProcessorTests;
 
 public sealed class MovieItems : IDisposable
 {
+    private const int TmdbId = 771;
+    private const int RadarrMovieId = 12;
+
     private readonly IFfmpegService _ffmpeg = Substitute.For<IFfmpegService>();
+    private readonly IRadarrClient _radarr = Substitute.For<IRadarrClient>();
+    private readonly ISonarrClient _sonarr = Substitute.For<ISonarrClient>();
     private readonly ISettingsStore _settingsStore = Substitute.For<ISettingsStore>();
     private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
     private readonly IJobExecutionContext _context = Substitute.For<IJobExecutionContext>();
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), $"ruvarr-mi-{Guid.NewGuid()}");
+    private RuvarrSettings _settings;
 
     public MovieItems()
     {
         Directory.CreateDirectory(_tempRoot);
         _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
-        _settingsStore.Current.Returns(new RuvarrSettings(
+        _settings = new RuvarrSettings(
             SonarrBaseAddress: "http://sonarr", SonarrApiKey: "key",
             RadarrBaseAddress: "http://radarr:7878", RadarrApiKey: "radarr-key")
         {
             DownloadsRoot = _tempRoot
-        });
+        };
+        _settingsStore.Current.Returns(_ => _settings);
+        _ffmpeg
+            .DownloadAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<FfmpegProgressData>>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => File.WriteAllTextAsync(callInfo.ArgAt<string>(1), "movie data", callInfo.ArgAt<CancellationToken>(4)));
     }
 
     public void Dispose()
@@ -62,20 +76,55 @@ public sealed class MovieItems : IDisposable
         dbContext, _ffmpeg, Substitute.For<IRuvStreamInspector>(), _settingsStore,
         new DownloadProgressNotifier(Substitute.For<IDomainEventBroadcaster>(), TimeProvider.System),
         new DownloadFileStore(NullLogger<DownloadFileStore>.Instance),
-        new SonarrImporter(Substitute.For<ISonarrClient>(), dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance));
+        new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
+        new RadarrImporter(_radarr, dbContext, NullLogger<RadarrImporter>.Instance));
 
-    [Fact]
-    public async Task PendingItemOfAMovieMatchedProgram_StaysPendingAndUntouched()
+    private void WithoutSonarr() => _settings = _settings with { SonarrBaseAddress = "", SonarrApiKey = "" };
+
+    private void WithoutRadarr() => _settings = _settings with { RadarrBaseAddress = "", RadarrApiKey = "" };
+
+    private static async Task<DownloadQueueItem> SeedMovieItemAsync(RuvarrDbContext dbContext)
     {
-        // Arrange
-        using RuvarrDbContext dbContext = CreateDbContext();
-        RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
-        program.TryAddEpisode("ep0001", new Uri("http://test.com"), "Aleinn heima", "", DateTime.UtcNow, TimeSpan.FromMinutes(98));
-        program.MatchTmdb(new TmdbMovieBuilder().Build());
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithMovieCandidate().Build();
+        program.TryAddEpisode("mov0001", new Uri("http://test.com"), "Aleinn heima", "", DateTime.UtcNow, TimeSpan.FromMinutes(98));
+        program.MatchTmdb(new TmdbMovieBuilder().WithId(TmdbId).WithName("Home Alone").WithYear(1990).Build());
         dbContext.Set<RuvProgram>().Add(program);
         DownloadQueueItem item = DownloadQueueItem.Create(program.Episodes[0]);
         dbContext.Set<DownloadQueueItem>().Add(item);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return item;
+    }
+
+    private static async Task<DownloadQueueItem> SeedEpisodeItemAsync(RuvarrDbContext dbContext)
+    {
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(2).Build();
+        program.TryAddEpisode("ep0001", new Uri("http://test.com"), "Episode 1", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        dbContext.Set<RuvProgram>().Add(program);
+        DownloadQueueItem item = DownloadQueueItem.Create(program.Episodes[0]);
+        dbContext.Set<DownloadQueueItem>().Add(item);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return item;
+    }
+
+    private void ArrangeRadarrHoldsTheMovieAndScansFile(string fileName)
+    {
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>())
+            .Returns(new[] { new RadarrMovie(RadarrMovieId, TmdbId, HasFile: false, Monitored: true, IsAvailable: true) });
+        using JsonDocument quality = JsonDocument.Parse("""{"quality":{"id":4,"name":"HDTV-720p"},"revision":{"version":1}}""");
+        using JsonDocument languages = JsonDocument.Parse("""[{"id":1,"name":"English"}]""");
+        _radarr.GetManualImportsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new[] { new RadarrManualImportFile(Path.Join(_settings.ResolvedMovieDownloadDirectory, fileName), quality.RootElement.Clone(), languages.RootElement.Clone()) });
+        _radarr.ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Success);
+    }
+
+    [Fact]
+    public async Task PendingItemOfAMovieMatchedProgram_StaysPendingAndUntouched_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        WithoutRadarr();
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedMovieItemAsync(dbContext);
 
         // Act
         await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
@@ -83,5 +132,96 @@ public sealed class MovieItems : IDisposable
         // Assert
         item.Status.ShouldBe(DownloadQueueStatus.Pending);
         _ffmpeg.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PendingEpisodeItem_StaysPendingAndUntouched_WhenOnlyRadarrIsConfigured()
+    {
+        // Arrange
+        WithoutSonarr();
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedEpisodeItemAsync(dbContext);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Pending);
+        _ffmpeg.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task OlderEpisodeItemOfAnUnconfiguredKind_DoesNotBlockTheMovieItem()
+    {
+        // Arrange
+        WithoutSonarr();
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem episodeItem = await SeedEpisodeItemAsync(dbContext);
+        DownloadQueueItem movieItem = await SeedMovieItemAsync(dbContext);
+        ArrangeRadarrHoldsTheMovieAndScansFile("Home.Alone.1990-RUV.mp4");
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        episodeItem.Status.ShouldBe(DownloadQueueStatus.Pending);
+        movieItem.Status.ShouldBe(DownloadQueueStatus.Complete);
+    }
+
+    [Fact]
+    public async Task MovieItem_IsNamedByTheMovie_AndMovedToTheMovieDirectory()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedMovieItemAsync(dbContext);
+        ArrangeRadarrHoldsTheMovieAndScansFile("Home.Alone.1990-RUV.mp4");
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.FileName.ShouldBe("Home.Alone.1990-RUV.mp4");
+        File.Exists(Path.Join(_settings.ResolvedMovieDownloadDirectory, "Home.Alone.1990-RUV.mp4")).ShouldBeTrue();
+        File.Exists(Path.Join(_settings.ResolvedEpisodeDownloadDirectory, "Home.Alone.1990-RUV.mp4")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task MovieItem_IsImportedIntoRadarrByMovieId_AndNotIntoSonarr()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedMovieItemAsync(dbContext);
+        ArrangeRadarrHoldsTheMovieAndScansFile("Home.Alone.1990-RUV.mp4");
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        string expectedPath = Path.Join(_settings.ResolvedMovieDownloadDirectory, "Home.Alone.1990-RUV.mp4");
+        await _radarr.Received(1).GetManualImportsAsync(_settings.ResolvedMovieDownloadDirectory, Arg.Any<CancellationToken>());
+        await _radarr.Received(1).ManualImportFilesAsync(
+            Arg.Is<IEnumerable<RadarrManualImportRequest>>(r => r.Single().MovieId == RadarrMovieId && r.Single().Path == expectedPath),
+            Arg.Any<CancellationToken>());
+        _sonarr.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ExistingCompletedMovieFile_IsReused_AndImported()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedMovieItemAsync(dbContext);
+        Directory.CreateDirectory(_settings.ResolvedMovieDownloadDirectory);
+        await File.WriteAllTextAsync(Path.Join(_settings.ResolvedMovieDownloadDirectory, "Home.Alone.1990-RUV.mp4"), "whole", TestContext.Current.CancellationToken);
+        ArrangeRadarrHoldsTheMovieAndScansFile("Home.Alone.1990-RUV.mp4");
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        _ffmpeg.ReceivedCalls().ShouldBeEmpty();
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        await _radarr.Received(1).ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
     }
 }
