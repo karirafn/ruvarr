@@ -123,12 +123,6 @@
     color: currentColor;
 }
 
-.status-pill--failed {
-    color: var(--color-status-failing);
-    background: color-mix(in oklch, var(--color-status-failing) 12%, transparent);
-    border: 1px solid color-mix(in oklch, var(--color-status-failing) 30%, transparent);
-}
-
 .status-pill--exhausted {
     color: var(--color-text-muted);
     background: color-mix(in oklch, var(--color-text) 4%, transparent);
@@ -145,12 +139,6 @@
     color: var(--color-text-muted);
     background: color-mix(in oklch, var(--color-text) 5%, transparent);
     border: 1px solid var(--color-line);
-}
-
-.status-pill--complete {
-    color: var(--color-status-done);
-    background: color-mix(in oklch, var(--color-status-done) 10%, transparent);
-    border: 1px solid color-mix(in oklch, var(--color-status-done) 25%, transparent);
 }
 
 @media (max-width: 640px) {

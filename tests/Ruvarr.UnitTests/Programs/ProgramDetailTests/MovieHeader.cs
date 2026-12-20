@@ -130,6 +130,19 @@ public sealed class MovieHeader : BunitContext
     }
 
     [Fact]
+    public void HidesTheSonarrMonitoredPillForAMovie()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.NotTracked);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".program-header-meta .status-pill").ShouldBeEmpty();
+    }
+
+    [Fact]
     public void ShowsNoTmdbTitleOrBadgeForAnUnmatchedCandidate()
     {
         // Arrange

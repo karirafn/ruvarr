@@ -9,13 +9,9 @@
     <div class="program-header-content">
     <div class="program-header-meta">
         <span class="channel-tag">@Program.Channel</span>
-        @if (Program.IsMonitored)
+        @if (!Program.IsMovie)
         {
-            <span class="status-pill status-pill--monitored">Monitored</span>
-        }
-        else
-        {
-            <span class="status-pill status-pill--unmonitored">Unmonitored</span>
+            <span class="status-pill @(Program.IsMonitored ? "status-pill--monitored" : "status-pill--unmonitored")">@(Program.IsMonitored ? "Monitored" : "Unmonitored")</span>
         }
         @if (RefreshStatus == ProgramRefreshStatus.Processing)
         {
