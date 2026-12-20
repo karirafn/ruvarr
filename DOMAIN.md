@@ -4,10 +4,11 @@ The single source of truth for Ruvarr's ubiquitous language. Use these terms exa
 
 ## Core Entities
 
-- **RuvProgram** — A TV program or movie published by RÚV (Icelandic public broadcaster). Optionally matched to a `TvdbSeries` (TV) or `TmdbMovie` (film). Owns its `RuvEpisode` collection.
-- **Movie candidate** — A single-episode `RuvProgram` whose RÚV categories include `kvikmyndir` or `heimildarefni` (`RuvProgram.IsMovieCandidate`, re-read on every program refresh). It is the only program kind that gets an automatic TMDB lookup.
+- **RuvProgram** — A TV program or movie published by RÚV (Icelandic public broadcaster). Optionally matched to a `TvdbSeries` (TV) or a `TmdbMovie` (film), never both: matching one clears the other. Owns its `RuvEpisode` collection.
+- **Movie candidate** — A single-episode `RuvProgram` whose RÚV categories include `kvikmyndir` or `heimildarefni` (`RuvProgram.IsMovieCandidate`, re-read on every program refresh). It is the only program kind that gets an automatic TMDB lookup, and only once its RÚV episode is synced and while it holds neither a `TmdbMovie` nor a `TvdbSeries`. The lookup never guesses: of the TMDB results whose title, original title or Icelandic translation equals the search text, exactly one may have a runtime within ±10 % (inclusive) of the RÚV episode's duration (the episode with the newest first run), and it must have a release date. Zero or several such results leave the candidate unmatched and reschedule the lookup.
 - **Episode-synced program** — A `RuvProgram` whose RÚV episodes the episode sync keeps: a multi-episode program, a **movie candidate**, or a program matched to a `TmdbMovie`. Other single-episode programs get no `RuvEpisode` rows.
 - **RuvEpisode** — A single episode of a `RuvProgram`, sourced from the RÚV API. Optionally linked to one or more TVDB episodes once matched.
+- **TmdbMovie** — TMDB movie metadata (TMDB id, title and release `Year`) a matched `RuvProgram` refers to. Several programs (re-broadcasts under new RÚV program ids) can share one `TmdbMovie`, found by its TMDB id.
 - **TvdbSeries** — TVDB series metadata (value object owned by a matched `RuvProgram`).
 - **TvdbEpisode** — A link row recording that a `RuvEpisode` corresponds to a specific TVDB season/episode number. Its presence is what makes an episode "matched."
 

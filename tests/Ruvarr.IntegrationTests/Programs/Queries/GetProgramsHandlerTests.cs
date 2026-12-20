@@ -100,8 +100,8 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
         matchedSeries.MatchTvdb(TvdbSeries.Create(9050, "Some Series"));
         dbContext.Set<RuvProgram>().Add(matchedSeries);
 
-        RuvProgram matchedMovie = RuvProgram.Create(20051, "RÚV1", "Matched Movie For Filter", null, multipleEpisodes: true);
-        matchedMovie.MatchTmdb(TmdbMovie.Create(9051, "Some Movie"));
+        RuvProgram matchedMovie = RuvProgram.Create(20051, "RÚV1", "Matched Movie For Filter", null, multipleEpisodes: false, movieCandidate: true);
+        matchedMovie.MatchTmdb(TmdbMovie.Create(9051, "Some Movie", 2005));
         dbContext.Set<RuvProgram>().Add(matchedMovie);
 
         RuvProgram unmatched = RuvProgram.Create(20052, "RÚV1", "Unmatched For Filter", null, multipleEpisodes: true);
@@ -116,7 +116,7 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
 
         // Assert
         result.ShouldContain(p => p.ProgramRuvId == 20050);
-        result.ShouldContain(p => p.ProgramRuvId == 20051);
+        result.ShouldNotContain(p => p.ProgramRuvId == 20051);
         result.ShouldNotContain(p => p.ProgramRuvId == 20052);
     }
 

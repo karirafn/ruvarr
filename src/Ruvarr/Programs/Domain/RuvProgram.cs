@@ -211,6 +211,8 @@ internal sealed partial class RuvProgram
             ManualSeasons = null;
         }
 
+        // A program is either a series or a movie; the TVDB and TMDB pipelines must never both claim it.
+        Movie = null;
         LookupCount++;
         NextLookup = null;
         Matched = DateTime.UtcNow;
@@ -249,6 +251,12 @@ internal sealed partial class RuvProgram
 
     public void MatchTmdb(TmdbMovie movie)
     {
+        ArgumentNullException.ThrowIfNull(movie);
+
+        // A program is either a series or a movie; the TVDB and TMDB pipelines must never both claim it,
+        // and manual seasons only mean something for a series.
+        Series = null;
+        ManualSeasons = null;
         LookupCount++;
         NextLookup = null;
         Matched = DateTime.UtcNow;

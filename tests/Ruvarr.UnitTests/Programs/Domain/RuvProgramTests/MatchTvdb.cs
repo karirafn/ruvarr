@@ -110,4 +110,18 @@ public sealed class MatchTvdb
         // Assert
         sut.ManualSeasons!.Numbers.ShouldBe([2]);
     }
+
+    [Fact]
+    public void ClearsMovie()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.MatchTmdb(new TmdbMovieBuilder().Build());
+
+        // Act
+        sut.MatchTvdb(new TvdbSeriesBuilder().Build());
+
+        // Assert
+        sut.Movie.ShouldBeNull();
+    }
 }

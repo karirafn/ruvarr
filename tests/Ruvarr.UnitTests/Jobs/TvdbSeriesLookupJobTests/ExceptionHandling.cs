@@ -55,6 +55,7 @@ public sealed class ExceptionHandling
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Test Program")
             .WithForeignName(null)
@@ -82,6 +83,7 @@ public sealed class ExceptionHandling
         using CancellationTokenSource cts = new();
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(3)
             .WithName("Test Program")
             .WithForeignName(null)
@@ -113,6 +115,7 @@ public sealed class ExceptionHandling
         using CancellationTokenSource cts = new();
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(2)
             .WithName("Test Program")
             .WithForeignName(null)

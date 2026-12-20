@@ -80,4 +80,33 @@ public sealed class MatchTmdb
         @event.RuvId.ShouldBe(42);
         @event.Name.ShouldBe("Test Program");
     }
+
+    [Fact]
+    public void ClearsSeries()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.MatchTvdb(new TvdbSeriesBuilder().Build());
+
+        // Act
+        sut.MatchTmdb(new TmdbMovieBuilder().Build());
+
+        // Assert
+        sut.Series.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ClearsManualSeasons()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.MatchTvdb(new TvdbSeriesBuilder().Build());
+        sut.SetManualSeasons([2], [1, 2]);
+
+        // Act
+        sut.MatchTmdb(new TmdbMovieBuilder().Build());
+
+        // Assert
+        sut.ManualSeasons.ShouldBeNull();
+    }
 }

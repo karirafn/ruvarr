@@ -23,6 +23,9 @@ internal sealed class TmdbMovieConfiguration : IEntityTypeConfiguration<TmdbMovi
             .IsUnicode(true)
             .IsFixedLength(false);
 
+        builder.Property(x => x.Year)
+            .IsRequired();
+
         builder.HasMany(x => x.Programs)
             .WithOne(x => x.Movie);
 

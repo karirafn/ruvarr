@@ -80,6 +80,20 @@ public sealed class Handle
     }
 
     [Fact]
+    public async Task DoesNotEnqueueSeriesLookupWhenProgramHasSingleEpisode()
+    {
+        // Arrange
+        ProgramRefreshRequestedEventHandler sut = CreateSut();
+        ProgramRefreshRequestedEvent @event = new(1, "Test", HasSeries: false, HasMultipleEpisodes: false);
+
+        // Act
+        await sut.Handle(@event, TestContext.Current.CancellationToken);
+
+        // Assert
+        _tvdbSeriesLookupNotifier.Items.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task DoesNotEnqueueSeriesLookupWhenProgramHasSeries()
     {
         // Arrange
