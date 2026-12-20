@@ -5,6 +5,7 @@ using NSubstitute;
 
 using Quartz;
 
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Tmdb;
 using Ruvarr.Jobs;
 using Ruvarr.Programs.Domain;
@@ -38,7 +39,7 @@ public sealed class CandidateSelection : IDisposable
     public void Dispose() => _dbContext.Dispose();
 
     private TmdbMovieLookupJob CreateJob() => new(
-        NullLogger<TmdbMovieLookupJob>.Instance, _dbContext, _tmdb, _settingsStore);
+        NullLogger<TmdbMovieLookupJob>.Instance, _dbContext, _tmdb, _settingsStore, Substitute.For<IRadarrClient>());
 
     private static void AddEpisode(RuvProgram program) =>
         program.TryAddEpisode(

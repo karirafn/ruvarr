@@ -5,6 +5,7 @@ using NSubstitute;
 
 using Quartz;
 
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Tmdb;
 using Ruvarr.Jobs;
 using Ruvarr.Settings;
@@ -40,7 +41,7 @@ public sealed class SettingsGate
         ITmdbMovieClient tmdb = Substitute.For<ITmdbMovieClient>();
         TmdbMovieLookupJob sut = new(
             NullLogger<TmdbMovieLookupJob>.Instance,
-            dbContext, tmdb, _settingsStore);
+            dbContext, tmdb, _settingsStore, Substitute.For<IRadarrClient>());
 
         // Act
         await sut.Execute(_context, TestContext.Current.CancellationToken);

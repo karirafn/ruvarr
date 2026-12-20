@@ -6,6 +6,7 @@ using NSubstitute;
 using Quartz;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
@@ -60,7 +61,7 @@ public sealed class ChangedTitleSync
 
     private RuvEpisodesSyncJob CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<RuvEpisodesSyncJob>.Instance,
-        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore);
+        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
 
     [Fact]
     public async Task WhenRuvServesUpdatedTitleForLinklessEpisode_TitleOverwrittenAndLookupBackoffReset()

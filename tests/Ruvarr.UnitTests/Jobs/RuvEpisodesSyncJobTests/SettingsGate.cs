@@ -6,6 +6,7 @@ using NSubstitute;
 using Quartz;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
@@ -39,7 +40,7 @@ public sealed class SettingsGate
 
     private RuvEpisodesSyncJob CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<RuvEpisodesSyncJob>.Instance,
-        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore);
+        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
 
     [Fact]
     public async Task Skips_WhenSonarrIsNotConfigured()

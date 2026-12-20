@@ -23,6 +23,7 @@ public sealed class RuvarrDbContext(DbContextOptions<RuvarrDbContext> options, I
             .. ChangeTracker.Entries<RuvEpisode>().SelectMany(e => e.Entity.DomainEvents),
             .. ChangeTracker.Entries<RuvProgram>().SelectMany(e => e.Entity.DomainEvents),
             .. ChangeTracker.Entries<DownloadQueueItem>().SelectMany(e => e.Entity.DomainEvents),
+            .. ChangeTracker.Entries<TmdbMovie>().SelectMany(e => e.Entity.DomainEvents),
         ];
 
         foreach (EntityEntry<RuvEpisode> entry in ChangeTracker.Entries<RuvEpisode>().ToList())
@@ -36,6 +37,11 @@ public sealed class RuvarrDbContext(DbContextOptions<RuvarrDbContext> options, I
         }
 
         foreach (EntityEntry<DownloadQueueItem> entry in ChangeTracker.Entries<DownloadQueueItem>().ToList())
+        {
+            entry.Entity.ClearDomainEvents();
+        }
+
+        foreach (EntityEntry<TmdbMovie> entry in ChangeTracker.Entries<TmdbMovie>().ToList())
         {
             entry.Entity.ClearDomainEvents();
         }

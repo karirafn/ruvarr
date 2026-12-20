@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 using Quartz;
 
+using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Tmdb;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -21,7 +24,12 @@ namespace Ruvarr.Jobs;
 /// must have a release date. Anything else waits for the next lookup or a manual match.
 /// </summary>
 [DisallowConcurrentExecution]
-internal sealed class TmdbMovieLookupJob(ILogger<TmdbMovieLookupJob> logger, RuvarrDbContext dbContext, ITmdbMovieClient tmdb, ISettingsStore settingsStore) : IJob
+internal sealed class TmdbMovieLookupJob(
+    ILogger<TmdbMovieLookupJob> logger,
+    RuvarrDbContext dbContext,
+    ITmdbMovieClient tmdb,
+    ISettingsStore settingsStore,
+    IRadarrClient radarr) : IJob
 {
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
@@ -104,6 +112,7 @@ internal sealed class TmdbMovieLookupJob(ILogger<TmdbMovieLookupJob> logger, Ruv
             ?? TmdbMovie.Create(match.Id, match.Title ?? match.OriginalTitle ?? string.Empty, releaseDate.Year);
 
         program.MatchTmdb(entity);
+        await RefreshRadarrStatusAsync(entity, cancellationToken);
 
         int added = await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -111,6 +120,27 @@ internal sealed class TmdbMovieLookupJob(ILogger<TmdbMovieLookupJob> logger, Ruv
         {
             logger.LogInformation("Matched RÚV program '{Program}' with movie '{Movie}' ({Year})", program.Name, entity.Name, entity.Year);
         }
+    }
+
+    private async Task RefreshRadarrStatusAsync(TmdbMovie movie, CancellationToken cancellationToken)
+    {
+        if (!settingsStore.Current.IsRadarrConfigured)
+        {
+            return;
+        }
+
+        Result<RadarrMovieStatus> status = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
+
+        if (status.IsFailure)
+        {
+            logger.LogWarning(
+                "Radarr movie status lookup failed for '{Movie}' ({ErrorCode}); keeping the stored Radarr status",
+                movie.Name,
+                status.Error.Code);
+            return;
+        }
+
+        movie.UpdateRadarrStatus(status.FromResult());
     }
 
     private async Task<List<int>> FindSameTitleIdsAsync(List<SearchMovie> results, string searchText, CancellationToken cancellationToken)

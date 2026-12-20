@@ -299,6 +299,11 @@ namespace Ruvarr.Migrations
                         .HasColumnName("name")
                         .IsFixedLength(false);
 
+                    b.Property<string>("RadarrStatus")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("radarr_status");
+
                     b.Property<int>("TmdbId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("tmdb_id");

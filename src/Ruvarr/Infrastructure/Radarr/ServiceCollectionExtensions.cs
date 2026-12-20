@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Caching.Memory;
+
 using Ruvarr.Abstractions;
 
 namespace Ruvarr.Infrastructure.Radarr;
@@ -15,9 +17,14 @@ internal static class ServiceCollectionExtensions
             .AddRuvarrResilience()
             .AddHttpMessageHandler<RadarrDelegatingHandler>();
 
-        // Transient, not singleton: a singleton would pin one typed HttpClient and its handler forever,
-        // so the factory could never rotate the handler.
-        services.AddTransient<IRadarrClient>(sp => sp.GetRequiredService<RadarrClient>());
+        // The caching client is a singleton for its cache and lock; it resolves a fresh typed RadarrClient per call,
+        // so the factory can still rotate the handler.
+        services.AddSingleton(sp =>
+            new CachingRadarrClient(
+                () => sp.GetRequiredService<RadarrClient>(),
+                sp.GetRequiredService<IMemoryCache>()));
+        services.AddSingleton<IRadarrClient>(sp => sp.GetRequiredService<CachingRadarrClient>());
+        services.AddSingleton<IRadarrMissingMoviesCache>(sp => sp.GetRequiredService<CachingRadarrClient>());
 
         return services;
     }

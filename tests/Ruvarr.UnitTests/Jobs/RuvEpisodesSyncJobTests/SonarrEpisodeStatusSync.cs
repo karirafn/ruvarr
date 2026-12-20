@@ -6,6 +6,7 @@ using Quartz;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
@@ -105,7 +106,7 @@ public sealed class SonarrEpisodeStatusSync
         _syncQueue.Enqueue(RuvProgramId, "Test Program");
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvEpisodesSyncJob sut = new(
-            _logger, _ruv, dbContext, _sonarr, _syncQueue, _broadcaster, _settingsStore);
+            _logger, _ruv, dbContext, _sonarr, _syncQueue, _broadcaster, _settingsStore, Substitute.For<IRadarrClient>());
         await sut.Execute(_context, cancellationToken);
     }
 
