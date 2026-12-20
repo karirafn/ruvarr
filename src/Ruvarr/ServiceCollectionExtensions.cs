@@ -9,6 +9,7 @@ using Ruvarr.Downloads;
 using Ruvarr.Health;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Infrastructure.Radarr;
+using Ruvarr.Movies;
 using Ruvarr.Programs;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
@@ -57,6 +58,7 @@ public static class ServiceCollectionExtensions
 
         services.AddDashboard();
         services.AddPrograms();
+        services.AddMovies();
         services.AddDownloads();
         services.AddActivity();
         services.AddSonarrWebhook();

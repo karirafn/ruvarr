@@ -16,10 +16,11 @@
 @inject IServiceScopeFactory ScopeFactory
 @inject ProgramRefreshNotifier RefreshNotifier
 @inject IDomainEventBroadcaster Broadcaster
+@inject Ruvarr.Settings.ISettingsStore SettingsStore
 
-<a class="detail-back" href="/programs">
+<a class="detail-back" href="@BackHref">
     <Icon Type="IconType.BackArrow" Width="14" Height="14" />
-    Programs
+    @BackLabel
 </a>
 
 @if (_notFound)
@@ -37,6 +38,7 @@ else
 {
     <ProgramHeader Program="_program"
                    RefreshStatus="GetRefreshStatus(_program.ProgramRuvId)"
+                   IsRadarrConfigured="SettingsStore.Current.IsRadarrConfigured"
                    OnRefresh="() => RefreshProgram(_program.ProgramRuvId)"
                    OnMatch="OpenMatchProgramDialog"
                    OnAddToSonarr="OpenAddToSonarrDialog"
@@ -47,7 +49,10 @@ else
                   Downloading="_downloading"
                   Queued="_queued"
                   Failed="_failed"
-                  CanMatch="_program.SeriesName is not null"
+                  CanMatch="_program.SeriesName is not null && !_program.IsMovie"
+                  IsMovie="_program.IsMovie"
+                  RadarrStatus="_program.RadarrStatus"
+                  IsRadarrConfigured="SettingsStore.Current.IsRadarrConfigured"
                   OnDownload="Download"
                   OnOpenMatch="OpenMatchDialog" />
 }
@@ -60,6 +65,8 @@ else
     [Parameter] public int RuvId { get; set; }
 
     private ProgramSummary? _program;
+    private string BackHref => _program?.IsMovie is true ? "/movies" : "/programs";
+    private string BackLabel => _program?.IsMovie is true ? "Movies" : "Programs";
     private List<EpisodeSummary>? _episodes;
     private bool _notFound;
     private readonly HashSet<string> _downloading = [], _queued = [], _failed = [];

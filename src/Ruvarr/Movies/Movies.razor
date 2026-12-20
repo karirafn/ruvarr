@@ -1,0 +1,431 @@
+@page "/movies"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@implements IAsyncDisposable
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@using Ruvarr.Abstractions
+@using Ruvarr.Activity
+@using Ruvarr.Contracts
+@using Ruvarr.Dashboard.Components
+@using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
+@using Ruvarr.Extensions
+@using Ruvarr.Movies.Filters
+@using Ruvarr.Movies.Queries.GetMovies
+@using Ruvarr.Programs.Components
+@using Ruvarr.Programs.Events
+@using Ruvarr.Settings
+@inject IServiceScopeFactory ScopeFactory
+@inject IDomainEventBroadcaster Broadcaster
+@inject MoviesFilterState FilterState
+@inject ISettingsStore SettingsStore
+@inject ActivityMonitor Activity
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<h1>Movies</h1>
+
+@if (!SettingsStore.Current.IsRadarrConfigured)
+{
+    <div class="movies-notice" role="status">
+        <div>
+            <strong>Radarr isn't connected</strong>
+            <p>Movies are matched to TMDB, but nothing downloads until Radarr is set up.</p>
+        </div>
+        <button type="button" class="action-button" @onclick='() => Navigation.NavigateTo("/settings")'>Open Settings</button>
+    </div>
+}
+
+<div class="filter-panel">
+    <input type="text" class="filter-search" placeholder="Search movies" aria-label="Search movies" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
+    <div class="filter-group" role="group" aria-label="Movie filters">
+        <button class="filter-chip @(FilterState.FilterMatch != MovieMatchFilter.All ? "filter-chip--active" : "")"
+                aria-pressed="@(FilterState.FilterMatch != MovieMatchFilter.All)"
+                type="button"
+                @onclick="ToggleMatchFilter">
+            Match <b>@(FilterState.FilterMatch switch
+            {
+                MovieMatchFilter.Matched => "Matched",
+                MovieMatchFilter.Unmatched => "Unmatched",
+                _ => "All"
+            })</b>
+        </button>
+        <button class="filter-chip @(FilterState.FilterRadarr != RadarrStatusFilter.All ? "filter-chip--active" : "")"
+                aria-pressed="@(FilterState.FilterRadarr != RadarrStatusFilter.All)"
+                type="button"
+                @onclick="ToggleRadarrFilter">
+            Radarr <b>@(FilterState.FilterRadarr switch
+            {
+                RadarrStatusFilter.Downloaded => "Downloaded",
+                RadarrStatusFilter.Missing => "Missing",
+                RadarrStatusFilter.NotTracked => "Not tracked",
+                _ => "All"
+            })</b>
+        </button>
+        <button class="filter-chip @(FilterState.FilterPending != MoviePendingFilter.All ? "filter-chip--active" : "")"
+                aria-pressed="@(FilterState.FilterPending != MoviePendingFilter.All)"
+                type="button"
+                @onclick="TogglePendingFilter">
+            Pending <b>@(FilterState.FilterPending switch
+            {
+                MoviePendingFilter.Pending => "Yes",
+                MoviePendingFilter.NotPending => "No",
+                _ => "All"
+            })</b>
+        </button>
+    </div>
+    <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
+</div>
+
+@if (_movies is null)
+{
+    <div class="spinner" role="status" aria-label="Loading"></div>
+}
+else
+{
+    bool radarrConfigured = SettingsStore.Current.IsRadarrConfigured;
+    List<MovieSummary> visible = [.. _movies
+        .Where(m => !FilterState.HasSearchText || MatchesSearch(m, FilterState.SearchText))];
+
+    if (visible.Count == 0)
+    {
+        <p class="empty-message">@((FilterState.HasActiveFilters, FilterState.HasSearchText) switch
+        {
+            (true, true) => "No movies match the selected filters and search.",
+            (false, true) => "No movies match your search.",
+            (true, false) => "No movies match the selected filters.",
+            _ => "No movies found."
+        })</p>
+    }
+    else
+    {
+        <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadAsync" />
+        <div class="movies-table-scroll">
+            <table class="movies-table">
+                <thead>
+                    <tr>
+                        <th scope="col"><span class="visually-hidden">Poster</span></th>
+                        <th scope="col">RÚV</th>
+                        <th scope="col">TMDB</th>
+                        <th scope="col">Radarr</th>
+                        <th scope="col">Download</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <Virtualize Items="visible" Context="movie" ItemSize="64" OverscanCount="5">
+                        <tr @key="movie.ProgramRuvId">
+                            <td>
+                                @if (movie.ImageUrl is not null)
+                                {
+                                    <img class="movies-poster" src="@movie.ImageUrl" alt="" width="36" height="52" loading="lazy" decoding="async" />
+                                }
+                            </td>
+                            <td>
+                                <a class="program-link" href="/program/@movie.ProgramRuvId">@movie.ProgramName</a>
+                                @if (FormatSecondaryLine(movie) is { } secondary)
+                                {
+                                    <div class="movies-secondary">@secondary</div>
+                                }
+                            </td>
+                            <td>
+                                @if (movie.TmdbTitle is not null)
+                                {
+                                    @FormatTmdb(movie)
+                                }
+                                else if (movie.NextLookup is { } next)
+                                {
+                                    <span class="movies-muted">Pending lookup</span>
+                                    <div class="movies-secondary">next try @FormatRelative(next)</div>
+                                }
+                                else
+                                {
+                                    <span class="movies-muted">Unmatched</span>
+                                }
+                            </td>
+                            <td>
+                                @if (radarrConfigured && movie.RadarrStatus is { } radarrStatus)
+                                {
+                                    (string css, string label) = RadarrPill.Describe(radarrStatus);
+                                    <span class="status-pill @css">@label</span>
+                                }
+                                else
+                                {
+                                    <span class="unmatched-dash">—</span>
+                                }
+                            </td>
+                            <td>
+                                @if (radarrConfigured && movie.Download is { } download)
+                                {
+                                    (string css, string label) = DescribeDownload(download, PercentFor(movie));
+                                    <span class="status-pill @css">@label</span>
+                                }
+                                else
+                                {
+                                    <span class="unmatched-dash">—</span>
+                                }
+                            </td>
+                            <td class="movies-actions">
+                                @if (movie.TmdbTitle is null)
+                                {
+                                    <button type="button" class="action-button" @onclick="() => OpenMatchDialog(movie)">Match</button>
+                                }
+                                @if (radarrConfigured && movie.Download is { CanRetry: true } failed)
+                                {
+                                    <button type="button" class="action-button" @onclick="() => RetryAsync(failed.EpisodeRuvId)">Retry</button>
+                                }
+                            </td>
+                        </tr>
+                    </Virtualize>
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<MovieSummary>? _movies;
+    private MatchProgramDialog? _matchProgramDialog;
+    private readonly CancellationTokenSource _cts = new();
+    private bool _shouldRestoreScroll;
+    private bool _dataLoaded;
+    private int? _percent;
+
+    protected override Task OnInitializedAsync()
+    {
+        _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
+        _percent = EpisodeTrack.PercentOf(Activity.Current);
+        _ = WatchActivityAsync();
+        _ = WatchMatchesAsync();
+        _ = LoadCoreAsync();
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("startScrollTracking");
+        }
+
+        if (_shouldRestoreScroll && _dataLoaded)
+        {
+            _shouldRestoreScroll = false;
+            await JS.InvokeVoidAsync("setScrollY", FilterState.ScrollPositionY);
+        }
+    }
+
+    private async Task WatchActivityAsync()
+    {
+        try
+        {
+            await foreach (ActivitySnapshot snapshot in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token).Select(change => change.Snapshot))
+            {
+                int? percent = EpisodeTrack.PercentOf(snapshot);
+                string? running = snapshot.Download?.ProgramName;
+                if (percent != _percent || running != _runningProgramName)
+                {
+                    _percent = percent;
+                    _runningProgramName = running;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left
+        }
+    }
+
+    private string? _runningProgramName;
+
+    private async Task WatchMatchesAsync()
+    {
+        try
+        {
+            await foreach (ProgramMatchedTmdbEvent _ in Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token))
+            {
+                await LoadCoreAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            FilterState.ScrollPositionY = await JS.InvokeAsync<double>("stopScrollTracking");
+        }
+        catch (JSDisconnectedException)
+        {
+            // Expected when the circuit is disconnected during disposal
+        }
+        catch (ObjectDisposedException)
+        {
+            // Expected when the JS runtime is disposed during disposal
+        }
+
+        await _cts.CancelAsync();
+        _cts.Dispose();
+    }
+
+    private void ResetScrollPosition() => FilterState.ScrollPositionY = 0;
+
+    private async Task ClearFilters()
+    {
+        FilterState.Clear();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        FilterState.ScrollPositionY = 0;
+        await LoadCoreAsync();
+    }
+
+    private async Task LoadCoreAsync()
+    {
+        GetMoviesQuery query = new(
+            FilterState.FilterMatch switch
+            {
+                MovieMatchFilter.Matched => true,
+                MovieMatchFilter.Unmatched => false,
+                _ => null
+            },
+            FilterState.FilterRadarr switch
+            {
+                RadarrStatusFilter.Downloaded => RadarrMovieStatus.Downloaded,
+                RadarrStatusFilter.Missing => RadarrMovieStatus.Missing,
+                RadarrStatusFilter.NotTracked => RadarrMovieStatus.NotTracked,
+                _ => null
+            },
+            FilterState.FilterPending switch
+            {
+                MoviePendingFilter.Pending => true,
+                MoviePendingFilter.NotPending => false,
+                _ => null
+            });
+
+        await using (AsyncServiceScope scope = ScopeFactory.CreateAsyncScope())
+        {
+            IReadOnlyList<MovieSummary> loaded = await scope.ServiceProvider
+                .GetRequiredService<IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>>>()
+                .Handle(query, _cts.Token);
+            _movies = [.. loaded];
+        }
+
+        _dataLoaded = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleMatchFilter()
+    {
+        FilterState.FilterMatch = FilterState.FilterMatch switch
+        {
+            MovieMatchFilter.All => MovieMatchFilter.Matched,
+            MovieMatchFilter.Matched => MovieMatchFilter.Unmatched,
+            _ => MovieMatchFilter.All
+        };
+        await LoadAsync();
+    }
+
+    private async Task ToggleRadarrFilter()
+    {
+        FilterState.FilterRadarr = FilterState.FilterRadarr switch
+        {
+            RadarrStatusFilter.All => RadarrStatusFilter.Downloaded,
+            RadarrStatusFilter.Downloaded => RadarrStatusFilter.Missing,
+            RadarrStatusFilter.Missing => RadarrStatusFilter.NotTracked,
+            _ => RadarrStatusFilter.All
+        };
+        await LoadAsync();
+    }
+
+    private async Task TogglePendingFilter()
+    {
+        FilterState.FilterPending = FilterState.FilterPending switch
+        {
+            MoviePendingFilter.All => MoviePendingFilter.Pending,
+            MoviePendingFilter.Pending => MoviePendingFilter.NotPending,
+            _ => MoviePendingFilter.All
+        };
+        await LoadAsync();
+    }
+
+    private int? PercentFor(MovieSummary movie) =>
+        movie.Download is { Status: DownloadQueueStatus.Downloading } && _runningProgramName == movie.ProgramName ? _percent : null;
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task OpenMatchDialog(MovieSummary movie)
+    {
+        if (_matchProgramDialog is null)
+        {
+            return;
+        }
+
+        string searchText = string.IsNullOrWhiteSpace(movie.ForeignName) ? movie.ProgramName : movie.ForeignName;
+        await _matchProgramDialog.OpenAsync(
+            movie.ProgramRuvId, null, movie.ProgramName, false,
+            new TmdbMatchInput(searchText, movie.RuntimeMinutes, movie.TmdbMovieId));
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task RetryAsync(string episodeRuvId)
+    {
+        await using (AsyncServiceScope scope = ScopeFactory.CreateAsyncScope())
+        {
+            await scope.ServiceProvider
+                .GetRequiredService<IRequestHandler<RetryDownloadQueueItemCommand>>()
+                .Handle(new RetryDownloadQueueItemCommand(episodeRuvId), _cts.Token);
+        }
+
+        await LoadCoreAsync();
+    }
+
+    internal static bool MatchesSearch(MovieSummary movie, string searchText) =>
+        movie.ProgramName.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase)
+        || (movie.ForeignName?.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase) ?? false)
+        || (movie.TmdbTitle?.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase) ?? false);
+
+    internal static string FormatTmdb(MovieSummary movie) => $"{movie.TmdbTitle} ({movie.TmdbYear})";
+
+    internal static string? FormatSecondaryLine(MovieSummary movie)
+    {
+        string?[] parts = [movie.ForeignName, movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null];
+        string joined = string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+        return joined.Length == 0 ? null : joined;
+    }
+
+    internal static (string CssClass, string Label) DescribeDownload(MovieDownloadSummary download, int? percent) => download.Status switch
+    {
+        DownloadQueueStatus.Pending => ("status-pill--unmonitored", "Pending"),
+        DownloadQueueStatus.Downloading => ("status-pill--waiting", percent is { } p ? $"Downloading {p}%" : "Downloading"),
+        DownloadQueueStatus.Failed => ("status-pill--failing", download.NextRetryAt is { } next ? $"Failed · retry {FormatRelative(next)}" : "Failed"),
+        DownloadQueueStatus.Exhausted => ("status-pill--failing", "Failed"),
+        DownloadQueueStatus.Complete => ("status-pill--done", download.Downloaded is { } at ? $"Imported {at.ToLocalTime():d MMM}" : "Imported"),
+        _ => ("status-pill--unmonitored", "—"),
+    };
+
+    internal static string FormatRelative(DateTime nextUtc, DateTime? nowUtc = null)
+    {
+        TimeSpan remaining = nextUtc - (nowUtc ?? DateTime.UtcNow);
+        if (remaining <= TimeSpan.Zero)
+        {
+            return "due now";
+        }
+
+        if (remaining.TotalHours < 1)
+        {
+            return $"in ~{Math.Max(1, (int)remaining.TotalMinutes)}m";
+        }
+
+        if (remaining.TotalHours < 24)
+        {
+            return $"in ~{(int)remaining.TotalHours}h";
+        }
+
+        return $"in ~{(int)remaining.TotalDays}d";
+    }
+}

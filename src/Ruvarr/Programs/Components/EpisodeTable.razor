@@ -14,9 +14,42 @@ else if (Episodes.Count == 0)
 }
 else
 {
+    RenderFragment<EpisodeSummary> DownloadAction = episode => @<text>
+        @if (Downloading.Contains(episode.EpisodeRuvId))
+        {
+            <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Queuing" />
+        }
+        else if (Queued.Contains(episode.EpisodeRuvId))
+        {
+            <Icon Type="IconType.Checkmark" Class="icon" AriaLabel="Queued" />
+        }
+        else if (Failed.Contains(episode.EpisodeRuvId))
+        {
+            <button class="icon-button icon-button--error" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Retry">
+                <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Retry" />
+            </button>
+        }
+        else
+        {
+            <button class="icon-button" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Download">
+                <Icon Type="IconType.Download" Class="icon" AriaLabel="Download" />
+            </button>
+        }
+    </text>;
     <div class="episodes-table-scroll" role="region" aria-label="Episodes" tabindex="0">
         <table class="episodes-table">
             <thead>
+                @if (IsMovie)
+                {
+                    <tr>
+                        <th scope="col">Aired</th>
+                        <th scope="col">Length</th>
+                        <th scope="col">Radarr</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                }
+                else
+                {
                 <tr>
                     <th scope="col" class="col-center">Season</th>
                     <th scope="col" class="col-center">Episode</th>
@@ -27,10 +60,37 @@ else
                     <th scope="col">Description</th>
                     <th scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
+                }
             </thead>
             <tbody>
                 @foreach (EpisodeSummary episode in Episodes)
                 {
+                    @if (IsMovie)
+                    {
+                        <tr>
+                            <td class="col-date">@episode.FirstRun.ToString("yyyy-MM-dd")</td>
+                            <td class="col-duration">
+                                @((int)Math.Round(episode.Duration.TotalMinutes, MidpointRounding.AwayFromZero))<span class="duration-unit">min</span>
+                            </td>
+                            <td>
+                                @if (IsRadarrConfigured && RadarrStatus is { } radarrStatus)
+                                {
+                                    (string css, string label) = RadarrPill.Describe(radarrStatus);
+                                    <span class="status-pill @css">@label</span>
+                                }
+                                else
+                                {
+                                    <span class="unmatched-dash">—</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="row-actions">
+                                    @DownloadAction(episode)
+                                </div>
+                            </td>
+                        </tr>
+                        continue;
+                    }
                     <tr>
                         <td class="col-number col-center">@FormatSeasons(episode.TvdbMatches)</td>
                         <td class="col-number col-center">@FormatEpisodes(episode.TvdbMatches)</td>
@@ -122,26 +182,7 @@ else
                                         <Icon Type="IconType.LinkDiagonal" Class="icon" AriaLabel="Match to TVDB" />
                                     </button>
                                 }
-                                @if (Downloading.Contains(episode.EpisodeRuvId))
-                                {
-                                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Queuing" />
-                                }
-                                else if (Queued.Contains(episode.EpisodeRuvId))
-                                {
-                                    <Icon Type="IconType.Checkmark" Class="icon" AriaLabel="Queued" />
-                                }
-                                else if (Failed.Contains(episode.EpisodeRuvId))
-                                {
-                                    <button class="icon-button icon-button--error" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Retry">
-                                        <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Retry" />
-                                    </button>
-                                }
-                                else
-                                {
-                                    <button class="icon-button" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Download">
-                                        <Icon Type="IconType.Download" Class="icon" AriaLabel="Download" />
-                                    </button>
-                                }
+                                @DownloadAction(episode)
                             </div>
                         </td>
                     </tr>
@@ -166,6 +207,15 @@ else
 
     [Parameter]
     public bool CanMatch { get; set; }
+
+    [Parameter]
+    public bool IsMovie { get; set; }
+
+    [Parameter]
+    public RadarrMovieStatus? RadarrStatus { get; set; }
+
+    [Parameter]
+    public bool IsRadarrConfigured { get; set; }
 
     [Parameter]
     public EventCallback<string> OnDownload { get; set; }

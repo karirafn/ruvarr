@@ -21,4 +21,10 @@ public sealed record ProgramSummary(
     bool IsMovieCandidate,
     string? ForeignName,
     int? RuvRuntimeMinutes,
-    int? TmdbMovieId);
+    int? TmdbMovieId,
+    string? TmdbTitle = null,
+    int? TmdbYear = null,
+    RadarrMovieStatus? RadarrStatus = null)
+{
+    public bool IsMovie => IsMovieMatch || IsMovieCandidate;
+}
