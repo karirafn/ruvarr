@@ -31,6 +31,10 @@ public static class ProgramErrors
         "Programs.TvdbSeriesIdOutOfRange",
         "TVDB series ID must be between 1 and 10,000,000.");
 
+    public static RuvarrError TmdbMovieIdOutOfRange => new(
+        "Programs.TmdbMovieIdOutOfRange",
+        "TMDB movie ID must be between 1 and 10,000,000.");
+
     public static RuvarrError SeasonUndetermined => new(
         "Episodes.SeasonUndetermined",
         "TVDB has multiple seasons. Failed to determine which season the RÚV episodes are from.");

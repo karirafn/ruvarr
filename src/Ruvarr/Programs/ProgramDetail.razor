@@ -252,7 +252,7 @@ else
         if (_matchProgramDialog is not null && _program is not null)
         {
             bool isFixMatch = _program.TvdbSeriesId is not null || _program.IsMovieMatch;
-            await _matchProgramDialog.OpenAsync(_program.ProgramRuvId, _program.TvdbSeriesId, _program.ProgramName, isFixMatch);
+            await _matchProgramDialog.OpenAsync(_program.ProgramRuvId, _program.TvdbSeriesId, _program.ProgramName, isFixMatch, TmdbMatchInput.For(_program));
         }
     }
 

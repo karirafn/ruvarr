@@ -327,4 +327,91 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         result.ParsedSeasonToken.ShouldBeNull();
         result.ParsedSeasonNumber.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task ReturnsTheMovieCandidateFlagForeignNameAndRuntimeOfTheLatestEpisode()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramQuery, ProgramSummary?> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
+
+        RuvProgram program = new RuvProgramBuilder()
+            .WithRuvId(40100)
+            .WithName("Skógarlíf")
+            .WithForeignName("The Jungle Book")
+            .WithMovieCandidate()
+            .Build();
+        program.TryAddEpisode("ep-old", new Uri("https://example.test/old"), "Skógarlíf", "Description", new DateTime(2024, 12, 20, 20, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(70));
+        program.TryAddEpisode("ep-new", new Uri("https://example.test/new"), "Skógarlíf", "Description", new DateTime(2025, 12, 20, 20, 0, 0, DateTimeKind.Utc), TimeSpan.FromSeconds(74.6 * 60));
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        ProgramSummary? result = await handler.Handle(new GetProgramQuery(40100), cancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.IsMovieCandidate.ShouldBeTrue();
+        result.ForeignName.ShouldBe("The Jungle Book");
+        result.RuvRuntimeMinutes.ShouldBe(75);
+        result.TmdbMovieId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ReturnsNoRuntimeWhenNoEpisodeIsSynced()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramQuery, ProgramSummary?> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
+
+        RuvProgram program = new RuvProgramBuilder()
+            .WithRuvId(40101)
+            .WithMovieCandidate()
+            .Build();
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        ProgramSummary? result = await handler.Handle(new GetProgramQuery(40101), cancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.RuvRuntimeMinutes.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ReturnsTheTmdbIdOfAMatchedMovie()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramQuery, ProgramSummary?> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
+
+        RuvProgram program = new RuvProgramBuilder()
+            .WithRuvId(40102)
+            .Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithId(9325).WithYear(1967).Build());
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        ProgramSummary? result = await handler.Handle(new GetProgramQuery(40102), cancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.IsMovieMatch.ShouldBeTrue();
+        result.IsMovieCandidate.ShouldBeFalse();
+        result.TmdbMovieId.ShouldBe(9325);
+    }
 }

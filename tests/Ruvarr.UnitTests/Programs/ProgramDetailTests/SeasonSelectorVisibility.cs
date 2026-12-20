@@ -76,7 +76,11 @@ public sealed class SeasonSelectorVisibility : BunitContext
                 EpisodeCount: 0,
                 ManualSeasons: manualSeasons,
                 ParsedSeasonToken: "II",
-                ParsedSeasonNumber: 2));
+                ParsedSeasonNumber: 2,
+                IsMovieCandidate: false,
+                ForeignName: null,
+                RuvRuntimeMinutes: null,
+                TmdbMovieId: null));
 
     private IRenderedComponent<ProgramDetail> RenderDetail() =>
         Render<ProgramDetail>(parameters => parameters.Add(p => p.RuvId, ProgramRuvId));

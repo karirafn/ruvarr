@@ -33,7 +33,13 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext) : IRequestHan
                 AllEpisodesMatched = x.Episodes.All(e => e.TvdbEpisodes.Count > 0),
                 AnyEpisodeMatched = x.Episodes.Any(e => e.TvdbEpisodes.Count > 0),
                 HasMovie = x.Movie != null,
+                MovieTmdbId = (int?)x.Movie!.TmdbId,
                 x.ManualSeasons,
+                x.IsMovieCandidate,
+                LatestEpisodeDuration = x.Episodes
+                    .OrderByDescending(e => e.FirstRun)
+                    .Select(e => (TimeSpan?)e.Duration)
+                    .FirstOrDefault(),
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -63,7 +69,11 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext) : IRequestHan
             projected.EpisodeCount,
             projected.ManualSeasons?.Numbers ?? [],
             parsedSeason?.Token,
-            parsedSeason?.Number);
+            parsedSeason?.Number,
+            projected.IsMovieCandidate,
+            projected.ForeignName,
+            projected.LatestEpisodeDuration is TimeSpan duration ? (int)Math.Round(duration.TotalMinutes) : null,
+            projected.MovieTmdbId);
     }
 
     private static EpisodeMatchStatus DeriveEpisodeMatchStatus(bool hasSeries, bool hasAnyEpisodes, bool allEpisodesMatched, bool anyEpisodeMatched)
