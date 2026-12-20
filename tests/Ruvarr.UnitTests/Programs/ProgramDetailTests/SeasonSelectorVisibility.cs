@@ -42,6 +42,9 @@ public sealed class SeasonSelectorVisibility : BunitContext
             .Subscribe<Ruvarr.Programs.Events.ProgramMatchedTmdbEvent>(Arg.Any<CancellationToken>())
             .Returns(AsyncEnumerable.Empty<Ruvarr.Programs.Events.ProgramMatchedTmdbEvent>());
         Services.AddSingleton(broadcaster);
+        Ruvarr.Settings.ISettingsStore settings = Substitute.For<Ruvarr.Settings.ISettingsStore>();
+        settings.Current.Returns(Ruvarr.Settings.RuvarrSettings.Empty);
+        Services.AddSingleton(settings);
 
         Services.AddTransient(_ => _programHandler);
 

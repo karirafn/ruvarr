@@ -30,6 +30,9 @@ public sealed class RefreshWhileProcessing : BunitContext
         _broadcaster = Substitute.For<IDomainEventBroadcaster>();
         SetupBroadcasterDefaults();
         Services.AddSingleton(_broadcaster);
+        Ruvarr.Settings.ISettingsStore settings = Substitute.For<Ruvarr.Settings.ISettingsStore>();
+        settings.Current.Returns(Ruvarr.Settings.RuvarrSettings.Empty);
+        Services.AddSingleton(settings);
 
         ProgramSummary program = new(
             Channel: "RÚV",

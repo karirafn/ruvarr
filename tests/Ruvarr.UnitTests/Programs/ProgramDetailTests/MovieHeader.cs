@@ -1,0 +1,179 @@
+using AngleSharp.Dom;
+
+using Bunit;
+
+using NSubstitute;
+
+using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
+using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.Programs;
+using Ruvarr.Settings;
+using Ruvarr.Programs.Commands.RefreshProgram;
+using Ruvarr.Programs.Queries.GetProgram;
+using Ruvarr.Programs.Queries.GetProgramEpisodes;
+
+using Shouldly;
+
+namespace Ruvarr.UnitTests.Programs.ProgramDetailTests;
+
+public sealed class MovieHeader : BunitContext
+{
+    private const int ProgramRuvId = 42;
+
+    private readonly List<EpisodeSummary> _episodes = [];
+    private readonly ISettingsStore _settings = Substitute.For<ISettingsStore>();
+    private readonly IRequestHandler<GetProgramQuery, ProgramSummary?> _programHandler =
+        Substitute.For<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
+
+    public MovieHeader()
+    {
+        Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+
+        IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
+        broadcaster
+            .Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(Arg.Any<CancellationToken>())
+            .Returns(AsyncEnumerable.Empty<QueueChangedEvent<ProgramRefreshQueueItemSummary>>());
+        broadcaster
+            .Subscribe<Ruvarr.Downloads.Events.DownloadCompletedEvent>(Arg.Any<CancellationToken>())
+            .Returns(AsyncEnumerable.Empty<Ruvarr.Downloads.Events.DownloadCompletedEvent>());
+        broadcaster
+            .Subscribe<Ruvarr.Programs.Events.EpisodeMatchedEvent>(Arg.Any<CancellationToken>())
+            .Returns(AsyncEnumerable.Empty<Ruvarr.Programs.Events.EpisodeMatchedEvent>());
+        broadcaster
+            .Subscribe<Ruvarr.Programs.Events.ProgramMatchedTvdbEvent>(Arg.Any<CancellationToken>())
+            .Returns(AsyncEnumerable.Empty<Ruvarr.Programs.Events.ProgramMatchedTvdbEvent>());
+        broadcaster
+            .Subscribe<Ruvarr.Programs.Events.ProgramMatchedTmdbEvent>(Arg.Any<CancellationToken>())
+            .Returns(AsyncEnumerable.Empty<Ruvarr.Programs.Events.ProgramMatchedTmdbEvent>());
+        Services.AddSingleton(broadcaster);
+        _settings.Current.Returns(new RuvarrSettings { RadarrBaseAddress = "http://radarr", RadarrApiKey = "key" });
+        Services.AddSingleton(_settings);
+
+        Services.AddTransient(_ => _programHandler);
+
+        IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>> episodesHandler =
+            Substitute.For<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>>();
+        episodesHandler
+            .Handle(Arg.Any<GetProgramEpisodesQuery>(), Arg.Any<CancellationToken>())
+            .Returns(_ => _episodes);
+        Services.AddTransient(_ => episodesHandler);
+        Services.AddTransient(_ => Substitute.For<IRequestHandler<RefreshProgramCommand>>());
+
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private void GivenProgram(bool isMovieCandidate, int? tmdbMovieId, string? tmdbTitle, int? tmdbYear, RadarrMovieStatus? radarrStatus) =>
+        _programHandler
+            .Handle(Arg.Any<GetProgramQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new ProgramSummary(
+                Channel: "RÚV",
+                ProgramName: "Stone-fjölskyldan",
+                ProgramRuvId: ProgramRuvId,
+                IsMonitored: false,
+                HasMissingEpisodes: false,
+                SeriesName: null,
+                TvdbUrl: null,
+                TvdbSeriesId: null,
+                RuvUrl: new Uri("https://www.ruv.is/sjonvarp/spila/stone/42"),
+                EpisodeMatchStatus: EpisodeMatchStatus.NoneMatched,
+                ImageUrl: null,
+                IsMovieMatch: tmdbMovieId is not null,
+                Description: null,
+                EpisodeCount: 1,
+                ManualSeasons: [],
+                ParsedSeasonToken: null,
+                ParsedSeasonNumber: null,
+                IsMovieCandidate: isMovieCandidate,
+                ForeignName: null,
+                RuvRuntimeMinutes: 99,
+                TmdbMovieId: tmdbMovieId,
+                TmdbTitle: tmdbTitle,
+                TmdbYear: tmdbYear,
+                RadarrStatus: radarrStatus));
+
+    private IRenderedComponent<ProgramDetail> RenderDetail() =>
+        Render<ProgramDetail>(parameters => parameters.Add(p => p.RuvId, ProgramRuvId));
+
+    [Fact]
+    public void ShowsTitleTmdbBadgeRuvBadgeRadarrPillAndFixMatchForAMatchedMovie()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Missing);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        IElement meta = cut.Find(".series-meta");
+        meta.TextContent.ShouldContain("The Family Stone (2005)");
+        cut.Find(".badge--tmdb").GetAttribute("href").ShouldBe("https://www.themoviedb.org/movie/771");
+        cut.Find(".badge--ruv").ShouldNotBeNull();
+        meta.QuerySelector(".status-pill--waiting")!.TextContent.ShouldBe("Missing");
+        meta.TextContent.ShouldContain("Fix Match");
+    }
+
+    [Fact]
+    public void HidesSeasonSelectorTvdbChipsAndAddToSonarrForAMovie()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.NotTracked);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".season-selector-trigger").ShouldBeEmpty();
+        cut.FindAll(".badge--tvdb").ShouldBeEmpty();
+        cut.FindAll(".badge--tvdb-create").ShouldBeEmpty();
+        cut.Find(".series-meta").TextContent.ShouldNotContain("Add to Sonarr");
+    }
+
+    [Fact]
+    public void ShowsNoTmdbTitleOrBadgeForAnUnmatchedCandidate()
+    {
+        // Arrange
+        GivenProgram(true, null, null, null, null);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".badge--tmdb").ShouldBeEmpty();
+        cut.FindAll(".series-name").ShouldBeEmpty();
+        cut.Find(".series-meta").TextContent.ShouldContain("Match movie");
+    }
+
+    [Fact]
+    public void EpisodeTableShowsAiredLengthRadarrAndDownloadColumns()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded);
+        _episodes.Add(new EpisodeSummary("Stone", "E1", "d", [], new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc), null, TimeSpan.FromMinutes(99), null));
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".episodes-table th").Select(th => th.TextContent.Trim()).ShouldBe(["Aired", "Length", "Radarr", "Actions"]);
+        cut.Find(".episodes-table td.col-date").TextContent.ShouldBe("2025-12-20");
+        cut.Find(".episodes-table .status-pill--done").TextContent.ShouldBe("Downloaded");
+        cut.Find(".episodes-table button[title=Download]").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void RadarrColumnAndHeaderPillShowDashWhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        _settings.Current.Returns(RuvarrSettings.Empty);
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded);
+        _episodes.Add(new EpisodeSummary("Stone", "E1", "d", [], new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc), null, TimeSpan.FromMinutes(99), null));
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".series-meta .status-pill").ShouldBeEmpty();
+        cut.Find(".episodes-table .unmatched-dash").TextContent.ShouldBe("—");
+    }
+}
