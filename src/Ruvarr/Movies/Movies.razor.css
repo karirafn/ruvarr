@@ -18,7 +18,9 @@
     font-size: var(--text-sm);
 }
 
+/* Contains the absolutely positioned visually-hidden header labels, which would otherwise widen the page on phones. */
 .movies-table-scroll {
+    position: relative;
     overflow-x: auto;
 }
 
