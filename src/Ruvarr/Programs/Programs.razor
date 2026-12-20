@@ -190,8 +190,8 @@ else
                         </td>
                         <td class="col-hide-narrow">
                             <div class="row-actions">
-                                <button class="icon-button" @onclick="() => OpenMatchProgramDialog(program)" title="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch)">
-                                    <Icon Type="IconType.Link" Class="icon" AriaLabel="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch)" />
+                                <button class="icon-button" @onclick="() => OpenMatchProgramDialog(program)" title="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch, program.IsMovieCandidate)">
+                                    <Icon Type="IconType.Link" Class="icon" AriaLabel="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch, program.IsMovieCandidate)" />
                                 </button>
                                 @if (program.RuvUrl is not null)
                                 {
@@ -455,9 +455,14 @@ else
     internal static bool MatchesSearch(string programName, string searchText) =>
         programName.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase);
 
-    internal static string GetMatchButtonLabel(int? tvdbSeriesId, bool isMovieMatch)
+    internal static string GetMatchButtonLabel(int? tvdbSeriesId, bool isMovieMatch, bool isMovieCandidate)
     {
-        return tvdbSeriesId is null && !isMovieMatch ? "Match" : "Fix Match";
+        if (tvdbSeriesId is not null || isMovieMatch)
+        {
+            return "Fix Match";
+        }
+
+        return isMovieCandidate ? "Match movie" : "Match";
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
@@ -469,7 +474,7 @@ else
         }
 
         bool isFixMatch = program.TvdbSeriesId is not null || program.IsMovieMatch;
-        await _matchProgramDialog.OpenAsync(program.ProgramRuvId, program.TvdbSeriesId, program.ProgramName, isFixMatch);
+        await _matchProgramDialog.OpenAsync(program.ProgramRuvId, program.TvdbSeriesId, program.ProgramName, isFixMatch, TmdbMatchInput.For(program));
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]

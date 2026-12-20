@@ -48,7 +48,11 @@ public sealed class RefreshWhileProcessing : BunitContext
             EpisodeCount: 0,
             ManualSeasons: [],
             ParsedSeasonToken: null,
-            ParsedSeasonNumber: null);
+            ParsedSeasonNumber: null,
+            IsMovieCandidate: false,
+            ForeignName: null,
+            RuvRuntimeMinutes: null,
+            TmdbMovieId: null);
 
         IRequestHandler<GetProgramQuery, ProgramSummary?> programHandler =
             Substitute.For<IRequestHandler<GetProgramQuery, ProgramSummary?>>();

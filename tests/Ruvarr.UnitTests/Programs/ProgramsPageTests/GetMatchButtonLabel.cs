@@ -14,7 +14,7 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = false;
 
         // Act
-        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch, isMovieCandidate: false);
 
         // Assert
         result.ShouldBe("Match");
@@ -28,7 +28,7 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = false;
 
         // Act
-        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch, isMovieCandidate: false);
 
         // Assert
         result.ShouldBe("Fix Match");
@@ -42,7 +42,7 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = true;
 
         // Act
-        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch, isMovieCandidate: false);
 
         // Assert
         result.ShouldBe("Fix Match");
@@ -56,7 +56,27 @@ public sealed class GetMatchButtonLabel
         bool isMovieMatch = true;
 
         // Act
-        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch);
+        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId, isMovieMatch, isMovieCandidate: false);
+
+        // Assert
+        result.ShouldBe("Fix Match");
+    }
+
+    [Fact]
+    public void ReturnsMatchMovieForAnUnmatchedMovieCandidate()
+    {
+        // Act
+        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId: null, isMovieMatch: false, isMovieCandidate: true);
+
+        // Assert
+        result.ShouldBe("Match movie");
+    }
+
+    [Fact]
+    public void ReturnsFixMatchForAMovieCandidateWithATmdbMatch()
+    {
+        // Act
+        string result = ProgramsPage.GetMatchButtonLabel(tvdbSeriesId: null, isMovieMatch: true, isMovieCandidate: true);
 
         // Assert
         result.ShouldBe("Fix Match");

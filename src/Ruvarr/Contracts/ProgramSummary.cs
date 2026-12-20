@@ -17,4 +17,8 @@ public sealed record ProgramSummary(
     int EpisodeCount,
     IReadOnlyList<int> ManualSeasons,
     string? ParsedSeasonToken,
-    int? ParsedSeasonNumber);
+    int? ParsedSeasonNumber,
+    bool IsMovieCandidate,
+    string? ForeignName,
+    int? RuvRuntimeMinutes,
+    int? TmdbMovieId);

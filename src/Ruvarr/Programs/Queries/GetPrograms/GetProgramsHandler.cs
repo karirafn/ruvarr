@@ -36,7 +36,9 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                 AllEpisodesMatched = x.Episodes.All(e => e.TvdbEpisodes.Count > 0),
                 AnyEpisodeMatched = x.Episodes.Any(e => e.TvdbEpisodes.Count > 0),
                 HasMovie = x.Movie != null,
+                MovieTmdbId = (int?)x.Movie!.TmdbId,
                 x.ManualSeasons,
+                x.IsMovieCandidate,
             })
             .AsAsyncEnumerable()
             .Select(x =>
@@ -59,7 +61,11 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                     x.EpisodeCount,
                     x.ManualSeasons?.Numbers ?? [],
                     parsedSeason?.Token,
-                    parsedSeason?.Number);
+                    parsedSeason?.Number,
+                    x.IsMovieCandidate,
+                    x.ForeignName,
+                    null,
+                    x.MovieTmdbId);
             });
 
         await foreach (ProgramSummary summary in results.WithCancellation(cancellationToken))

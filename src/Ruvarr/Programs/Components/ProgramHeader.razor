@@ -56,8 +56,8 @@
                 <Icon Type="IconType.Plus" Width="12" Height="12" /> TVDB
             </button>
         }
-        <button class="action-button" @onclick="OnMatch" title="@GetMatchButtonLabel(Program.TvdbSeriesId, Program.IsMovieMatch)">
-            <Icon Type="IconType.Link" Width="12" Height="12" /> @GetMatchButtonLabel(Program.TvdbSeriesId, Program.IsMovieMatch)
+        <button class="action-button" @onclick="OnMatch" title="@GetMatchButtonLabel(Program.TvdbSeriesId, Program.IsMovieMatch, Program.IsMovieCandidate)">
+            <Icon Type="IconType.Link" Width="12" Height="12" /> @GetMatchButtonLabel(Program.TvdbSeriesId, Program.IsMovieMatch, Program.IsMovieCandidate)
         </button>
         @if (Program.SeriesName is not null && !Program.IsMovieMatch && Program.TvdbSeriesId is int tvdbSeriesId)
         {
@@ -109,8 +109,13 @@
     [Parameter]
     public EventCallback OnSeasonsSaved { get; set; }
 
-    internal static string GetMatchButtonLabel(int? tvdbSeriesId, bool isMovieMatch)
+    internal static string GetMatchButtonLabel(int? tvdbSeriesId, bool isMovieMatch, bool isMovieCandidate)
     {
-        return tvdbSeriesId is null && !isMovieMatch ? "Match" : "Fix Match";
+        if (tvdbSeriesId is not null || isMovieMatch)
+        {
+            return "Fix Match";
+        }
+
+        return isMovieCandidate ? "Match movie" : "Match";
     }
 }
