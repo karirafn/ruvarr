@@ -55,7 +55,7 @@ internal sealed class SonarrWebhookReconciler(
         // Sonarr answered the list call, so a failed test means Sonarr could not reach the candidate.
         // Sonarr reports that as 400 or 500 depending on how the call failed, so status codes are not used.
         // Candidates are tested as the existing entry because Sonarr's test also checks the name is unique.
-        IReadOnlyList<Uri> candidates = callbackUrlCandidates.Discover(sonarrBaseAddress);
+        IReadOnlyList<Uri> candidates = callbackUrlCandidates.Discover(sonarrBaseAddress, SonarrWebhookEndpoint.Path);
         List<Uri> tried = [];
         Uri? callbackUrl = null;
         foreach (Uri candidate in candidates)

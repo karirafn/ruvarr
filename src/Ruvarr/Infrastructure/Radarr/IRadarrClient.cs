@@ -28,4 +28,13 @@ internal interface IRadarrClient
     Task<Result<IReadOnlyList<RadarrQualityProfile>>> GetQualityProfilesAsync(CancellationToken cancellationToken = default);
 
     Task<RuvarrResult> AddMovieAsync(RadarrAddMovieRequest request, CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<RadarrNotification>>> GetNotificationsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Asks Radarr to send a test delivery for <paramref name="notification"/>; a failure means it did not pass.</summary>
+    Task<RuvarrResult> TestNotificationAsync(RadarrNotification notification, CancellationToken cancellationToken = default);
+
+    Task<RuvarrResult> CreateNotificationAsync(RadarrNotification notification, CancellationToken cancellationToken = default);
+
+    Task<RuvarrResult> UpdateNotificationAsync(int id, RadarrNotification notification, CancellationToken cancellationToken = default);
 }

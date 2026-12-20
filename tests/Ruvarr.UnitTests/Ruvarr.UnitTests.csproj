@@ -23,6 +23,7 @@
     <EmbeddedResource Include="Infrastructure\Ruv\Fixtures\featured-tv-sample.json" />
     <EmbeddedResource Include="Infrastructure\Ruv\Fixtures\featured-tv-firstrun-null.json" />
     <EmbeddedResource Include="Infrastructure\Sonarr\Fixtures\*.json" />
+    <EmbeddedResource Include="Infrastructure\Radarr\Fixtures\*.json" />
   </ItemGroup>
 
   <ItemGroup>

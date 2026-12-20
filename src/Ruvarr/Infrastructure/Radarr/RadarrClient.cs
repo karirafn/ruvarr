@@ -98,4 +98,16 @@ internal sealed class RadarrClient : ApiClient, IRadarrClient
 
         return movies;
     }
+
+    public Task<Result<IReadOnlyList<RadarrNotification>>> GetNotificationsAsync(CancellationToken cancellationToken = default) =>
+        GetMany<RadarrNotification>("api/v3/notification", cancellationToken);
+
+    public Task<RuvarrResult> TestNotificationAsync(RadarrNotification notification, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, "api/v3/notification/test", notification, cancellationToken);
+
+    public Task<RuvarrResult> CreateNotificationAsync(RadarrNotification notification, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, "api/v3/notification", notification, cancellationToken);
+
+    public Task<RuvarrResult> UpdateNotificationAsync(int id, RadarrNotification notification, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Put, $"api/v3/notification/{id}", notification with { Id = id }, cancellationToken);
 }
