@@ -8,4 +8,6 @@ public sealed record SaveSettingsCommand(
     string EpisodeDownloadDirectory,
     string MovieDownloadDirectory,
     IReadOnlyList<string> IgnoredChannels,
-    IReadOnlyList<string> IgnoredPrograms);
+    IReadOnlyList<string> IgnoredPrograms,
+    Uri? RadarrBaseAddress,
+    string RadarrApiKey);

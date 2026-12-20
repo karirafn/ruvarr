@@ -23,6 +23,11 @@ internal sealed class GetSettingsHandler(ISettingsStore store) : IRequestHandler
             settings = settings with { TmdbApiKey = "****" };
         }
 
+        if (!string.IsNullOrEmpty(settings.RadarrApiKey))
+        {
+            settings = settings with { RadarrApiKey = "****" };
+        }
+
         return Task.FromResult<Result<RuvarrSettings>>(settings);
     }
 }

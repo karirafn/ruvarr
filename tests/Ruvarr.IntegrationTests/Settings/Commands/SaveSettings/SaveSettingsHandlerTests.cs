@@ -46,7 +46,9 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
             "tv",
             "movies",
             ["IgnoreMe"],
-            []);
+            [],
+            null,
+            "");
 
         // Act
         await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
@@ -91,7 +93,9 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
             "tv",
             "movies",
             ["IgnoreMe"],
-            []);
+            [],
+            null,
+            "");
 
         // Act
         await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
@@ -135,7 +139,9 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
             "tv",
             "movies",
             ["AlreadyIgnored"],
-            []);
+            [],
+            null,
+            "");
 
         // Act
         await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
@@ -173,7 +179,9 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
             "tv",
             "movies",
             [],
-            []);
+            [],
+            null,
+            "");
 
         // Act
         await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
@@ -215,7 +223,9 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
             "tv",
             "movies",
             [],
-            ["Test Show"]);
+            ["Test Show"],
+            null,
+            "");
 
         // Act
         await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
@@ -257,7 +267,9 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
             "tv",
             "movies",
             [],
-            ["Test Show"]);
+            ["Test Show"],
+            null,
+            "");
 
         // Act
         await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
@@ -299,7 +311,9 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
             "tv",
             "movies",
             [],
-            ["Test Show"]);
+            ["Test Show"],
+            null,
+            "");
 
         // Act
         await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();

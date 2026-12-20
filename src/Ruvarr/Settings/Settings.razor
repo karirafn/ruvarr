@@ -180,7 +180,7 @@ else
         SaveSettingsCommand command = new(
             sonarrUri, _sonarrApiKey, _tvdbApiKey, _tmdbApiKey,
             _episodeDownloadDirectory, _movieDownloadDirectory,
-            _ignoredChannelsList, _ignoredProgramsList);
+            _ignoredChannelsList, _ignoredProgramsList, null, "");
 
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         IRequestHandler<SaveSettingsCommand> handler =

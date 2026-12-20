@@ -229,4 +229,67 @@ public sealed class ReadinessProperties
         // Assert
         result.ShouldBeFalse();
     }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("http://localhost:7878", "")]
+    [InlineData("http://localhost:7878", "  ")]
+    [InlineData("", "key")]
+    [InlineData("  ", "key")]
+    public void IsRadarrConfigured_ReturnsFalse_WhenBaseAddressOrApiKeyIsBlank(string baseAddress, string apiKey)
+    {
+        // Arrange
+        RuvarrSettings settings = new(RadarrBaseAddress: baseAddress, RadarrApiKey: apiKey);
+
+        // Act
+        bool result = settings.IsRadarrConfigured;
+
+        // Assert
+        result.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsRadarrConfigured_ReturnsTrue_WhenBothSet()
+    {
+        // Arrange
+        RuvarrSettings settings = new(RadarrBaseAddress: "http://localhost:7878", RadarrApiKey: "key");
+
+        // Act
+        bool result = settings.IsRadarrConfigured;
+
+        // Assert
+        result.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void IsReady_ReturnsTrue_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        RuvarrSettings settings = new(
+            SonarrBaseAddress: "http://localhost:8989",
+            SonarrApiKey: "key",
+            TvdbApiKey: "tvdb-key",
+            TmdbApiKey: "tmdb-key",
+            RadarrBaseAddress: "",
+            RadarrApiKey: "");
+
+        // Act
+        bool result = settings.IsReady;
+
+        // Assert
+        result.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void IsReady_ReturnsFalse_WhenOnlyRadarrIsConfigured()
+    {
+        // Arrange
+        RuvarrSettings settings = new(RadarrBaseAddress: "http://localhost:7878", RadarrApiKey: "key");
+
+        // Act
+        bool result = settings.IsReady;
+
+        // Assert
+        result.ShouldBeFalse();
+    }
 }

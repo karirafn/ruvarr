@@ -8,7 +8,9 @@ internal sealed record RuvarrSettings(
     string TvdbApiKey = "",
     string TmdbApiKey = "",
     string EpisodeDownloadDirectory = "tv",
-    string MovieDownloadDirectory = "movies")
+    string MovieDownloadDirectory = "movies",
+    string RadarrBaseAddress = "",
+    string RadarrApiKey = "")
 {
     public const string DefaultDownloadsRoot = "/downloads";
 
@@ -27,6 +29,8 @@ internal sealed record RuvarrSettings(
     public bool IsTmdbConfigured => !string.IsNullOrWhiteSpace(TmdbApiKey);
 
     public bool IsSonarrConfigured => !string.IsNullOrWhiteSpace(SonarrBaseAddress) && !string.IsNullOrWhiteSpace(SonarrApiKey);
+
+    public bool IsRadarrConfigured => !string.IsNullOrWhiteSpace(RadarrBaseAddress) && !string.IsNullOrWhiteSpace(RadarrApiKey);
 
     public bool IsReady => IsTvdbConfigured && IsTmdbConfigured && IsSonarrConfigured;
 

@@ -5,6 +5,8 @@ namespace Ruvarr.Settings;
 public static class SettingsErrors
 {
     public const string InvalidSonarrBaseAddressCode = "Settings.InvalidSonarrBaseAddress";
+    public const string InvalidRadarrBaseAddressCode = "Settings.InvalidRadarrBaseAddress";
+    public const string RadarrConnectionFailedCode = "Settings.RadarrConnectionFailed";
     public const string InvalidTvdbApiKeyCode = "Settings.InvalidTvdbApiKey";
     public const string InvalidTmdbApiKeyCode = "Settings.InvalidTmdbApiKey";
     public const string EpisodeSubdirectoryAbsoluteCode = "Settings.EpisodeSubdirectoryAbsolute";
@@ -17,6 +19,18 @@ public static class SettingsErrors
     public static readonly RuvarrError InvalidSonarrBaseAddress = new(
         InvalidSonarrBaseAddressCode,
         "Sonarr base address must be a valid absolute URI.");
+
+    public static readonly RuvarrError InvalidRadarrBaseAddress = new(
+        InvalidRadarrBaseAddressCode,
+        "Radarr base address must be a valid absolute URI.");
+
+    public static RuvarrError RadarrRespondedWithStatus(int statusCode) => new(
+        RadarrConnectionFailedCode,
+        $"Radarr responded with status code {statusCode}.");
+
+    public static RuvarrError RadarrUnreachable(string reason) => new(
+        RadarrConnectionFailedCode,
+        $"Could not connect to Radarr: {reason}");
 
     public static readonly RuvarrError EpisodeSubdirectoryAbsolute = new(
         EpisodeSubdirectoryAbsoluteCode,

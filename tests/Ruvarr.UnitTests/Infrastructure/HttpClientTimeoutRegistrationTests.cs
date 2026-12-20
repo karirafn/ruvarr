@@ -6,6 +6,7 @@
 
 using NSubstitute;
 
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Tvdb;
@@ -59,6 +60,27 @@ public sealed class HttpClientTimeoutRegistrationTests
 
         // Act
         using HttpClient client = factory.CreateClient(nameof(SonarrClient));
+
+        // Assert
+        client.Timeout.ShouldBe(Timeout.InfiniteTimeSpan);
+    }
+
+    [Fact]
+    public void WhenRadarrClientRegistered_HttpClientTimeoutIsInfiniteSoPipelineOwnsTimeout()
+    {
+        // Arrange — the resilience pipeline owns the timeout budget (see ADR 0010).
+        ISettingsStore settingsStore = Substitute.For<ISettingsStore>();
+        settingsStore.Current.Returns(new RuvarrSettings());
+
+        ServiceCollection services = new();
+        services.AddSingleton(settingsStore);
+        services.AddRadarr();
+
+        ServiceProvider provider = services.BuildServiceProvider();
+        IHttpClientFactory factory = provider.GetRequiredService<IHttpClientFactory>();
+
+        // Act
+        using HttpClient client = factory.CreateClient(nameof(RadarrClient));
 
         // Assert
         client.Timeout.ShouldBe(Timeout.InfiniteTimeSpan);
