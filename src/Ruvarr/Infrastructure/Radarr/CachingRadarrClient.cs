@@ -74,6 +74,18 @@ internal sealed class CachingRadarrClient(
     public Task<RuvarrResult> AddMovieAsync(RadarrAddMovieRequest request, CancellationToken cancellationToken = default) =>
         innerClientFactory().AddMovieAsync(request, cancellationToken);
 
+    public Task<Result<IReadOnlyList<RadarrNotification>>> GetNotificationsAsync(CancellationToken cancellationToken = default) =>
+        innerClientFactory().GetNotificationsAsync(cancellationToken);
+
+    public Task<RuvarrResult> TestNotificationAsync(RadarrNotification notification, CancellationToken cancellationToken = default) =>
+        innerClientFactory().TestNotificationAsync(notification, cancellationToken);
+
+    public Task<RuvarrResult> CreateNotificationAsync(RadarrNotification notification, CancellationToken cancellationToken = default) =>
+        innerClientFactory().CreateNotificationAsync(notification, cancellationToken);
+
+    public Task<RuvarrResult> UpdateNotificationAsync(int id, RadarrNotification notification, CancellationToken cancellationToken = default) =>
+        innerClientFactory().UpdateNotificationAsync(id, notification, cancellationToken);
+
     public void InvalidateMissingMovies() => cache.Remove(CacheKey);
 
     public void Dispose() => _semaphore.Dispose();

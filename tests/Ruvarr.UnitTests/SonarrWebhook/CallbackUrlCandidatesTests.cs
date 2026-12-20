@@ -15,6 +15,8 @@ namespace Ruvarr.UnitTests.SonarrWebhook;
 
 public sealed class CallbackUrlCandidatesTests
 {
+    private const string CallbackPath = "/api/sonarr/webhook";
+
     private static CallbackUrlCandidates CreateSut(params string[] listeningAddresses)
     {
         ServerAddressesFeature addresses = new();
@@ -38,7 +40,7 @@ public sealed class CallbackUrlCandidatesTests
         CallbackUrlCandidates sut = CreateSut("http://[::]:8080");
 
         // Act
-        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"));
+        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"), CallbackPath);
 
         // Assert
         candidates[0].ShouldBe(new Uri("http://127.0.0.1:8080/api/sonarr/webhook"));
@@ -51,7 +53,7 @@ public sealed class CallbackUrlCandidatesTests
         CallbackUrlCandidates sut = CreateSut("http://+:8080");
 
         // Act
-        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"));
+        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"), CallbackPath);
 
         // Assert
         candidates.ShouldContain(new Uri($"http://{Dns.GetHostName()}:8080/api/sonarr/webhook"));
@@ -64,7 +66,7 @@ public sealed class CallbackUrlCandidatesTests
         CallbackUrlCandidates sut = CreateSut("https://[::]:8443", "http://*:5000");
 
         // Act
-        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"));
+        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"), CallbackPath);
 
         // Assert
         candidates.ShouldNotBeEmpty();
@@ -78,10 +80,24 @@ public sealed class CallbackUrlCandidatesTests
         CallbackUrlCandidates sut = CreateSut("https://[::]:8443");
 
         // Act
-        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"));
+        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:8989"), CallbackPath);
 
         // Assert
         candidates.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AppendsTheGivenCallbackPath()
+    {
+        // Arrange
+        CallbackUrlCandidates sut = CreateSut("http://[::]:8080");
+
+        // Act
+        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://127.0.0.1:7878"), "/api/radarr/webhook");
+
+        // Assert
+        candidates.ShouldNotBeEmpty();
+        candidates.ShouldAllBe(c => c.AbsolutePath == "/api/radarr/webhook");
     }
 
     [Fact]
@@ -91,7 +107,7 @@ public sealed class CallbackUrlCandidatesTests
         CallbackUrlCandidates sut = CreateSut("http://[::]:8080");
 
         // Act
-        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://sonarr.invalid:8989"));
+        IReadOnlyList<Uri> candidates = sut.Discover(new Uri("http://sonarr.invalid:8989"), CallbackPath);
 
         // Assert
         candidates.ShouldBe([new Uri($"http://{Dns.GetHostName()}:8080/api/sonarr/webhook")]);

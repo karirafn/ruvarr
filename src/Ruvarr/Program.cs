@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Ruvarr;
 using Ruvarr.Components;
 using Ruvarr.Health;
+using Ruvarr.RadarrWebhook;
 using Ruvarr.Settings;
 using Ruvarr.SonarrWebhook;
 
@@ -39,6 +40,7 @@ DownloadDirectories.EnsureCreated(app.Services.GetRequiredService<ISettingsStore
 app.MapStaticAssets();
 app.UseAntiforgery();
 app.MapSonarrWebhook();
+app.MapRadarrWebhook();
 app.MapHealth();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

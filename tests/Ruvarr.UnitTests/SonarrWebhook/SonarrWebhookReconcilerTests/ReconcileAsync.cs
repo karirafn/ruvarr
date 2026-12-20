@@ -29,7 +29,7 @@ public sealed class ReconcileAsync
     public ReconcileAsync()
     {
         _settingsStore.Current.Returns(new RuvarrSettings(SonarrBaseAddress: SonarrBaseAddress.AbsoluteUri, SonarrApiKey: "key"));
-        _candidates.Discover(SonarrBaseAddress).Returns([FirstCandidate, SecondCandidate]);
+        _candidates.Discover(SonarrBaseAddress, "/api/sonarr/webhook").Returns([FirstCandidate, SecondCandidate]);
         GivenSonarrHasNotifications();
         _sonarr.TestNotificationAsync(Arg.Any<SonarrNotification>(), Arg.Any<CancellationToken>()).Returns(RuvarrResult.Success);
         _sonarr.CreateNotificationAsync(Arg.Any<SonarrNotification>(), Arg.Any<CancellationToken>()).Returns(RuvarrResult.Success);

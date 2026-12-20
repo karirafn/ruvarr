@@ -26,6 +26,12 @@ cached Sonarr missing list, and queues those programs with `ProgramRefreshNotifi
 The queued sync reads the status from Sonarr's API as it always does. Nothing from the payload is
 stored. Every other event, including Sonarr's `Test`, is acknowledged with 2xx and ignored.
 
+The same holds for Radarr. For Radarr `Download`, `Rename`, `MovieFileDelete` and `MovieDelete`
+deliveries, the endpoint `/api/radarr/webhook` finds the `TmdbMovie` for `movie.tmdbId`, clears the
+cached Radarr missing list and refreshes its Radarr movie status from Radarr's API. Nothing from the
+payload is stored, and every other event, including Radarr's `Test`, is acknowledged and ignored. The
+Radarr `Ruvarr` entry is probed and reconciled the same way as the Sonarr one, described below.
+
 **The callback URL is discovered by probing through Sonarr's notification test.** Ruvarr builds
 candidate URLs on its listening HTTP port: first the local address of a socket routed toward the
 configured Sonarr host, then its host name. It asks Sonarr to test each with
@@ -49,3 +55,7 @@ No setting or environment variable is needed for the callback URL. A topology wh
 reachable from Sonarr surfaces as a "Sonarr could not reach Ruvarr" failure on the dashboard, listing
 the URLs tried; a manual override can be added then if needed. Each probe costs Sonarr one test call
 per candidate, which happens only at startup, after a settings save, or when the entry needs fixing.
+
+## Revisions
+
+- 2026-12-20 — Applies to the Radarr webhook as well: a delivery refreshes the movie status keyed on movie.tmdbId (#518)

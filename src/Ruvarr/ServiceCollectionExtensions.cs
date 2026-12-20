@@ -18,6 +18,8 @@ using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Jobs;
 using Ruvarr.Jobs.Monitoring;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.RadarrWebhook;
+using Ruvarr.RadarrWebhook.Jobs;
 using Ruvarr.Settings;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.SonarrFolderCheck.Jobs;
@@ -62,6 +64,7 @@ public static class ServiceCollectionExtensions
         services.AddDownloads();
         services.AddActivity();
         services.AddSonarrWebhook();
+        services.AddRadarrWebhook();
         services.AddSonarrFolderCheck();
         services.AddHealth();
 
@@ -137,6 +140,14 @@ public static class ServiceCollectionExtensions
                     .ForJob(SonarrWebhookReconcileJob.Key)
                     .StartAt(DateTimeOffset.UtcNow.Add(SonarrWebhookReconcileJob.Interval))
                     .WithSimpleSchedule(x => x.WithInterval(SonarrWebhookReconcileJob.Interval)
+                    .RepeatForever()));
+
+            // No StartNow: the startup reconcile is triggered once the host listens (RadarrWebhookStartupReconcile).
+            options.AddJob<RadarrWebhookReconcileJob>(x => x.WithIdentity(RadarrWebhookReconcileJob.Key))
+                .AddTrigger(trigger => trigger
+                    .ForJob(RadarrWebhookReconcileJob.Key)
+                    .StartAt(DateTimeOffset.UtcNow.Add(RadarrWebhookReconcileJob.Interval))
+                    .WithSimpleSchedule(x => x.WithInterval(RadarrWebhookReconcileJob.Interval)
                     .RepeatForever()));
 
             // StartNow runs the check at startup; the save handler triggers it on demand.
