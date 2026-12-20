@@ -45,7 +45,7 @@ internal sealed class RuvProgramRefreshJob(
 
         HashSet<int> enqueuedIds = [];
 
-        EnqueueProgramRefreshes(programs, enqueuedIds);
+        await EnqueueProgramRefreshes(programs, enqueuedIds, cancellationToken);
 
         await EnqueueKnownProgramRefreshes(apiRuvIds, enqueuedIds, cancellationToken);
 
@@ -100,7 +100,7 @@ internal sealed class RuvProgramRefreshJob(
 
         List<RuvProgram> newPrograms = [.. programs
             .Where(x => !existingRuvIds.Contains(x.Id))
-            .Select(x => RuvProgram.Create(x.Id, x.Channel, x.Title, x.ForeignTitle, x.MultipleEpisodes, x.Slug, x.Image, JoinDescription(x.Description)))];
+            .Select(x => RuvProgram.Create(x.Id, x.Channel, x.Title, x.ForeignTitle, x.MultipleEpisodes, x.IsMovieCandidate, x.Slug, x.Image, JoinDescription(x.Description)))];
 
         if (newPrograms.Count > 0)
         {
@@ -122,6 +122,7 @@ internal sealed class RuvProgramRefreshJob(
         Dictionary<int, Uri?> imageByRuvId = programs.ToDictionary(x => x.Id, x => x.Image);
         Dictionary<int, string?> descriptionByRuvId = programs.ToDictionary(x => x.Id, x => JoinDescription(x.Description));
         Dictionary<int, bool> multipleEpisodesByRuvId = programs.ToDictionary(x => x.Id, x => x.MultipleEpisodes);
+        Dictionary<int, bool> movieCandidateByRuvId = programs.ToDictionary(x => x.Id, x => x.IsMovieCandidate);
 
         foreach (RuvProgram existing in existingTvPrograms)
         {
@@ -145,18 +146,33 @@ internal sealed class RuvProgramRefreshJob(
             {
                 existing.UpdateHasMultipleEpisodes(incomingMultipleEpisodes);
             }
+
+            if (movieCandidateByRuvId.TryGetValue(existing.RuvId, out bool incomingMovieCandidate))
+            {
+                existing.UpdateIsMovieCandidate(incomingMovieCandidate);
+            }
         }
     }
 
-    private void EnqueueProgramRefreshes(List<RuvTvProgram> programs, HashSet<int> enqueuedIds)
+    private async Task EnqueueProgramRefreshes(List<RuvTvProgram> programs, HashSet<int> enqueuedIds, CancellationToken cancellationToken)
     {
+        List<int> ruvIds = [.. programs.Select(x => x.Id)];
+
+        // Read back from the database: a TMDB match is stored state the RÚV payload does not carry.
+        HashSet<int> episodeSyncedIds = [.. await dbContext.Set<RuvProgram>()
+            .IgnoreAutoIncludes()
+            .Where(x => ruvIds.Contains(x.RuvId))
+            .Where(RuvProgram.IsEpisodeSynced)
+            .Select(x => x.RuvId)
+            .ToListAsync(cancellationToken)];
+
 #pragma warning disable CA1309 // Culture-sensitive comparison is intentional for Icelandic alphabetical ordering
         programs.Sort((a, b) => string.Compare(a.Title, b.Title, new CultureInfo("is-IS"), CompareOptions.None));
 #pragma warning restore CA1309
 
-        List<RuvTvProgram> multiEpisodePrograms = [.. programs.Where(x => x.MultipleEpisodes)];
+        List<RuvTvProgram> episodeSyncedPrograms = [.. programs.Where(x => episodeSyncedIds.Contains(x.Id))];
 
-        foreach (RuvTvProgram program in multiEpisodePrograms)
+        foreach (RuvTvProgram program in episodeSyncedPrograms)
         {
             syncQueue.Enqueue(program.Id, program.Title);
             enqueuedIds.Add(program.Id);
@@ -169,7 +185,7 @@ internal sealed class RuvProgramRefreshJob(
     {
         List<RuvProgram> knownPrograms = await dbContext.Set<RuvProgram>()
             .IgnoreAutoIncludes()
-            .Where(x => x.HasMultipleEpisodes)
+            .Where(RuvProgram.IsEpisodeSynced)
             .Where(x => !apiRuvIds.Contains(x.RuvId))
             .ToListAsync(cancellationToken);
 

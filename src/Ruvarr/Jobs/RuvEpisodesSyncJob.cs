@@ -57,7 +57,7 @@ internal sealed class RuvEpisodesSyncJob(
         var programs = await dbContext.Set<RuvProgram>()
             .AsNoTracking()
             .Where(x => ruvIds.Contains(x.RuvId))
-            .Where(x => x.HasMultipleEpisodes)
+            .Where(RuvProgram.IsEpisodeSynced)
             .Select(x => new { x.RuvId, x.Name })
             .ToListAsync(cancellationToken);
 
@@ -96,7 +96,7 @@ internal sealed class RuvEpisodesSyncJob(
 #pragma warning disable CA1309 // Culture-sensitive comparison is intentional for Icelandic alphabetical ordering
         programs.Sort((a, b) => string.Compare(a.Name, b.Name, new CultureInfo("is-IS"), CompareOptions.None));
 #pragma warning restore CA1309
-        logger.LogDebug("Found {Count} RÚV programs with multiple episodes in refresh queue", programs.Count);
+        logger.LogDebug("Found {Count} episode-synced RÚV programs in refresh queue", programs.Count);
 
         HashSet<int> loadedIds = [.. programs.Select(p => p.RuvId)];
 

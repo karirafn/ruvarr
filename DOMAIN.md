@@ -5,6 +5,8 @@ The single source of truth for Ruvarr's ubiquitous language. Use these terms exa
 ## Core Entities
 
 - **RuvProgram** — A TV program or movie published by RÚV (Icelandic public broadcaster). Optionally matched to a `TvdbSeries` (TV) or `TmdbMovie` (film). Owns its `RuvEpisode` collection.
+- **Movie candidate** — A single-episode `RuvProgram` whose RÚV categories include `kvikmyndir` or `heimildarefni` (`RuvProgram.IsMovieCandidate`, re-read on every program refresh). It is the only program kind that gets an automatic TMDB lookup.
+- **Episode-synced program** — A `RuvProgram` whose RÚV episodes the episode sync keeps: a multi-episode program, a **movie candidate**, or a program matched to a `TmdbMovie`. Other single-episode programs get no `RuvEpisode` rows.
 - **RuvEpisode** — A single episode of a `RuvProgram`, sourced from the RÚV API. Optionally linked to one or more TVDB episodes once matched.
 - **TvdbSeries** — TVDB series metadata (value object owned by a matched `RuvProgram`).
 - **TvdbEpisode** — A link row recording that a `RuvEpisode` corresponds to a specific TVDB season/episode number. Its presence is what makes an episode "matched."

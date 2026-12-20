@@ -15,7 +15,7 @@ namespace Ruvarr.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Ruvarr.Downloads.Domain.DownloadQueueItem", b =>
                 {
@@ -212,6 +212,10 @@ namespace Ruvarr.Migrations
                     b.Property<bool>("IsMonitored")
                         .HasColumnType("INTEGER")
                         .HasColumnName("is_monitored");
+
+                    b.Property<bool>("IsMovieCandidate")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_movie_candidate");
 
                     b.Property<int>("LookupCount")
                         .HasColumnType("INTEGER")

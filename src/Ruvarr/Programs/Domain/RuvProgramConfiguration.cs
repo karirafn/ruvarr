@@ -49,6 +49,9 @@ internal sealed class RuvProgramConfiguration : IEntityTypeConfiguration<RuvProg
             .HasMaxLength(2048)
             .HasConversion<string?>();
 
+        builder.Property(x => x.IsMovieCandidate)
+            .IsRequired();
+
         builder.Property(x => x.IsMonitored)
             .IsRequired();
 
