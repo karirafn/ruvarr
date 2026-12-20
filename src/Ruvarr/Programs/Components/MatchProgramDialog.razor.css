@@ -1,6 +1,6 @@
-::deep dialog {
-    min-width: 24rem;
-    max-width: 32rem;
+dialog {
+    /* Keeps a long TMDB or TVDB title from widening the dialog; the UA limit keeps it inside a phone viewport. */
+    max-width: min(32rem, calc(100% - 2em - 6px));
 }
 
 .suggestion-area {
