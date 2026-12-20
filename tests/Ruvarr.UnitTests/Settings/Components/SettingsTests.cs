@@ -470,6 +470,73 @@ public sealed class SettingsTests : BunitContext
     }
 
     [Fact]
+    public async Task SavesLoadedRadarrSettingsWithMaskedKeyUnchanged()
+    {
+        // Arrange
+        IRequestHandler<SaveSettingsCommand> saveHandler = RegisterSaveSettingsHandler();
+        RegisterGetSettingsHandler(new RuvarrSettings(RadarrBaseAddress: "http://radarr.local:7878/", RadarrApiKey: "****") { IgnoredChannels = [], IgnoredPrograms = [] });
+        RegisterTestConnectionHandler();
+        RegisterGetDistinctChannelsHandler([]);
+
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+
+        // Act
+        await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        await saveHandler.Received(1).Handle(
+            Arg.Is<SaveSettingsCommand>(c => c.RadarrBaseAddress == new Uri("http://radarr.local:7878/") && c.RadarrApiKey == "****"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task SavesBlankRadarrBaseAddressAsNoAddress(string blank)
+    {
+        // Arrange
+        IRequestHandler<SaveSettingsCommand> saveHandler = RegisterSaveSettingsHandler();
+        RegisterGetSettingsHandler(new RuvarrSettings(RadarrBaseAddress: "http://radarr.local:7878/") { IgnoredChannels = [], IgnoredPrograms = [] });
+        RegisterTestConnectionHandler();
+        RegisterGetDistinctChannelsHandler([]);
+
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        await cut.Find("#radarr-base-url").ChangeAsync(new ChangeEventArgs { Value = blank });
+
+        // Act
+        await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        await saveHandler.Received(1).Handle(
+            Arg.Is<SaveSettingsCommand>(c => c.RadarrBaseAddress == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ShowsRadarrBaseAddressErrorReturnedBySave()
+    {
+        // Arrange
+        IRequestHandler<SaveSettingsCommand> saveHandler = RegisterSaveSettingsHandler();
+        saveHandler.Handle(Arg.Any<SaveSettingsCommand>(), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Failure(SettingsErrors.InvalidRadarrBaseAddress));
+        RegisterGetSettingsHandler(new RuvarrSettings { IgnoredChannels = [], IgnoredPrograms = [] });
+        RegisterTestConnectionHandler();
+        RegisterGetDistinctChannelsHandler([]);
+
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        await cut.Find("#radarr-base-url").ChangeAsync(new ChangeEventArgs { Value = "radarr" });
+
+        // Act
+        await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        cut.Find("#radarr-base-url-error").TextContent.ShouldBe("Radarr base address must be a valid absolute URI.");
+        await saveHandler.Received(1).Handle(
+            Arg.Is<SaveSettingsCommand>(c => c.RadarrBaseAddress != null && !c.RadarrBaseAddress.IsAbsoluteUri),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public void ShowsFolderCheckWarningFirstInDirectoriesSection_WhenCheckIsFailing()
     {
         // Arrange

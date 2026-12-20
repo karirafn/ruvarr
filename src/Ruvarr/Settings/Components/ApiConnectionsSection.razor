@@ -1,4 +1,5 @@
 @using Ruvarr.Abstractions
+@using Ruvarr.Settings.Queries.TestRadarrConnection
 @using Ruvarr.Settings.Queries.TestSonarrConnection
 @inject IServiceScopeFactory ScopeFactory
 @implements IDisposable
@@ -43,6 +44,45 @@
 </section>
 
 <section class="settings-section">
+    <h2 class="settings-section-title">Radarr <span class="settings-section-note">· optional — needed to download movies</span></h2>
+
+    <div class="settings-field">
+        <label for="radarr-base-url">Base URL</label>
+        <input id="radarr-base-url" type="url" value="@RadarrBaseAddress" @onchange="OnRadarrBaseAddressChanged" aria-describedby="radarr-base-url-error" />
+        @if (FieldErrors.TryGetValue(SettingsErrors.InvalidRadarrBaseAddressCode, out string? radarrBaseUrlError))
+        {
+            <span id="radarr-base-url-error" class="field-error" role="alert">@radarrBaseUrlError</span>
+        }
+    </div>
+
+    <div class="settings-field">
+        <label for="radarr-api-key">Radarr API Key</label>
+        <input id="radarr-api-key" type="password" value="@RadarrApiKey" @onchange="OnRadarrApiKeyChanged" />
+    </div>
+
+    <div class="settings-field">
+        <button id="radarr-test-connection" class="test-button" @onclick="TestRadarrConnection" disabled="@_isTestingRadarr" aria-busy="@_isTestingRadarr">
+            @if (_isTestingRadarr)
+            {
+                <span class="button-spinner"></span>
+            }
+            Test Connection
+        </button>
+        @if (_radarrTestResult is not null)
+        {
+            @if (_radarrTestResult.IsSuccess)
+            {
+                <span id="radarr-test-result" class="test-result test-result--success" role="status">Connection successful</span>
+            }
+            else
+            {
+                <span id="radarr-test-result" class="test-result test-result--failure" role="alert">@_radarrTestResult.Error.Description</span>
+            }
+        }
+    </div>
+</section>
+
+<section class="settings-section">
     <h2 class="settings-section-title">TVDB</h2>
 
     <div class="settings-field">
@@ -72,6 +112,8 @@
     private readonly CancellationTokenSource _cts = new();
     private bool _isTesting;
     private RuvarrResult? _testResult;
+    private bool _isTestingRadarr;
+    private RuvarrResult? _radarrTestResult;
 
     [Parameter, EditorRequired]
     public string SonarrBaseAddress { get; set; } = string.Empty;
@@ -84,6 +126,18 @@
 
     [Parameter]
     public EventCallback<string> SonarrApiKeyChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string RadarrBaseAddress { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> RadarrBaseAddressChanged { get; set; }
+
+    [Parameter, EditorRequired]
+    public string RadarrApiKey { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> RadarrApiKeyChanged { get; set; }
 
     [Parameter, EditorRequired]
     public string TvdbApiKey { get; set; } = string.Empty;
@@ -105,6 +159,12 @@
 
     private Task OnSonarrApiKeyChanged(ChangeEventArgs e) =>
         SonarrApiKeyChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task OnRadarrBaseAddressChanged(ChangeEventArgs e) =>
+        RadarrBaseAddressChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task OnRadarrApiKeyChanged(ChangeEventArgs e) =>
+        RadarrApiKeyChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
 
     private Task OnTvdbApiKeyChanged(ChangeEventArgs e) =>
         TvdbApiKeyChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
@@ -130,6 +190,26 @@
         _testResult = await handler.Handle(query, _cts.Token);
 
         _isTesting = false;
+    }
+
+    private async Task TestRadarrConnection()
+    {
+        if (_isTestingRadarr)
+        {
+            return;
+        }
+
+        _isTestingRadarr = true;
+        _radarrTestResult = null;
+
+        TestRadarrConnectionQuery query = new(RadarrBaseAddress, RadarrApiKey, UseStoredApiKey: RadarrApiKey == "****");
+
+        await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
+        IRequestHandler<TestRadarrConnectionQuery> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<TestRadarrConnectionQuery>>();
+        _radarrTestResult = await handler.Handle(query, _cts.Token);
+
+        _isTestingRadarr = false;
     }
 
     public void Dispose()

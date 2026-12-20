@@ -12,6 +12,7 @@ using Ruvarr.Settings;
 using Ruvarr.Settings.Commands.SaveSettings;
 using Ruvarr.Settings.Queries.GetDistinctChannels;
 using Ruvarr.Settings.Queries.GetSettings;
+using Ruvarr.Settings.Queries.TestRadarrConnection;
 using Ruvarr.Settings.Queries.TestSonarrConnection;
 using Ruvarr.SonarrFolderCheck;
 
@@ -45,6 +46,7 @@ public sealed class SettingsSectionBindingTests : BunitContext
         channels.Handle(Arg.Any<GetDistinctChannelsQuery>(), Arg.Any<CancellationToken>()).Returns(["ChannelA"]);
         Services.AddSingleton(channels);
         Services.AddSingleton(Substitute.For<IRequestHandler<TestSonarrConnectionQuery>>());
+        Services.AddSingleton(Substitute.For<IRequestHandler<TestRadarrConnectionQuery>>());
         IRequestHandler<SaveSettingsCommand> saveHandler = Substitute.For<IRequestHandler<SaveSettingsCommand>>();
         saveHandler.Handle(Arg.Any<SaveSettingsCommand>(), Arg.Any<CancellationToken>()).Returns(RuvarrResult.Success);
         Services.AddSingleton(saveHandler);
@@ -53,6 +55,8 @@ public sealed class SettingsSectionBindingTests : BunitContext
 
         // Act
         await cut.Find("#sonarr-base-url").ChangeAsync(new ChangeEventArgs { Value = "http://sonarr.test/" });
+        await cut.Find("#radarr-base-url").ChangeAsync(new ChangeEventArgs { Value = "http://radarr.test:7878/" });
+        await cut.Find("#radarr-api-key").ChangeAsync(new ChangeEventArgs { Value = "radarr-edited" });
         await cut.Find("#tvdb-api-key").ChangeAsync(new ChangeEventArgs { Value = "tvdb-edited" });
         await cut.Find("#tmdb-api-key").ChangeAsync(new ChangeEventArgs { Value = "tmdb-edited" });
         await cut.Find("#episode-download-dir").InputAsync(new ChangeEventArgs { Value = "episodes-edited" });
@@ -67,6 +71,8 @@ public sealed class SettingsSectionBindingTests : BunitContext
         // Assert
         SaveSettingsCommand sent = (SaveSettingsCommand)saveHandler.ReceivedCalls().Single().GetArguments()[0]!;
         sent.SonarrBaseAddress.ShouldBe(new Uri("http://sonarr.test/"));
+        sent.RadarrBaseAddress.ShouldBe(new Uri("http://radarr.test:7878/"));
+        sent.RadarrApiKey.ShouldBe("radarr-edited");
         sent.TvdbApiKey.ShouldBe("tvdb-edited");
         sent.TmdbApiKey.ShouldBe("tmdb-edited");
         sent.EpisodeDownloadDirectory.ShouldBe("episodes-edited");

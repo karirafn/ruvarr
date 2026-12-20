@@ -16,6 +16,12 @@
     padding: 0;
 }
 
+.settings-section-note {
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
 .settings-field {
     display: flex;
     flex-direction: column;
