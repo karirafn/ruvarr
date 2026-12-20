@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 
 using Ruvarr.Abstractions;
@@ -32,6 +33,14 @@ internal sealed partial class RuvProgram
     public required string? ForeignName { get; init; }
 
     public bool HasMultipleEpisodes { get; private set; }
+
+    public bool IsMovieCandidate { get; private set; }
+
+    /// <summary>
+    /// A program whose RÚV episodes the episode sync keeps: a series, a movie candidate, or a program already matched to TMDB.
+    /// </summary>
+    public static Expression<Func<RuvProgram, bool>> IsEpisodeSynced { get; } =
+        x => x.HasMultipleEpisodes || x.IsMovieCandidate || x.Movie != null;
 
     public required DateTime Created { get; init; }
 
@@ -114,7 +123,7 @@ internal sealed partial class RuvProgram
         return null;
     }
 
-    public static RuvProgram Create(int id, string channel, string name, string? foreignName, bool multipleEpisodes, string? slug = null, Uri? imageUrl = null, string? description = null)
+    public static RuvProgram Create(int id, string channel, string name, string? foreignName, bool multipleEpisodes, bool movieCandidate = false, string? slug = null, Uri? imageUrl = null, string? description = null)
     {
         RuvProgram program = new()
         {
@@ -123,6 +132,7 @@ internal sealed partial class RuvProgram
             Name = name,
             ForeignName = foreignName,
             HasMultipleEpisodes = multipleEpisodes,
+            IsMovieCandidate = movieCandidate,
             Created = DateTime.UtcNow,
             Slug = SanitizeSlug(slug),
             ImageUrl = imageUrl,
@@ -157,6 +167,16 @@ internal sealed partial class RuvProgram
         }
 
         HasMultipleEpisodes = value;
+    }
+
+    public void UpdateIsMovieCandidate(bool value)
+    {
+        if (IsMovieCandidate == value)
+        {
+            return;
+        }
+
+        IsMovieCandidate = value;
     }
 
     public void SetMonitoredStatus(bool monitored)
