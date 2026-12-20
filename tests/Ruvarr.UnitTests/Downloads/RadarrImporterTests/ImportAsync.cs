@@ -1,0 +1,228 @@
+using System.Text.Json;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
+using Ruvarr.Downloads;
+using Ruvarr.Downloads.Domain;
+using Ruvarr.Infrastructure.Radarr;
+using Ruvarr.Infrastructure.Radarr.Models;
+using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
+using Ruvarr.Testing.Builders;
+
+using Shouldly;
+
+namespace Ruvarr.UnitTests.Downloads.RadarrImporterTests;
+
+public sealed class ImportAsync : IDisposable
+{
+    private const int TmdbId = 771;
+    private const int RadarrMovieId = 12;
+    private const string FileName = "Home.Alone.1990-RUV.mp4";
+
+    private readonly IRadarrClient _radarr = Substitute.For<IRadarrClient>();
+    private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
+    private readonly JsonDocument _quality = JsonDocument.Parse("""{"quality":{"id":4,"name":"HDTV-720p"},"revision":{"version":1}}""");
+    private readonly JsonDocument _languages = JsonDocument.Parse("""[{"id":1,"name":"English"}]""");
+    private readonly RuvarrSettings _settings = new(RadarrBaseAddress: "http://radarr", RadarrApiKey: "key")
+    {
+        DownloadsRoot = "/downloads"
+    };
+
+    public ImportAsync()
+    {
+        _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
+    }
+
+    public void Dispose()
+    {
+        _quality.Dispose();
+        _languages.Dispose();
+    }
+
+    private string CompletedPath => Path.Join(_settings.ResolvedMovieDownloadDirectory, FileName);
+
+    private RuvarrDbContext CreateDbContext() => new(
+        new DbContextOptionsBuilder<RuvarrDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options,
+        _serviceProvider);
+
+    private static async Task<(DownloadQueueItem Item, TmdbMovie Movie)> SeedDownloadedMovieAsync(RuvarrDbContext dbContext)
+    {
+        TmdbMovie movie = new TmdbMovieBuilder().WithId(TmdbId).WithName("Home Alone").WithYear(1990).Build();
+        RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
+        program.TryAddEpisode("mov0001", new Uri("http://test.com"), "Aleinn heima", "", DateTime.UtcNow, TimeSpan.FromMinutes(98));
+        program.MatchTmdb(movie);
+        dbContext.Set<RuvProgram>().Add(program);
+        DownloadQueueItem item = DownloadQueueItem.Create(program.Episodes[0]);
+        dbContext.Set<DownloadQueueItem>().Add(item);
+        item.MarkDownloading();
+        item.MarkDownloaded();
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return (item, movie);
+    }
+
+    private void ArrangeRadarrHoldsTheMovie(params RadarrMovie[] movies) =>
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>())
+            .Returns(movies.Length == 0
+                ? [new RadarrMovie(RadarrMovieId, TmdbId, HasFile: false, Monitored: true, IsAvailable: true)]
+                : movies);
+
+    private void ArrangeScanFinds(string path) =>
+        _radarr.GetManualImportsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new[] { new RadarrManualImportFile(path, _quality.RootElement.Clone(), _languages.RootElement.Clone()) });
+
+    private async Task<DownloadQueueItem> RunImportAsync()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        (DownloadQueueItem item, TmdbMovie movie) = await SeedDownloadedMovieAsync(dbContext);
+        RadarrImporter sut = new(_radarr, dbContext, NullLogger<RadarrImporter>.Instance);
+        await sut.ImportAsync(item, movie, _settings, FileName, CompletedPath, TestContext.Current.CancellationToken);
+        return item;
+    }
+
+    [Fact]
+    public async Task PostsManualImport_WithPathMovieIdQualityLanguagesAndReleaseGroup()
+    {
+        // Arrange
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds("/downloads/movies/home.alone.1990-ruv.mp4");
+        List<RadarrManualImportRequest> sent = [];
+        _radarr.ManualImportFilesAsync(Arg.Do<IEnumerable<RadarrManualImportRequest>>(r => sent.AddRange(r)), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Success);
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        await _radarr.Received(1).GetManualImportsAsync(_settings.ResolvedMovieDownloadDirectory, Arg.Any<CancellationToken>());
+        RadarrManualImportRequest request = sent.ShouldHaveSingleItem();
+        request.ShouldSatisfyAllConditions(
+            () => request.Path.ShouldBe(CompletedPath),
+            () => request.MovieId.ShouldBe(RadarrMovieId),
+            () => request.Quality.GetProperty("quality").GetProperty("name").GetString().ShouldBe("HDTV-720p"),
+            () => request.Languages[0].GetProperty("name").GetString().ShouldBe("English"),
+            () => request.ReleaseGroup.ShouldBe("RUV"));
+    }
+
+    [Fact]
+    public async Task TakesTheMovieIdOfTheMovieWithTheTmdbId_NotAnotherMovieRadarrReturns()
+    {
+        // Arrange
+        ArrangeRadarrHoldsTheMovie(
+            new RadarrMovie(99, 123, HasFile: false, Monitored: true, IsAvailable: true),
+            new RadarrMovie(RadarrMovieId, TmdbId, HasFile: false, Monitored: true, IsAvailable: true));
+        ArrangeScanFinds(CompletedPath);
+        List<RadarrManualImportRequest> sent = [];
+        _radarr.ManualImportFilesAsync(Arg.Do<IEnumerable<RadarrManualImportRequest>>(r => sent.AddRange(r)), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Success);
+
+        // Act
+        await RunImportAsync();
+
+        // Assert
+        sent.ShouldHaveSingleItem().MovieId.ShouldBe(RadarrMovieId);
+    }
+
+    [Fact]
+    public async Task WhenRadarrDoesNotHoldTheMovie_SkipsTheImport_AndItemStaysComplete()
+    {
+        // Arrange
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>()).Returns(Array.Empty<RadarrMovie>());
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        item.RetryCount.ShouldBe(0);
+        await _radarr.DidNotReceive().GetManualImportsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _radarr.DidNotReceive().ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WhenTheMovieLookupFails_MarksFailed()
+    {
+        // Arrange
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>()).Returns(ApiClientErrors.RequestFailed);
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Failed);
+        item.FailureReason.ShouldBe("Radarr movie lookup failed");
+        item.FailureKind.ShouldBe(DownloadFailureKind.Unclassified);
+    }
+
+    [Fact]
+    public async Task WhenTheScanFails_MarksFailed()
+    {
+        // Arrange
+        ArrangeRadarrHoldsTheMovie();
+        _radarr.GetManualImportsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ApiClientErrors.RequestFailed);
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Failed);
+        item.FailureReason.ShouldBe("Radarr manual import scan failed");
+    }
+
+    [Fact]
+    public async Task WhenTheScanDoesNotIncludeTheFile_MarksFailed_WithoutPostingTheCommand()
+    {
+        // Arrange
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds("/downloads/movies/Another.Movie.2001-RUV.mp4");
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Failed);
+        item.FailureReason.ShouldBe("Radarr scan did not include the file");
+        item.FailureKind.ShouldBe(DownloadFailureKind.Unclassified);
+        await _radarr.DidNotReceive().ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WhenTheCommandFails_MarksFailed()
+    {
+        // Arrange
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds(CompletedPath);
+        _radarr.ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Failure(ApiClientErrors.RequestFailed));
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Failed);
+        item.FailureReason.ShouldBe("Radarr manual import command failed");
+    }
+
+    [Fact]
+    public async Task WhenRadarrThrows_MarksFailed()
+    {
+        // Arrange
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("boom"));
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Failed);
+        item.FailureReason.ShouldBe("Radarr import failed");
+    }
+}

@@ -110,6 +110,15 @@ internal sealed partial class RuvEpisode
 
     public string ToFilename()
     {
+        if (Program.Movie is { } movie)
+        {
+            string movieName = $"{movie.Name} {movie.Year}"
+                .Sanitized()
+                .Replace(' ', '.');
+
+            return $"{movieName}-RUV.mp4";
+        }
+
         string namePart = string.IsNullOrWhiteSpace(Program.Series?.Name) ? Program.Name : Program.Series.Name;
         string episodePart = SeasonEpisodeLabel ?? Title;
         string filename = $"{namePart} {episodePart}"

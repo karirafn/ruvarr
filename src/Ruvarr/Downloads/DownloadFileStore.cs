@@ -1,3 +1,4 @@
+using Ruvarr.Downloads.Domain;
 using Ruvarr.Settings;
 
 namespace Ruvarr.Downloads;
@@ -7,31 +8,37 @@ internal sealed class DownloadFileStore(ILogger<DownloadFileStore> logger)
     public static string IncompletePath(RuvarrSettings settings, string fileName) =>
         Path.Join(settings.ResolvedIncompleteDirectory, fileName);
 
-    public static string CompletedPath(RuvarrSettings settings, string fileName) =>
-        Path.Join(settings.ResolvedEpisodeDownloadDirectory, fileName);
+    public static string CompletedDirectory(RuvarrSettings settings, DownloadKind kind) => kind switch
+    {
+        DownloadKind.Movie => settings.ResolvedMovieDownloadDirectory,
+        _ => settings.ResolvedEpisodeDownloadDirectory,
+    };
+
+    public static string CompletedPath(RuvarrSettings settings, DownloadKind kind, string fileName) =>
+        Path.Join(CompletedDirectory(settings, kind), fileName);
 
     public static void EnsureIncompleteDirectory(RuvarrSettings settings) =>
         Directory.CreateDirectory(settings.ResolvedIncompleteDirectory);
 
-    public static bool CompletedFileExists(RuvarrSettings settings, string fileName) =>
-        File.Exists(CompletedPath(settings, fileName));
+    public static bool CompletedFileExists(RuvarrSettings settings, DownloadKind kind, string fileName) =>
+        File.Exists(CompletedPath(settings, kind, fileName));
 
-    public static string MoveToCompleted(RuvarrSettings settings, string fileName)
+    public static string MoveToCompleted(RuvarrSettings settings, DownloadKind kind, string fileName)
     {
         string incompletePath = IncompletePath(settings, fileName);
-        string completedPath = CompletedPath(settings, fileName);
+        string completedPath = CompletedPath(settings, kind, fileName);
 
-        Directory.CreateDirectory(settings.ResolvedEpisodeDownloadDirectory);
+        Directory.CreateDirectory(CompletedDirectory(settings, kind));
 
-        // Overwrite rather than pick a new name: Sonarr imports only the canonical file name, so a
+        // Overwrite rather than pick a new name: Sonarr and Radarr import only the canonical file name, so a
         // disambiguated copy would be an orphan no queue item ever claims.
         File.Move(incompletePath, completedPath, overwrite: true);
 
         return completedPath;
     }
 
-    public void DeleteCompleted(RuvarrSettings settings, string fileName) =>
-        TryDelete(CompletedPath(settings, fileName));
+    public void DeleteCompleted(RuvarrSettings settings, DownloadKind kind, string fileName) =>
+        TryDelete(CompletedPath(settings, kind, fileName));
 
     public void DeleteIncomplete(RuvarrSettings settings, string fileName)
     {

@@ -91,7 +91,7 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
         string fileName = await SeedPendingItemAsync(cancellationToken);
-        string completedPath = DownloadFileStore.CompletedPath(Settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(Settings, DownloadKind.Episode, fileName);
         ArrangeSonarr(scannedPath: completedPath);
 
         // Act
@@ -108,7 +108,7 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
         string fileName = await SeedPendingItemAsync(cancellationToken);
-        ArrangeSonarr(scannedPath: DownloadFileStore.CompletedPath(Settings, fileName));
+        ArrangeSonarr(scannedPath: DownloadFileStore.CompletedPath(Settings, DownloadKind.Episode, fileName));
 
         // Act
         await RunProcessorAsync(cancellationToken);
@@ -138,7 +138,7 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
         string fileName = await SeedPendingItemAsync(cancellationToken);
-        string completedPath = DownloadFileStore.CompletedPath(Settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(Settings, DownloadKind.Episode, fileName);
         ArrangeSonarr(scannedPath: completedPath);
 
         // Act
@@ -163,7 +163,7 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
         string fileName = await SeedPendingItemAsync(cancellationToken);
-        ArrangeSonarr(scannedPath: DownloadFileStore.CompletedPath(Settings, fileName));
+        ArrangeSonarr(scannedPath: DownloadFileStore.CompletedPath(Settings, DownloadKind.Episode, fileName));
 
         // Act
         await RunProcessorAsync(cancellationToken);
@@ -180,7 +180,7 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
         string fileName = await SeedPendingItemAsync(cancellationToken);
-        string completedPath = DownloadFileStore.CompletedPath(Settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(Settings, DownloadKind.Episode, fileName);
         ArrangeSonarr(scannedPath: completedPath, commandStatus: HttpStatusCode.InternalServerError);
 
         // Act

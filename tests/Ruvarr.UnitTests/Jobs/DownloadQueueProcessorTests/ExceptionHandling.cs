@@ -12,6 +12,7 @@ using Ruvarr.Downloads;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Infrastructure.FFmpeg;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
@@ -84,7 +85,8 @@ public sealed class ExceptionHandling : IDisposable
     private DownloadQueueProcessor CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<DownloadQueueProcessor>.Instance,
         dbContext, _ffmpeg, _streamInspector, _settingsStore, _progressNotifier, _fileStore,
-        new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance));
+        new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
+        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, NullLogger<RadarrImporter>.Instance));
 
     [Fact]
     public async Task WhenFfmpegThrowsOperationCanceledException_PropagatesAndStaysDownloading()

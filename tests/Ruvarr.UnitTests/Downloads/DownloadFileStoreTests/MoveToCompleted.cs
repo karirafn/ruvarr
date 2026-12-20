@@ -1,4 +1,5 @@
 using Ruvarr.Downloads;
+using Ruvarr.Downloads.Domain;
 using Ruvarr.Settings;
 
 using Shouldly;
@@ -41,10 +42,10 @@ public sealed class MoveToCompleted : IDisposable
         File.WriteAllText(incompletePath, "episode data");
 
         // Act
-        string result = DownloadFileStore.MoveToCompleted(_settings, fileName);
+        string result = DownloadFileStore.MoveToCompleted(_settings, DownloadKind.Episode, fileName);
 
         // Assert
-        string expectedCompletedPath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string expectedCompletedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
         result.ShouldBe(expectedCompletedPath);
         File.Exists(expectedCompletedPath).ShouldBeTrue();
         File.Exists(incompletePath).ShouldBeFalse();
@@ -59,15 +60,31 @@ public sealed class MoveToCompleted : IDisposable
         Directory.CreateDirectory(_settings.ResolvedEpisodeDownloadDirectory);
 
         string incompletePath = DownloadFileStore.IncompletePath(_settings, fileName);
-        string completedPath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
 
         File.WriteAllText(incompletePath, "new episode data");
         File.WriteAllText(completedPath, "old episode data");
 
         // Act
-        DownloadFileStore.MoveToCompleted(_settings, fileName);
+        DownloadFileStore.MoveToCompleted(_settings, DownloadKind.Episode, fileName);
 
         // Assert
         File.ReadAllText(completedPath).ShouldBe("new episode data");
+    }
+
+    [Fact]
+    public void OfAMovie_MovesFileToMovieDownloadDirectory()
+    {
+        // Arrange
+        string fileName = "Home.Alone.1990-RUV.mp4";
+        Directory.CreateDirectory(_settings.ResolvedIncompleteDirectory);
+        File.WriteAllText(DownloadFileStore.IncompletePath(_settings, fileName), "movie data");
+
+        // Act
+        string result = DownloadFileStore.MoveToCompleted(_settings, DownloadKind.Movie, fileName);
+
+        // Assert
+        result.ShouldBe(Path.Join(_settings.ResolvedMovieDownloadDirectory, fileName));
+        File.ReadAllText(result).ShouldBe("movie data");
     }
 }

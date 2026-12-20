@@ -29,7 +29,9 @@ internal sealed class GetDownloadQueueHandler(RuvarrDbContext dbContext)
                 x.FailureReason,
                 x.RetryCount,
                 x.NextRetryAt,
-                x.Created))
+                x.Created,
+                x.Episode.Program.Movie == null ? null : x.Episode.Program.Movie.Name,
+                x.Episode.Program.Movie == null ? null : x.Episode.Program.Movie.Year))
             .ToListAsync(cancellationToken);
 
         return results;

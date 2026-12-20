@@ -11,6 +11,7 @@ using Ruvarr.Downloads;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Infrastructure.FFmpeg;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
@@ -79,7 +80,8 @@ public sealed class FileReuse : IDisposable
     private DownloadQueueProcessor CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<DownloadQueueProcessor>.Instance,
         dbContext, _ffmpeg, _streamInspector, _settingsStore, _progressNotifier, _fileStore,
-        new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance));
+        new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
+        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, NullLogger<RadarrImporter>.Instance));
 
     private static async Task<DownloadQueueItem> SeedPendingItemAsync(RuvarrDbContext dbContext)
     {
@@ -109,7 +111,7 @@ public sealed class FileReuse : IDisposable
         string expectedFileName = item.Episode.ToFilename();
         string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
         Directory.CreateDirectory(completedDir);
-        string completedPath = DownloadFileStore.CompletedPath(_settings, expectedFileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, expectedFileName);
         await File.WriteAllTextAsync(completedPath, "existing-episode-data", TestContext.Current.CancellationToken);
 
         // Sonarr returns no series or scan results — Sonarr import will early-exit gracefully
@@ -221,7 +223,7 @@ public sealed class FileReuse : IDisposable
         string fileName = item.Episode.ToFilename();
         string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
         Directory.CreateDirectory(completedDir);
-        string completedPath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
         await File.WriteAllTextAsync(completedPath, "existing-episode-data", TestContext.Current.CancellationToken);
 
         // Sonarr scan returns the file at the completed path (file already matches by name).

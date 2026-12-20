@@ -35,6 +35,9 @@ internal sealed class DownloadQueueItem
 
     public DownloadFailureKind FailureKind { get; private set; } = DownloadFailureKind.Unclassified;
 
+    // A program that holds a TMDB match is in the movie pipeline whatever its candidacy (ADR 0019).
+    public DownloadKind Kind => Episode.Program.Movie is null ? DownloadKind.Episode : DownloadKind.Movie;
+
     public string? CompletedFileName => Status is DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted
         ? FileName
         : null;

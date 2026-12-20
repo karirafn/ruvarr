@@ -35,7 +35,7 @@ else
         <thead>
             <tr>
                 <th scope="col">Program</th>
-                <th scope="col">Episode</th>
+                <th scope="col">Title</th>
                 <th scope="col">Status</th>
                 <th scope="col">Reason</th>
                 <th scope="col">Retries</th>
@@ -50,7 +50,16 @@ else
                     <td>
                         <a class="program-link" href="/program/@item.ProgramRuvId">@item.ProgramName</a>
                     </td>
-                    <td>@item.EpisodeTitle</td>
+                    <td>
+                        @if (item.IsMovie)
+                        {
+                            @item.Title<div class="downloads-kind">Movie</div>
+                        }
+                        else
+                        {
+                            @item.EpisodeTitle
+                        }
+                    </td>
                     <td>
                         @switch (item.Status)
                         {
@@ -304,9 +313,9 @@ else
     }
 
     private static string DescribeEpisode(DownloadQueueItemSummary item) =>
-        string.IsNullOrWhiteSpace(item.EpisodeTitle)
+        string.IsNullOrWhiteSpace(item.Title)
             ? $"episode from {item.ProgramName}"
-            : item.EpisodeTitle;
+            : item.Title;
 
     private static string BuildRetryLabel(DownloadQueueItemSummary item) =>
         $"Retry download of {DescribeEpisode(item)} now";

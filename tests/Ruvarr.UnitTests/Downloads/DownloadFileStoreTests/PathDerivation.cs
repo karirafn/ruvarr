@@ -1,4 +1,5 @@
 using Ruvarr.Downloads;
+using Ruvarr.Downloads.Domain;
 using Ruvarr.Settings;
 
 using Shouldly;
@@ -51,9 +52,22 @@ public sealed class PathDerivation : IDisposable
         string fileName = "Show.S01E01-RUV.mp4";
 
         // Act
-        string result = DownloadFileStore.CompletedPath(_settings, fileName);
+        string result = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
 
         // Assert
         result.ShouldBe(Path.Join(_settings.ResolvedEpisodeDownloadDirectory, fileName));
+    }
+
+    [Fact]
+    public void CompletedPath_OfAMovie_ReturnsFileUnderMovieDownloadDirectory()
+    {
+        // Arrange
+        string fileName = "Home.Alone.1990-RUV.mp4";
+
+        // Act
+        string result = DownloadFileStore.CompletedPath(_settings, DownloadKind.Movie, fileName);
+
+        // Assert
+        result.ShouldBe(Path.Join(_settings.ResolvedMovieDownloadDirectory, fileName));
     }
 }

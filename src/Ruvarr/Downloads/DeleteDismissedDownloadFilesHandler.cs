@@ -17,7 +17,7 @@ internal sealed class DeleteDismissedDownloadFilesHandler(
         }
 
         RuvarrSettings settings = settingsStore.Current;
-        fileStore.DeleteCompleted(settings, fileName);
+        fileStore.DeleteCompleted(settings, @event.Item.Kind, fileName);
         fileStore.DeleteIncomplete(settings, fileName);
 
         return Task.CompletedTask;

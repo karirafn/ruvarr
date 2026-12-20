@@ -16,4 +16,10 @@ internal interface IRadarrClient
 
     /// <summary>Every monitored movie on Radarr's wanted/missing list, across all pages.</summary>
     Task<Result<IReadOnlyCollection<RadarrMovie>>> GetMissingMoviesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The files Radarr's import scan finds in <paramref name="folder"/>.</summary>
+    Task<Result<IReadOnlyList<RadarrManualImportFile>>> GetManualImportsAsync(string folder, CancellationToken cancellationToken = default);
+
+    /// <summary>Posts Radarr's <c>ManualImport</c> command for <paramref name="files"/>.</summary>
+    Task<RuvarrResult> ManualImportFilesAsync(IEnumerable<RadarrManualImportRequest> files, CancellationToken cancellationToken = default);
 }

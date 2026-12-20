@@ -167,7 +167,7 @@ internal sealed class SonarrImporter(
         // check passes, Sonarr can see the folder, so the cause is something else; classifying it as the
         // folder kind would let every Passing check re-queue it again.
         if (folderCheck.Status != SonarrFolderCheckStatus.Passing
-            && DownloadFileStore.CompletedFileExists(settings, fileName))
+            && DownloadFileStore.CompletedFileExists(settings, DownloadKind.Episode, fileName))
         {
             logger.LogWarning(
                 "Sonarr can't see the download folder {Folder}: its scan did not include {Filename}, which is on disk. Marking {Episode} failed",

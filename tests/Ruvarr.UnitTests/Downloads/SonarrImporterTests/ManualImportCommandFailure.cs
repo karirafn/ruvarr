@@ -103,7 +103,7 @@ public sealed class ManualImportCommandFailure : IDisposable
         await dbContext.SaveChangesAsync(cancellationToken);
 
         string fileName = item.FileName!;
-        string completedPath = DownloadFileStore.CompletedPath(_settings, fileName);
+        string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
 
         _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>())
             .Returns(new[] { SonarrSeriesBuilder.Build(id: SonarrSeriesId, tvdbId: 5000) });
