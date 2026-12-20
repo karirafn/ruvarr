@@ -49,6 +49,42 @@ public sealed class GetFeaturedTv
         program.ForeignTitle.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData(37530, true)]
+    [InlineData(35366, false)]
+    [InlineData(30001, false)]
+    [InlineData(30688, false)]
+    public async Task WhenPayloadCarriesCategories_ReadsMovieCandidateFromThem(int ruvId, bool expected)
+    {
+        // Arrange
+        string fixture = LoadFixture("featured-tv-sample.json");
+        using HttpClient httpClient = CreateHttpClient(HttpStatusCode.OK, fixture);
+        RuvClient sut = new(NullLogger<RuvClient>.Instance, httpClient);
+
+        // Act
+        RuvFeaturedTv? result = await sut.GetFeaturedTv(TestContext.Current.CancellationToken);
+
+        // Assert
+        RuvFeaturedTv featured = result.ShouldNotBeNull();
+        featured.Panels[0].Programs.Single(x => x.Id == ruvId).IsMovieCandidate.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task WhenPayloadOmitsCategories_CategoriesIsNull()
+    {
+        // Arrange
+        string fixture = LoadFixture("featured-tv-sample.json");
+        using HttpClient httpClient = CreateHttpClient(HttpStatusCode.OK, fixture);
+        RuvClient sut = new(NullLogger<RuvClient>.Instance, httpClient);
+
+        // Act
+        RuvFeaturedTv? result = await sut.GetFeaturedTv(TestContext.Current.CancellationToken);
+
+        // Assert
+        RuvFeaturedTv featured = result.ShouldNotBeNull();
+        featured.Panels[0].Programs.Single(x => x.Id == 30001).Categories.ShouldBeNull();
+    }
+
     [Fact]
     public async Task WhenPayloadContainsEpisodeWithNullFirstRun_ThrowsJsonExceptionNamingPath()
     {

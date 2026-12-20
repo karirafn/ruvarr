@@ -72,6 +72,101 @@
           "web_latest_date": "2024-01-01T20:00:00",
           "channel": "ruv",
           "web_player_url": "https://ruv.is/sjonvarp/kastljos"
+        },
+        {
+          "last_updated": "2024-01-01T12:00:00Z",
+          "id": 37530,
+          "title": "Aleinn heima",
+          "foreign_title": "Home Alone",
+          "slug": "aleinn-heima",
+          "image": "https://myndir.ruv.is/images/aleinn-heima.jpg",
+          "description": ["Bandarísk gamanmynd."],
+          "format": "tv",
+          "categories": [{ "title": "Kvikmyndir", "slug": "kvikmyndir" }],
+          "division": "kvikmynd",
+          "multiple_episodes": false,
+          "episodes": [
+            {
+              "id": "37530-1",
+              "number": 1,
+              "series_id": 37530,
+              "firstrun": "2023-12-24T21:00:00",
+              "file_expires": "2024-02-01",
+              "rating": null,
+              "duration": 5880,
+              "duration_friendly": "98 min",
+              "event": 0,
+              "title": "Aleinn heima",
+              "slug": "aleinn-heima-1",
+              "description": ["Bandarísk gamanmynd."],
+              "file": "https://ruv.is/aleinn-heima-1.m3u8"
+            }
+          ],
+          "web_available_episodes": 1,
+          "channel": "ruv"
+        },
+        {
+          "last_updated": "2024-01-01T12:00:00Z",
+          "id": 35366,
+          "title": "Jólagestir Björgvins 2023",
+          "foreign_title": null,
+          "slug": "jolagestir-bjorgvins-2023",
+          "image": "https://myndir.ruv.is/images/jolagestir-bjorgvins-2023.jpg",
+          "description": ["Jólatónleikar."],
+          "format": "tv",
+          "categories": [{ "title": "Menning", "slug": "menning" }],
+          "division": "menning",
+          "multiple_episodes": false,
+          "episodes": [
+            {
+              "id": "35366-1",
+              "number": 1,
+              "series_id": 35366,
+              "firstrun": "2023-12-24T21:00:00",
+              "file_expires": "2024-02-01",
+              "rating": null,
+              "duration": 7200,
+              "duration_friendly": "120 min",
+              "event": 0,
+              "title": "Jólagestir Björgvins 2023",
+              "slug": "jolagestir-bjorgvins-2023-1",
+              "description": ["Jólatónleikar."],
+              "file": "https://ruv.is/jolagestir-bjorgvins-2023-1.m3u8"
+            }
+          ],
+          "web_available_episodes": 1,
+          "channel": "ruv"
+        },
+        {
+          "last_updated": "2024-01-01T12:00:00Z",
+          "id": 30001,
+          "title": "Áramótaskaup",
+          "foreign_title": null,
+          "slug": "aramotaskaup",
+          "image": "https://myndir.ruv.is/images/aramotaskaup.jpg",
+          "description": ["Grínþáttur."],
+          "format": "tv",
+          "division": "skemmtun",
+          "multiple_episodes": false,
+          "episodes": [
+            {
+              "id": "30001-1",
+              "number": 1,
+              "series_id": 30001,
+              "firstrun": "2023-12-24T21:00:00",
+              "file_expires": "2024-02-01",
+              "rating": null,
+              "duration": 3600,
+              "duration_friendly": "60 min",
+              "event": 0,
+              "title": "Áramótaskaup",
+              "slug": "aramotaskaup-1",
+              "description": ["Grínþáttur."],
+              "file": "https://ruv.is/aramotaskaup-1.m3u8"
+            }
+          ],
+          "web_available_episodes": 1,
+          "channel": "ruv"
         }
       ]
     }

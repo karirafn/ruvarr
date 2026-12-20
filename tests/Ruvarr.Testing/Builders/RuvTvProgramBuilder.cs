@@ -16,6 +16,7 @@ internal sealed class RuvTvProgramBuilder
     private int _webAvailableEpisodes = 1;
     private string _channel = "ruv";
     private IReadOnlyList<RuvTvEpisode> _episodes = [];
+    private IReadOnlyList<RuvCategory>? _categories;
 
     public RuvTvProgramBuilder WithId(int id)
     {
@@ -77,6 +78,12 @@ internal sealed class RuvTvProgramBuilder
         return this;
     }
 
+    public RuvTvProgramBuilder WithCategories(params string?[] slugs)
+    {
+        _categories = [.. slugs.Select(slug => new RuvCategory(slug))];
+        return this;
+    }
+
     public RuvTvProgram Build() => new(
         Id: _id,
         Title: _title,
@@ -87,5 +94,6 @@ internal sealed class RuvTvProgramBuilder
         MultipleEpisodes: _multipleEpisodes,
         Episodes: _episodes,
         WebAvailableEpisodes: _webAvailableEpisodes,
-        Channel: _channel);
+        Channel: _channel,
+        Categories: _categories);
 }

@@ -12,4 +12,12 @@ internal sealed record class RuvTvProgram(
     [property: JsonPropertyName("multiple_episodes")] bool MultipleEpisodes,
     [property: JsonPropertyName("episodes")] IReadOnlyList<RuvTvEpisode> Episodes,
     [property: JsonPropertyName("web_available_episodes")] int WebAvailableEpisodes,
-    [property: JsonPropertyName("channel")] string Channel);
+    [property: JsonPropertyName("channel")] string Channel,
+    [property: JsonPropertyName("categories")] IReadOnlyList<RuvCategory>? Categories)
+{
+    private static readonly string[] MovieCategorySlugs = ["kvikmyndir", "heimildarefni"];
+
+    [JsonIgnore]
+    public bool IsMovieCandidate =>
+        !MultipleEpisodes && Categories?.Any(x => MovieCategorySlugs.Contains(x.Slug, StringComparer.Ordinal)) == true;
+}
