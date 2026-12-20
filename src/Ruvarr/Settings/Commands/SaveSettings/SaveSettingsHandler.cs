@@ -31,6 +31,14 @@ internal sealed class SaveSettingsHandler(ISettingsStore store, ISchedulerFactor
             return SettingsErrors.InvalidSonarrBaseAddress;
         }
 
+        if (command.RadarrBaseAddress is not null &&
+            (!command.RadarrBaseAddress.IsAbsoluteUri ||
+             (command.RadarrBaseAddress.Scheme != Uri.UriSchemeHttp &&
+              command.RadarrBaseAddress.Scheme != Uri.UriSchemeHttps)))
+        {
+            return SettingsErrors.InvalidRadarrBaseAddress;
+        }
+
         if (string.IsNullOrWhiteSpace(command.EpisodeDownloadDirectory))
         {
             return SettingsErrors.EpisodeSubdirectoryEmpty;
@@ -77,12 +85,18 @@ internal sealed class SaveSettingsHandler(ISettingsStore store, ISchedulerFactor
             ? store.Current.TmdbApiKey
             : command.TmdbApiKey;
 
+        string radarrApiKey = command.RadarrApiKey == ApiKeySentinel
+            ? store.Current.RadarrApiKey
+            : command.RadarrApiKey;
+
         RuvarrSettings settings = store.Current with
         {
             SonarrBaseAddress = command.SonarrBaseAddress.ToString(),
             SonarrApiKey = sonarrApiKey,
             TvdbApiKey = tvdbApiKey,
             TmdbApiKey = tmdbApiKey,
+            RadarrBaseAddress = command.RadarrBaseAddress?.ToString() ?? string.Empty,
+            RadarrApiKey = radarrApiKey,
             EpisodeDownloadDirectory = command.EpisodeDownloadDirectory,
             MovieDownloadDirectory = command.MovieDownloadDirectory,
             IgnoredChannels = command.IgnoredChannels,

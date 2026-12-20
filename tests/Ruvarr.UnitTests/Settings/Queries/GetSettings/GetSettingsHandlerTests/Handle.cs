@@ -76,4 +76,34 @@ public sealed class Handle
         settings.MovieDownloadDirectory.ShouldBe("movies");
         settings.IgnoredChannels.ShouldBe(RuvarrSettings.Empty.IgnoredChannels);
     }
+
+    [Fact]
+    public async Task MasksRadarrApiKeyWhenSet()
+    {
+        // Arrange
+        _store.Current.Returns(new RuvarrSettings(RadarrBaseAddress: "http://radarr.local:7878/", RadarrApiKey: "radarr-key"));
+        GetSettingsHandler sut = CreateHandler();
+
+        // Act
+        Result<RuvarrSettings> result = await sut.Handle(new GetSettingsQuery(), CancellationToken.None);
+
+        // Assert
+        RuvarrSettings settings = result.FromResult();
+        settings.RadarrBaseAddress.ShouldBe("http://radarr.local:7878/");
+        settings.RadarrApiKey.ShouldBe("****");
+    }
+
+    [Fact]
+    public async Task DoesNotMaskRadarrApiKeyWhenEmpty()
+    {
+        // Arrange
+        _store.Current.Returns(new RuvarrSettings(RadarrBaseAddress: "http://radarr.local:7878/", RadarrApiKey: ""));
+        GetSettingsHandler sut = CreateHandler();
+
+        // Act
+        Result<RuvarrSettings> result = await sut.Handle(new GetSettingsQuery(), CancellationToken.None);
+
+        // Assert
+        result.FromResult().RadarrApiKey.ShouldBeEmpty();
+    }
 }

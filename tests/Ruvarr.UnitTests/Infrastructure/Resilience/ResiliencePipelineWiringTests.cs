@@ -22,6 +22,7 @@ using Microsoft.Extensions.Http.Resilience;
 
 using NSubstitute;
 
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Tvdb;
@@ -130,6 +131,46 @@ public sealed class ResiliencePipelineWiringTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         handler.RequestCount.ShouldBe(2,
             "AddRuvarrResilience must wire the standard resilience pipeline (including circuit breaker) to SonarrClient; RequestCount == 2 proves a retry occurred");
+    }
+
+    [Fact]
+    public async Task WhenRadarrClientRegistered_ResiliencePipelineIsActive()
+    {
+        // Arrange
+        ISettingsStore settingsStore = Substitute.For<ISettingsStore>();
+        settingsStore.Current.Returns(new RuvarrSettings
+        {
+            RadarrBaseAddress = "http://radarr.local:7878/",
+            RadarrApiKey = "test-api-key",
+        });
+
+        using ScriptedHttpMessageHandler handler = new(
+            new ResponseSpec(HttpStatusCode.ServiceUnavailable),
+            new ResponseSpec(HttpStatusCode.OK));
+
+        ServiceCollection services = new();
+        services.AddSingleton(settingsStore);
+        services.AddRadarr();
+
+        string clientName = nameof(RadarrClient);
+        ConfigureFastOptions(services, clientName);
+
+        services.AddHttpClient<RadarrClient>()
+            .ConfigurePrimaryHttpMessageHandler(() => handler);
+
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        IHttpClientFactory factory = provider.GetRequiredService<IHttpClientFactory>();
+        using HttpClient client = factory.CreateClient(clientName);
+
+        // Act
+        using HttpResponseMessage response = await client.GetAsync(
+            "https://unconfigured/api/v3/system/status",
+            CancellationToken.None);
+
+        // Assert
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        handler.RequestCount.ShouldBe(2,
+            "AddRuvarrResilience must wire the standard resilience pipeline to RadarrClient; RequestCount == 2 proves a retry occurred");
     }
 
     // TDD cycle (c): ITvdbClient has a resilience handler.

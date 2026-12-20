@@ -43,7 +43,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("/relative/path", UriKind.Relative), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("/relative/path", UriKind.Relative), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -62,7 +62,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri(url), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri(url), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -78,7 +78,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "/absolute/path", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "/absolute/path", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -93,7 +93,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "/absolute/path", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "/absolute/path", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -111,7 +111,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", value, "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", value, "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -130,7 +130,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", value, [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", value, [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -149,7 +149,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", value, "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", value, "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -168,7 +168,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", value, [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", value, [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -185,7 +185,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(RuvarrSettings.Empty);
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "test-api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "test-api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -200,7 +200,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(new RuvarrSettings(SonarrApiKey: "real-secret-key"));
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "****", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "****", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -218,7 +218,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(new RuvarrSettings(TvdbApiKey: "real-tvdb-key"));
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "", "****", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "", "****", "", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -236,7 +236,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(new RuvarrSettings(TmdbApiKey: "real-tmdb-key"));
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "", "", "****", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "", "", "****", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -254,7 +254,7 @@ public sealed class Handle
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
         Uri baseUrl = new("http://localhost:8989");
-        SaveSettingsCommand command = new(baseUrl, "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(baseUrl, "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -275,7 +275,7 @@ public sealed class Handle
     {
         // Arrange
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], ["Fréttir", "Kastljós"]);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], ["Fréttir", "Kastljós"], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -296,7 +296,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(RuvarrSettings.Empty);
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         await sut.Handle(command, CancellationToken.None);
@@ -314,7 +314,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(new RuvarrSettings(SonarrBaseAddress: "http://localhost:8989", SonarrApiKey: "existing-key"));
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         await sut.Handle(command, CancellationToken.None);
@@ -332,7 +332,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(RuvarrSettings.Empty);
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         await sut.Handle(command, CancellationToken.None);
@@ -352,7 +352,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(new RuvarrSettings(SonarrBaseAddress: "http://localhost:8989", SonarrApiKey: "existing-key"));
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), sonarrApiKey, "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), sonarrApiKey, "", "", "tv", "movies", [], [], null, "");
 
         // Act
         await sut.Handle(command, CancellationToken.None);
@@ -370,7 +370,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(new RuvarrSettings(SonarrBaseAddress: "http://localhost:8989", SonarrApiKey: "existing-key"));
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         await sut.Handle(command, CancellationToken.None);
@@ -388,7 +388,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(RuvarrSettings.Empty);
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("/relative/path", UriKind.Relative), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("/relative/path", UriKind.Relative), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         RuvarrResult result = await sut.Handle(command, CancellationToken.None);
@@ -407,7 +407,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(RuvarrSettings.Empty with { IslTranslationBackfillComplete = true });
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         await sut.Handle(command, CancellationToken.None);
@@ -424,7 +424,7 @@ public sealed class Handle
         // Arrange
         _store.Current.Returns(RuvarrSettings.Empty with { DownloadsRoot = "/data/torrents" });
         SaveSettingsHandler sut = CreateHandler();
-        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], []);
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], null, "");
 
         // Act
         await sut.Handle(command, CancellationToken.None);
@@ -432,6 +432,81 @@ public sealed class Handle
         // Assert
         await _store.Received(1).SaveAsync(
             Arg.Is<RuvarrSettings>(s => s.DownloadsRoot == "/data/torrents"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("/relative/path", UriKind.Relative)]
+    [InlineData("ftp://radarr.local", UriKind.Absolute)]
+    [InlineData("file:///etc/passwd", UriKind.Absolute)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1054:URI-like parameters should not be strings")]
+    public async Task ReturnsErrorWhenRadarrBaseAddressIsNotAbsoluteHttpUri(string url, UriKind kind)
+    {
+        // Arrange
+        SaveSettingsHandler sut = CreateHandler();
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], new Uri(url, kind), "radarr-key");
+
+        // Act
+        RuvarrResult result = await sut.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsFailure.ShouldBeTrue();
+        result.Error.ShouldBe(SettingsErrors.InvalidRadarrBaseAddress);
+        await _store.DidNotReceive().SaveAsync(Arg.Any<RuvarrSettings>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SavesRadarrBaseAddressAndApiKey()
+    {
+        // Arrange
+        SaveSettingsHandler sut = CreateHandler();
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], new Uri("http://radarr.local:7878"), "radarr-key");
+
+        // Act
+        RuvarrResult result = await sut.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        await _store.Received(1).SaveAsync(
+            Arg.Is<RuvarrSettings>(s =>
+                s.RadarrBaseAddress == "http://radarr.local:7878/" &&
+                s.RadarrApiKey == "radarr-key"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SavesBlankRadarrBaseAddressAsEmpty()
+    {
+        // Arrange
+        _store.Current.Returns(new RuvarrSettings(RadarrBaseAddress: "http://radarr.local:7878/", RadarrApiKey: "radarr-key"));
+        SaveSettingsHandler sut = CreateHandler();
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], null, "");
+
+        // Act
+        RuvarrResult result = await sut.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        await _store.Received(1).SaveAsync(
+            Arg.Is<RuvarrSettings>(s => s.RadarrBaseAddress == "" && s.RadarrApiKey == "" && !s.IsRadarrConfigured),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PreservesExistingRadarrApiKeyWhenSentinelIsProvided()
+    {
+        // Arrange
+        _store.Current.Returns(new RuvarrSettings(RadarrApiKey: "real-radarr-key"));
+        SaveSettingsHandler sut = CreateHandler();
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "", "", "", "tv", "movies", [], [], new Uri("http://radarr.local:7878"), "****");
+
+        // Act
+        RuvarrResult result = await sut.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        await _store.Received(1).SaveAsync(
+            Arg.Is<RuvarrSettings>(s => s.RadarrApiKey == "real-radarr-key"),
             Arg.Any<CancellationToken>());
     }
 }

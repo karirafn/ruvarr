@@ -8,6 +8,7 @@ using Ruvarr.Dashboard;
 using Ruvarr.Downloads;
 using Ruvarr.Health;
 using Ruvarr.Infrastructure.FFmpeg;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Programs;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
@@ -46,6 +47,7 @@ public static class ServiceCollectionExtensions
         services.AddTmdb();
         services.AddTvdb();
         services.AddSonarr();
+        services.AddRadarr();
         services.AddRuv();
         // Episode matching strategies — ORDER MATTERS: translation first, then episode number, then part-one sibling
         services.AddScoped<IEpisodeMatchingStrategy, TranslationMatchingStrategy>();
