@@ -62,6 +62,15 @@ internal sealed class RadarrClient : ApiClient, IRadarrClient
     public Task<RuvarrResult> ManualImportFilesAsync(IEnumerable<RadarrManualImportRequest> files, CancellationToken cancellationToken = default) =>
         SendAsync(HttpMethod.Post, "api/v3/command", new RadarrManualImportCommand(files), cancellationToken);
 
+    public Task<Result<IReadOnlyList<RadarrRootFolder>>> GetRootFoldersAsync(CancellationToken cancellationToken = default) =>
+        GetMany<RadarrRootFolder>("api/v3/rootfolder", cancellationToken);
+
+    public Task<Result<IReadOnlyList<RadarrQualityProfile>>> GetQualityProfilesAsync(CancellationToken cancellationToken = default) =>
+        GetMany<RadarrQualityProfile>("api/v3/qualityprofile", cancellationToken);
+
+    public Task<RuvarrResult> AddMovieAsync(RadarrAddMovieRequest request, CancellationToken cancellationToken = default) =>
+        SendAsync(HttpMethod.Post, "api/v3/movie", request, cancellationToken);
+
     public async Task<Result<IReadOnlyCollection<RadarrMovie>>> GetMissingMoviesAsync(CancellationToken cancellationToken = default)
     {
         List<RadarrMovie> movies = [];

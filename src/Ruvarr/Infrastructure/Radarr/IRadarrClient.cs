@@ -22,4 +22,10 @@ internal interface IRadarrClient
 
     /// <summary>Posts Radarr's <c>ManualImport</c> command for <paramref name="files"/>.</summary>
     Task<RuvarrResult> ManualImportFilesAsync(IEnumerable<RadarrManualImportRequest> files, CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<RadarrRootFolder>>> GetRootFoldersAsync(CancellationToken cancellationToken = default);
+
+    Task<Result<IReadOnlyList<RadarrQualityProfile>>> GetQualityProfilesAsync(CancellationToken cancellationToken = default);
+
+    Task<RuvarrResult> AddMovieAsync(RadarrAddMovieRequest request, CancellationToken cancellationToken = default);
 }

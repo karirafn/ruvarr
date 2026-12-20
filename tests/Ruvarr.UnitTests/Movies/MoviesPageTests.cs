@@ -144,6 +144,66 @@ public sealed class MoviesPageTests : BunitContext
         rows[1].QuerySelectorAll(".movies-actions button").ShouldBeEmpty();
     }
 
+    private static string[] ActionLabels(IElement row) =>
+        [.. row.QuerySelectorAll(".movies-actions button").Select(b => b.TextContent.Trim())];
+
+    [Fact]
+    public void ShowsAddToRadarr_ForAMatchedMovieThatRadarrDoesNotTrack()
+    {
+        // Arrange
+        GivenMovies(Movie(radarr: RadarrMovieStatus.NotTracked));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        ActionLabels(Row(cut)).ShouldBe(["Add to Radarr"]);
+    }
+
+    [Theory]
+    [InlineData(RadarrMovieStatus.Missing)]
+    [InlineData(RadarrMovieStatus.Downloaded)]
+    public void HidesAddToRadarr_ForAMovieThatRadarrTracks(RadarrMovieStatus status)
+    {
+        // Arrange
+        GivenMovies(Movie(radarr: status));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        ActionLabels(Row(cut)).ShouldNotContain("Add to Radarr");
+    }
+
+    [Fact]
+    public void HidesAddToRadarr_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        _settings.Current.Returns(RuvarrSettings.Empty);
+        GivenMovies(Movie(radarr: RadarrMovieStatus.NotTracked));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        ActionLabels(Row(cut)).ShouldNotContain("Add to Radarr");
+    }
+
+    [Fact]
+    public void AddToRadarr_OpensTheDialogTitledWithTheTmdbTitleAndYear()
+    {
+        // Arrange
+        GivenMovies(Movie(radarr: RadarrMovieStatus.NotTracked));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        Row(cut).QuerySelector(".movies-actions button")!.Click();
+
+        // Assert
+        cut.Find(".radarr-add-title").TextContent.Trim().ShouldBe("Add The Family Stone (2005) to Radarr");
+        JSInterop.VerifyInvoke("showDialog");
+    }
+
     [Fact]
     public void ShowsRetry_OnlyForARetryableDownload()
     {

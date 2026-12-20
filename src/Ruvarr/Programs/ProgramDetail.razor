@@ -42,6 +42,7 @@ else
                    OnRefresh="() => RefreshProgram(_program.ProgramRuvId)"
                    OnMatch="OpenMatchProgramDialog"
                    OnAddToSonarr="OpenAddToSonarrDialog"
+                   OnAddToRadarr="OpenAddToRadarrDialog"
                    OnCreateOnTvdb="CreateOnTvdb"
                    OnSeasonsSaved="OnSeasonsSavedAsync" />
 
@@ -60,6 +61,7 @@ else
 <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="ReloadProgramAsync" />
 <MatchEpisodeDialog @ref="_matchDialog" OnMatchComplete="ReloadEpisodesAsync" />
 <AddToSonarrDialog @ref="_addToSonarrDialog" OnAddComplete="ReloadProgramAsync" />
+<AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="ReloadProgramDetailsAsync" />
 
 @code {
     [Parameter] public int RuvId { get; set; }
@@ -77,6 +79,7 @@ else
     private MatchProgramDialog? _matchProgramDialog;
     private MatchEpisodeDialog? _matchDialog;
     private AddToSonarrDialog? _addToSonarrDialog;
+    private AddToRadarrDialog? _addToRadarrDialog;
     private readonly ReloadThrottle _episodeReload = new();
     private readonly ReloadThrottle _programReload = new();
 
@@ -268,6 +271,14 @@ else
         if (_addToSonarrDialog is not null && _program is not null)
         {
             await _addToSonarrDialog.OpenAsync(_program.ProgramRuvId);
+        }
+    }
+
+    private async Task OpenAddToRadarrDialog()
+    {
+        if (_addToRadarrDialog is not null && _program is { TmdbTitle: string title, TmdbYear: int year })
+        {
+            await _addToRadarrDialog.OpenAsync(_program.ProgramRuvId, title, year);
         }
     }
 

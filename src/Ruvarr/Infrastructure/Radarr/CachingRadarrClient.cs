@@ -65,6 +65,15 @@ internal sealed class CachingRadarrClient(
     public Task<RuvarrResult> ManualImportFilesAsync(IEnumerable<RadarrManualImportRequest> files, CancellationToken cancellationToken = default) =>
         innerClientFactory().ManualImportFilesAsync(files, cancellationToken);
 
+    public Task<Result<IReadOnlyList<RadarrRootFolder>>> GetRootFoldersAsync(CancellationToken cancellationToken = default) =>
+        innerClientFactory().GetRootFoldersAsync(cancellationToken);
+
+    public Task<Result<IReadOnlyList<RadarrQualityProfile>>> GetQualityProfilesAsync(CancellationToken cancellationToken = default) =>
+        innerClientFactory().GetQualityProfilesAsync(cancellationToken);
+
+    public Task<RuvarrResult> AddMovieAsync(RadarrAddMovieRequest request, CancellationToken cancellationToken = default) =>
+        innerClientFactory().AddMovieAsync(request, cancellationToken);
+
     public void InvalidateMissingMovies() => cache.Remove(CacheKey);
 
     public void Dispose() => _semaphore.Dispose();

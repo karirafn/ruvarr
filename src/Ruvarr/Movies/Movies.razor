@@ -99,6 +99,7 @@ else
     else
     {
         <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadAsync" />
+        <AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="LoadCoreAsync" />
         <div class="movies-table-scroll">
             <table class="movies-table">
                 <thead>
@@ -169,6 +170,10 @@ else
                                 {
                                     <button type="button" class="action-button" @onclick="() => OpenMatchDialog(movie)">Match</button>
                                 }
+                                @if (radarrConfigured && movie is { TmdbMovieId: not null, RadarrStatus: RadarrMovieStatus.NotTracked })
+                                {
+                                    <button type="button" class="action-button" @onclick="() => OpenAddToRadarrDialog(movie)">Add to Radarr</button>
+                                }
                                 @if (radarrConfigured && movie.Download is { CanRetry: true } failed)
                                 {
                                     <button type="button" class="action-button" @onclick="() => RetryAsync(failed.EpisodeRuvId)">Retry</button>
@@ -185,6 +190,7 @@ else
 @code {
     private List<MovieSummary>? _movies;
     private MatchProgramDialog? _matchProgramDialog;
+    private AddToRadarrDialog? _addToRadarrDialog;
     private readonly CancellationTokenSource _cts = new();
     private bool _shouldRestoreScroll;
     private bool _dataLoaded;
@@ -375,6 +381,15 @@ else
         await _matchProgramDialog.OpenAsync(
             movie.ProgramRuvId, null, movie.ProgramName, false,
             new TmdbMatchInput(searchText, movie.RuntimeMinutes, movie.TmdbMovieId));
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task OpenAddToRadarrDialog(MovieSummary movie)
+    {
+        if (_addToRadarrDialog is not null && movie is { TmdbTitle: string title, TmdbYear: int year })
+        {
+            await _addToRadarrDialog.OpenAsync(movie.ProgramRuvId, title, year);
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
