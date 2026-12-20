@@ -5,6 +5,7 @@ using NSubstitute;
 using Quartz;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
@@ -53,7 +54,7 @@ public sealed class TitlelessEpisodeSkip
 
     private RuvEpisodesSyncJob CreateJob(RuvarrDbContext dbContext, ILogger<RuvEpisodesSyncJob> logger) => new(
         logger,
-        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore);
+        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
 
     [Fact]
     public async Task WhenEpisodeTitleContainsNewline_LoggedTitleHasNewlineStripped()

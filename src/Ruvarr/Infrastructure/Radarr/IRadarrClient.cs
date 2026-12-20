@@ -1,4 +1,5 @@
 using Ruvarr.Abstractions;
+using Ruvarr.Infrastructure.Radarr.Models;
 
 namespace Ruvarr.Infrastructure.Radarr;
 
@@ -9,4 +10,10 @@ internal interface IRadarrClient
     /// Radarr settings, so values can be tested before they are saved.
     /// </summary>
     Task<RuvarrResult> TestConnectionAsync(Uri baseAddress, string apiKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Radarr's movies with <paramref name="tmdbId"/>; empty when Radarr does not hold the movie.</summary>
+    Task<Result<IReadOnlyList<RadarrMovie>>> GetMoviesAsync(int tmdbId, CancellationToken cancellationToken = default);
+
+    /// <summary>Every monitored movie on Radarr's wanted/missing list, across all pages.</summary>
+    Task<Result<IReadOnlyCollection<RadarrMovie>>> GetMissingMoviesAsync(CancellationToken cancellationToken = default);
 }

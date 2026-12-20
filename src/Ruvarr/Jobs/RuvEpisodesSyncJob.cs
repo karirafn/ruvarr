@@ -6,6 +6,8 @@ using Quartz;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Downloads.Domain;
+using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
@@ -24,7 +26,8 @@ internal sealed class RuvEpisodesSyncJob(
     ISonarrClient sonarr,
     ProgramRefreshNotifier syncQueue,
     IDomainEventBroadcaster broadcaster,
-    ISettingsStore settingsStore) : IJob
+    ISettingsStore settingsStore,
+    IRadarrClient radarr) : IJob
 {
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
@@ -256,6 +259,58 @@ internal sealed class RuvEpisodesSyncJob(
             missingEpisodesTvdbIds.Contains(program.Series.TvdbId);
         program.SetHasMissingEpisodes(hasMissingEpisodes);
 
+        if (!settingsStore.Current.IsRadarrConfigured)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        await dbContext.Entry(program).Reference(x => x.Movie).LoadAsync(cancellationToken);
+
+        if (program.Movie is TmdbMovie movie)
+        {
+            await UpdateRadarrStatusAsync(movie, cancellationToken);
+        }
+
+        // Saving first dispatches MovieMissingEvent and stores this sync's new episodes, so the catch-up sees both.
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (program.Movie is { RadarrStatus: RadarrMovieStatus.Missing } missingMovie)
+        {
+            await QueueMissingMovieAsync(missingMovie, cancellationToken);
+        }
+    }
+
+    private async Task UpdateRadarrStatusAsync(TmdbMovie movie, CancellationToken cancellationToken)
+    {
+        Result<RadarrMovieStatus> statusResult = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
+
+        if (statusResult.IsFailure)
+        {
+            // Treating the failure as "not tracked" would re-raise MovieMissingEvent once Radarr recovers.
+            logger.LogWarning(
+                "Radarr movie status lookup failed for '{Movie}' ({ErrorCode}); keeping the stored Radarr status",
+                movie.Name,
+                statusResult.Error.Code);
+            return;
+        }
+
+        movie.UpdateRadarrStatus(statusResult.FromResult());
+    }
+
+    // A movie that turned Missing before any of its episodes was synced raised its event with nothing to queue.
+    // Only a movie with no download item at all is caught up, so an Exhausted item (ADR 0004) is never re-queued.
+    private async Task QueueMissingMovieAsync(TmdbMovie movie, CancellationToken cancellationToken)
+    {
+        List<RuvEpisode> episodes = await dbContext.LoadMovieEpisodesAsync(movie.TmdbId, cancellationToken);
+
+        if (episodes.Any(x => x.DownloadQueueItems.Count > 0) || episodes.MaxBy(x => x.FirstRun) is not RuvEpisode newest)
+        {
+            return;
+        }
+
+        logger.LogInformation("Queueing download of missing movie '{Movie}' from {Episode}", movie.Name, StripNewlines(newest.ToString()));
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(newest));
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 

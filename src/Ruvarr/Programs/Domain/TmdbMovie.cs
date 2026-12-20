@@ -1,8 +1,13 @@
-﻿namespace Ruvarr.Programs.Domain;
+﻿using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
+using Ruvarr.Programs.Events;
+
+namespace Ruvarr.Programs.Domain;
 
 internal sealed class TmdbMovie
 {
     private readonly List<RuvProgram> _programs = [];
+    private readonly List<IDomainEvent> _domainEvents = [];
 
     private TmdbMovie()
     {
@@ -14,7 +19,13 @@ internal sealed class TmdbMovie
 
     public required int Year { get; init; }
 
+    public RadarrMovieStatus RadarrStatus { get; private set; } = RadarrMovieStatus.NotTracked;
+
     public IReadOnlyList<RuvProgram> Programs => _programs.AsReadOnly();
+
+    public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
+
+    public void ClearDomainEvents() => _domainEvents.Clear();
 
     // The oldest surviving motion picture dates from 1874; an earlier year is a data error.
     private const int MinYear = 1874;
@@ -33,5 +44,18 @@ internal sealed class TmdbMovie
             Name = name,
             Year = year
         };
+    }
+
+    // The event is raised on the movie, not on a RÚV episode or program, so programs that share one
+    // movie queue one download between them (ADR 0019).
+    public void UpdateRadarrStatus(RadarrMovieStatus status)
+    {
+        RadarrMovieStatus previous = RadarrStatus;
+        RadarrStatus = status;
+
+        if (previous != RadarrMovieStatus.Missing && status == RadarrMovieStatus.Missing)
+        {
+            _domainEvents.Add(new MovieMissingEvent(this));
+        }
     }
 }

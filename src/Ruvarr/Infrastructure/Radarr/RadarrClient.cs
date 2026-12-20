@@ -1,13 +1,23 @@
 using Polly;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Infrastructure.Radarr.Models;
 using Ruvarr.Settings;
 
 namespace Ruvarr.Infrastructure.Radarr;
 
-internal sealed class RadarrClient(HttpClient httpClient) : IRadarrClient
+internal sealed class RadarrClient : ApiClient, IRadarrClient
 {
     private const string SystemStatusPath = "/api/v3/system/status";
+    private const int MissingPageSize = 500;
+
+    private readonly HttpClient _httpClient;
+
+    public RadarrClient(ILogger<RadarrClient> logger, HttpClient httpClient)
+        : base(logger, httpClient)
+    {
+        _httpClient = httpClient;
+    }
 
     public async Task<RuvarrResult> TestConnectionAsync(Uri baseAddress, string apiKey, CancellationToken cancellationToken = default)
     {
@@ -18,7 +28,7 @@ internal sealed class RadarrClient(HttpClient httpClient) : IRadarrClient
 
         try
         {
-            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken);
+            using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken);
 
             return response.IsSuccessStatusCode
                 ? RuvarrResult.Success
@@ -33,5 +43,36 @@ internal sealed class RadarrClient(HttpClient httpClient) : IRadarrClient
             // The resilience pipeline rejects with its own exceptions on timeout or an open circuit.
             return SettingsErrors.RadarrUnreachable(ex.Message);
         }
+    }
+
+    public Task<Result<IReadOnlyList<RadarrMovie>>> GetMoviesAsync(int tmdbId, CancellationToken cancellationToken = default) =>
+        GetMany<RadarrMovie>($"api/v3/movie?tmdbId={tmdbId}", cancellationToken);
+
+    public async Task<Result<IReadOnlyCollection<RadarrMovie>>> GetMissingMoviesAsync(CancellationToken cancellationToken = default)
+    {
+        List<RadarrMovie> movies = [];
+        int page = 1;
+        bool more = true;
+
+        while (more)
+        {
+            Result<RadarrMoviePage> result = await GetAsync<RadarrMoviePage>(
+                $"api/v3/wanted/missing?page={page}&pageSize={MissingPageSize}&monitored=true",
+                cancellationToken);
+
+            if (result.IsFailure)
+            {
+                return result.Error;
+            }
+
+            RadarrMoviePage current = result.FromResult();
+            movies.AddRange(current.Records);
+            page++;
+
+            // An empty page also ends the loop, so a total that changes while paging cannot loop forever.
+            more = current.Records.Count > 0 && movies.Count < current.TotalRecords;
+        }
+
+        return movies;
     }
 }

@@ -47,6 +47,9 @@ internal sealed class DownloadQueueProcessor(
             .Include(x => x.Episode)
                 .ThenInclude(x => x.TvdbEpisodes)
             .Where(x => x.Status == DownloadQueueStatus.Pending)
+            // A movie item would download under episode naming into the TV directory and never import,
+            // so it stays Pending until movie downloading and the Radarr import exist.
+            .Where(x => x.Episode.Program.Movie == null)
             .OrderBy(x => x.Created)
             .FirstOrDefaultAsync(cancellationToken);
 

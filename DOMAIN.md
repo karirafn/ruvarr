@@ -50,6 +50,13 @@ The process of linking each `RuvEpisode` to its TVDB season/episode so it can be
 - **Callback URL** — The address Sonarr posts deliveries to. Ruvarr discovers it by offering candidate addresses to Sonarr's notification test and keeping the first one Sonarr can reach.
 - **Webhook reconcile** — The check that makes Sonarr's entry match what Ruvarr expects, creating or restoring it when missing or changed. Runs at startup, every 10 minutes, and when settings are saved.
 
+## Radarr
+
+- **Radarr movie status** — What Radarr currently holds for a `TmdbMovie` (`RadarrMovieStatus`, stored once per `TmdbMovie`, so every RÚV program matched to the movie shares it). Refreshed when a program is matched to the movie and on RÚV episode sync, always from Radarr reads, and only while Radarr is configured. When the Radarr read fails, the stored status is kept rather than cleared.
+  - **Downloaded** — Radarr has a file for the movie (`hasFile`).
+  - **Missing** — The movie is on Radarr's monitored *Wanted → Missing* list (`api/v3/wanted/missing?monitored=true`) and Radarr reports it monitored and available. A transition into Missing raises `MovieMissingEvent`, which queues one download per movie: the RÚV episode with the newest first run among the episodes of all programs matched to the movie, and nothing while any of those episodes has an unfinished download. A Missing movie whose episodes have no download item at all is queued by the next RÚV episode sync (ADR 0019).
+  - **Not tracked** — Anything else, such as the movie not being in Radarr, or being unmonitored or not yet available.
+
 ## Downloads
 
 The lifecycle of a file from download start to import-ready.

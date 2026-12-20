@@ -26,6 +26,10 @@ internal sealed class TmdbMovieConfiguration : IEntityTypeConfiguration<TmdbMovi
         builder.Property(x => x.Year)
             .IsRequired();
 
+        builder.Property(x => x.RadarrStatus)
+            .HasConversion<string>()
+            .IsRequired();
+
         builder.HasMany(x => x.Programs)
             .WithOne(x => x.Movie);
 

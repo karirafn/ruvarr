@@ -22,6 +22,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IRequestHandler<RetryDownloadQueueItemCommand>, RetryDownloadQueueItemHandler>();
         services.AddTransient<IRequestHandler<GetDownloadQueueQuery, IReadOnlyList<DownloadQueueItemSummary>>, GetDownloadQueueHandler>();
         services.AddTransient<IDomainEventHandler<EpisodeMissingEvent>, EpisodeMissingEventHandler>();
+        services.AddTransient<IDomainEventHandler<MovieMissingEvent>, MovieMissingEventHandler>();
         services.AddTransient<IDomainEventHandler<EpisodeDownloadRequestedEvent>, EpisodeDownloadRequestedEventHandler>();
         services.AddTransient<IDomainEventHandler<DownloadStartedEvent>, BroadcastEventHandler<DownloadStartedEvent>>();
         services.AddTransient<IDomainEventHandler<DownloadCompletedEvent>, BroadcastEventHandler<DownloadCompletedEvent>>();

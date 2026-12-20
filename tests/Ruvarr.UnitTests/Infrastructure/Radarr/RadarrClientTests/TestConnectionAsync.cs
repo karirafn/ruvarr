@@ -74,6 +74,7 @@ public sealed class TestConnectionAsync
 
         ServiceCollection services = new();
         services.AddLogging();
+        services.AddMemoryCache();
         services.AddSingleton(settingsStore);
         services.AddRadarr();
         services.AddHttpClient<RadarrClient>().ConfigurePrimaryHttpMessageHandler(() => primary);
