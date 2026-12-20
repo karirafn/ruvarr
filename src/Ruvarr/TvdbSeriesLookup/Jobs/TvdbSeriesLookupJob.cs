@@ -64,6 +64,13 @@ internal sealed class TvdbSeriesLookupJob(
                 return;
             }
 
+            // A single-episode program is a movie or a one-off; only a series belongs in TVDB.
+            if (!program.HasMultipleEpisodes)
+            {
+                logger.LogDebug("Skipping TVDB series lookup for single-episode program '{Name}'", program.Name);
+                return;
+            }
+
             Datum? match = await SearchAllStrategiesAsync(program, cancellationToken);
 
             if (match is null)

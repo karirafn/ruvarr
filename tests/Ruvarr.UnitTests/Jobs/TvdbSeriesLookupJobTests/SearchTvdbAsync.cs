@@ -65,6 +65,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -100,6 +101,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -137,6 +139,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -172,6 +175,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -206,6 +210,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -236,6 +241,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -271,6 +277,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -342,6 +349,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -412,6 +420,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -462,6 +471,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName(null)
@@ -497,6 +507,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Strumparnir")
             .WithForeignName(null)
@@ -595,6 +606,7 @@ public sealed class SearchTvdbAsync
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder()
+            .WithMultipleEpisodes()
             .WithRuvId(1)
             .WithName("Katla")
             .WithForeignName("Unique Foreign Name")

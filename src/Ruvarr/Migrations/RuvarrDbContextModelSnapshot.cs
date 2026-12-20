@@ -303,6 +303,10 @@ namespace Ruvarr.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("tmdb_id");
 
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("year");
+
                     b.HasKey("id")
                         .HasName("pk_movies");
 

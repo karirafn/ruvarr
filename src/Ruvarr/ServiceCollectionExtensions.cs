@@ -167,5 +167,6 @@ public static class ServiceCollectionExtensions
     private static void AddTmdb(this IServiceCollection services)
     {
         services.AddSingleton<TmdbClientProvider>();
+        services.AddSingleton<ITmdbMovieClient, TmdbMovieClient>();
     }
 }

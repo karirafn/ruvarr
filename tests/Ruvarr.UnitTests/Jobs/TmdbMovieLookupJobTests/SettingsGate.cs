@@ -37,15 +37,16 @@ public sealed class SettingsGate
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         _settingsStore.Current.Returns(new RuvarrSettings(TmdbApiKey: ""));
-        using TmdbClientProvider tmdbClientProvider = new(_settingsStore);
+        ITmdbMovieClient tmdb = Substitute.For<ITmdbMovieClient>();
         TmdbMovieLookupJob sut = new(
             NullLogger<TmdbMovieLookupJob>.Instance,
-            dbContext, tmdbClientProvider, _settingsStore);
+            dbContext, tmdb, _settingsStore);
 
         // Act
         await sut.Execute(_context, TestContext.Current.CancellationToken);
 
-        // Assert — should not query DB for programs (no exception from unconfigured TMDb client)
+        // Assert
         dbContext.ChangeTracker.HasChanges().ShouldBeFalse();
+        tmdb.ReceivedCalls().ShouldBeEmpty();
     }
 }

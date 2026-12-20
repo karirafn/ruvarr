@@ -21,8 +21,8 @@ public sealed class ApplyFiltersTests
 
     private static RuvProgram CreateMatchedMovieProgram()
     {
-        RuvProgram program = RuvProgram.Create(11, "RUV1", "Matched Movie", null, multipleEpisodes: true);
-        program.MatchTmdb(TmdbMovie.Create(200, "Movie Name"));
+        RuvProgram program = RuvProgram.Create(11, "RUV1", "Matched Movie", null, multipleEpisodes: false, movieCandidate: true);
+        program.MatchTmdb(TmdbMovie.Create(200, "Movie Name", 2005));
         return program;
     }
 

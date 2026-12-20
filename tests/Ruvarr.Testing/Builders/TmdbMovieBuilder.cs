@@ -8,6 +8,7 @@ internal sealed class TmdbMovieBuilder
 {
     private int _id = RandomNumberGenerator.GetInt32(1, 10_000);
     private string _name = "Test Movie";
+    private int _year = 2005;
 
     public TmdbMovieBuilder WithId(int id)
     {
@@ -21,7 +22,14 @@ internal sealed class TmdbMovieBuilder
         return this;
     }
 
+    public TmdbMovieBuilder WithYear(int year)
+    {
+        _year = year;
+        return this;
+    }
+
     public TmdbMovie Build() => TmdbMovie.Create(
         id: _id,
-        name: _name);
+        name: _name,
+        year: _year);
 }
