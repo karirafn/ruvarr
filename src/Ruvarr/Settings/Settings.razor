@@ -23,6 +23,8 @@ else
     <div class="settings">
         <ApiConnectionsSection @bind-SonarrBaseAddress="_sonarrBaseAddress"
                                @bind-SonarrApiKey="_sonarrApiKey"
+                               @bind-RadarrBaseAddress="_radarrBaseAddress"
+                               @bind-RadarrApiKey="_radarrApiKey"
                                @bind-TvdbApiKey="_tvdbApiKey"
                                @bind-TmdbApiKey="_tmdbApiKey"
                                FieldErrors="_fieldErrors" />
@@ -83,6 +85,8 @@ else
 
     private string _sonarrBaseAddress = string.Empty;
     private string _sonarrApiKey = string.Empty;
+    private string _radarrBaseAddress = string.Empty;
+    private string _radarrApiKey = string.Empty;
     private string _tvdbApiKey = string.Empty;
     private string _tmdbApiKey = string.Empty;
     private string _episodeDownloadDirectory = string.Empty;
@@ -108,6 +112,8 @@ else
             RuvarrSettings settings = result.FromResult();
             _sonarrBaseAddress = settings.SonarrBaseAddress;
             _sonarrApiKey = settings.SonarrApiKey;
+            _radarrBaseAddress = settings.RadarrBaseAddress;
+            _radarrApiKey = settings.RadarrApiKey;
             _tvdbApiKey = settings.TvdbApiKey;
             _tmdbApiKey = settings.TmdbApiKey;
             _episodeDownloadDirectory = settings.EpisodeDownloadDirectory;
@@ -177,10 +183,19 @@ else
             ? parsed
             : new Uri(_sonarrBaseAddress, UriKind.Relative);
 
+        Uri? radarrUri = null;
+        if (!string.IsNullOrWhiteSpace(_radarrBaseAddress))
+        {
+            radarrUri = Uri.TryCreate(_radarrBaseAddress, UriKind.Absolute, out Uri? parsedRadarr)
+                ? parsedRadarr
+                : new Uri(_radarrBaseAddress, UriKind.Relative);
+        }
+
         SaveSettingsCommand command = new(
             sonarrUri, _sonarrApiKey, _tvdbApiKey, _tmdbApiKey,
             _episodeDownloadDirectory, _movieDownloadDirectory,
-            _ignoredChannelsList, _ignoredProgramsList, null, "");
+            _ignoredChannelsList, _ignoredProgramsList,
+            radarrUri, _radarrApiKey);
 
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         IRequestHandler<SaveSettingsCommand> handler =
