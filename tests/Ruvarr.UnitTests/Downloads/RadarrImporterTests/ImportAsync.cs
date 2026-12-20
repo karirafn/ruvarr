@@ -196,6 +196,22 @@ public sealed class ImportAsync : IDisposable
     }
 
     [Fact]
+    public async Task WhenTheScanListsOnlyAFileWhoseNameEndsWithTheFileName_MarksFailed_WithoutPostingTheCommand()
+    {
+        // Arrange
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds("/downloads/movies/Not." + FileName);
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Failed);
+        item.FailureReason.ShouldBe("Radarr scan did not include the file");
+        await _radarr.DidNotReceive().ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task WhenTheCommandFails_MarksFailed()
     {
         // Arrange
