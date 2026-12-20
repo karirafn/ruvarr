@@ -55,7 +55,7 @@ else
                         @switch (item.Status)
                         {
                             case DownloadQueueStatus.Failed:
-                                <span class="status-pill status-pill--failed">
+                                <span class="status-pill status-pill--failing">
                                     <Icon Type="IconType.Warning" Class="icon" /> Failed
                                 </span>
                                 break;
@@ -75,7 +75,7 @@ else
                                 </span>
                                 break;
                             case DownloadQueueStatus.Complete:
-                                <span class="status-pill status-pill--complete">
+                                <span class="status-pill status-pill--done">
                                     <Icon Type="IconType.Checkmark" Class="icon" /> Complete
                                 </span>
                                 break;

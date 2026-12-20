@@ -388,7 +388,7 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
     }
 
     [Fact]
-    public async Task ReturnsTheTmdbIdOfAMatchedMovie()
+    public async Task ReturnsTheTmdbIdTitleYearAndRadarrStatusOfAMatchedMovie()
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -401,7 +401,9 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         RuvProgram program = new RuvProgramBuilder()
             .WithRuvId(40102)
             .Build();
-        program.MatchTmdb(new TmdbMovieBuilder().WithId(9325).WithYear(1967).Build());
+        TmdbMovie movie = new TmdbMovieBuilder().WithId(9325).WithName("The Jungle Book").WithYear(1967).Build();
+        movie.UpdateRadarrStatus(RadarrMovieStatus.Downloaded);
+        program.MatchTmdb(movie);
         dbContext.Set<RuvProgram>().Add(program);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -413,5 +415,8 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         result.IsMovieMatch.ShouldBeTrue();
         result.IsMovieCandidate.ShouldBeFalse();
         result.TmdbMovieId.ShouldBe(9325);
+        result.TmdbTitle.ShouldBe("The Jungle Book");
+        result.TmdbYear.ShouldBe(1967);
+        result.RadarrStatus.ShouldBe(RadarrMovieStatus.Downloaded);
     }
 }

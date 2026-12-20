@@ -7,6 +7,7 @@
 @using Ruvarr.Contracts
 @using Ruvarr.Dashboard.Components
 @using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
+@using Ruvarr.Downloads.Events
 @using Ruvarr.Extensions
 @using Ruvarr.Movies.Filters
 @using Ruvarr.Movies.Queries.GetMovies
@@ -194,7 +195,12 @@ else
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
         _percent = EpisodeTrack.PercentOf(Activity.Current);
         _ = WatchActivityAsync();
-        _ = WatchMatchesAsync();
+        _ = ReloadOnAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
+        _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
+        _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadCompletedEvent>(_cts.Token));
+        _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadFailedEvent>(_cts.Token));
+        _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadRetryScheduledEvent>(_cts.Token));
+        _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadDismissedEvent>(_cts.Token));
         _ = LoadCoreAsync();
         return Task.CompletedTask;
     }
@@ -217,15 +223,16 @@ else
     {
         try
         {
-            await foreach (ActivitySnapshot snapshot in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token).Select(change => change.Snapshot))
+            await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
             {
-                int? percent = EpisodeTrack.PercentOf(snapshot);
-                string? running = snapshot.Download?.ProgramName;
-                if (percent != _percent || running != _runningProgramName)
+                int? percent = EpisodeTrack.PercentOf(change.Snapshot);
+                if (percent != _percent)
                 {
-                    _percent = percent;
-                    _runningProgramName = running;
-                    await InvokeAsync(StateHasChanged);
+                    await InvokeAsync(() =>
+                    {
+                        _percent = percent;
+                        StateHasChanged();
+                    });
                 }
             }
         }
@@ -235,13 +242,11 @@ else
         }
     }
 
-    private string? _runningProgramName;
-
-    private async Task WatchMatchesAsync()
+    private async Task ReloadOnAsync<TEvent>(IAsyncEnumerable<TEvent> events) where TEvent : class
     {
         try
         {
-            await foreach (ProgramMatchedTmdbEvent _ in Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token))
+            await foreach (TEvent _ in events)
             {
                 await LoadCoreAsync();
             }
@@ -354,8 +359,9 @@ else
         await LoadAsync();
     }
 
+    // The query knows which episode downloads; ActivityMonitor knows how far. Ruvarr runs one download at a time.
     private int? PercentFor(MovieSummary movie) =>
-        movie.Download is { Status: DownloadQueueStatus.Downloading } && _runningProgramName == movie.ProgramName ? _percent : null;
+        movie.Download is { Status: DownloadQueueStatus.Downloading } ? _percent : null;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
     private async Task OpenMatchDialog(MovieSummary movie)
