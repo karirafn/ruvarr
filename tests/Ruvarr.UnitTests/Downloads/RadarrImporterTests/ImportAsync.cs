@@ -13,6 +13,7 @@ using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Radarr.Models;
 using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 
@@ -30,21 +31,37 @@ public sealed class ImportAsync : IDisposable
     private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
     private readonly JsonDocument _quality = JsonDocument.Parse("""{"quality":{"id":4,"name":"HDTV-720p"},"revision":{"version":1}}""");
     private readonly JsonDocument _languages = JsonDocument.Parse("""[{"id":1,"name":"English"}]""");
-    private readonly RuvarrSettings _settings = new(RadarrBaseAddress: "http://radarr", RadarrApiKey: "key")
-    {
-        DownloadsRoot = "/downloads"
-    };
+    private readonly RadarrFolderCheckHealth _folderCheck = new();
+    private readonly string _tempDownloadsRoot = Path.Combine(Path.GetTempPath(), $"ruvarr-test-{Guid.NewGuid()}");
+    private readonly RuvarrSettings _settings;
 
     public ImportAsync()
     {
         _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
+        _settings = new(RadarrBaseAddress: "http://radarr", RadarrApiKey: "key")
+        {
+            DownloadsRoot = _tempDownloadsRoot
+        };
     }
 
     public void Dispose()
     {
         _quality.Dispose();
         _languages.Dispose();
+        if (Directory.Exists(_tempDownloadsRoot))
+        {
+            Directory.Delete(_tempDownloadsRoot, recursive: true);
+        }
     }
+
+    private void GivenCompletedFileOnDisk()
+    {
+        Directory.CreateDirectory(_settings.ResolvedMovieDownloadDirectory);
+        File.WriteAllBytes(CompletedPath, []);
+    }
+
+    private void GivenFolderCheck(RadarrFolderCheckStatus status) =>
+        _folderCheck.Record(new RadarrFolderCheckResult(status, _settings.ResolvedMovieDownloadDirectory, DateTimeOffset.UtcNow));
 
     private string CompletedPath => Path.Join(_settings.ResolvedMovieDownloadDirectory, FileName);
 
@@ -83,7 +100,7 @@ public sealed class ImportAsync : IDisposable
     {
         using RuvarrDbContext dbContext = CreateDbContext();
         (DownloadQueueItem item, TmdbMovie movie) = await SeedDownloadedMovieAsync(dbContext);
-        RadarrImporter sut = new(_radarr, dbContext, NullLogger<RadarrImporter>.Instance);
+        RadarrImporter sut = new(_radarr, dbContext, _folderCheck, NullLogger<RadarrImporter>.Instance);
         await sut.ImportAsync(item, movie, _settings, FileName, CompletedPath, TestContext.Current.CancellationToken);
         return item;
     }
@@ -93,7 +110,7 @@ public sealed class ImportAsync : IDisposable
     {
         // Arrange
         ArrangeRadarrHoldsTheMovie();
-        ArrangeScanFinds("/downloads/movies/home.alone.1990-ruv.mp4");
+        ArrangeScanFinds(Path.Join(_settings.ResolvedMovieDownloadDirectory, "home.alone.1990-ruv.mp4"));
         List<RadarrManualImportRequest> sent = [];
         _radarr.ManualImportFilesAsync(Arg.Do<IEnumerable<RadarrManualImportRequest>>(r => sent.AddRange(r)), Arg.Any<CancellationToken>())
             .Returns(RuvarrResult.Success);
@@ -209,6 +226,78 @@ public sealed class ImportAsync : IDisposable
         item.Status.ShouldBe(DownloadQueueStatus.Failed);
         item.FailureReason.ShouldBe("Radarr scan did not include the file");
         await _radarr.DidNotReceive().ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(RadarrFolderCheckStatus.Failing)]
+    [InlineData(RadarrFolderCheckStatus.Unknown)]
+    public async Task WhenTheScanMissesAFileOnDiskAndTheFolderCheckIsNotPassing_MarksFailedAsRadarrCannotSeeTheFolder(RadarrFolderCheckStatus status)
+    {
+        // Arrange
+        GivenFolderCheck(status);
+        GivenCompletedFileOnDisk();
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds("/downloads/movies/Another.Movie.2001-RUV.mp4");
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.ShouldSatisfyAllConditions(
+            () => item.Status.ShouldBe(DownloadQueueStatus.Failed),
+            () => item.FailureKind.ShouldBe(DownloadFailureKind.RadarrCannotSeeDownloadFolder),
+            () => item.FailureReason.ShouldBe(
+                $"Radarr can't see the download folder {_settings.ResolvedMovieDownloadDirectory}; retries when the folder check passes"));
+    }
+
+    [Fact]
+    public async Task WhenTheScanMissesAFileOnDiskBeforeAnyFolderCheckHasRun_MarksFailedAsRadarrCannotSeeTheFolder()
+    {
+        // Arrange
+        GivenCompletedFileOnDisk();
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds("/downloads/movies/Another.Movie.2001-RUV.mp4");
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.FailureKind.ShouldBe(DownloadFailureKind.RadarrCannotSeeDownloadFolder);
+    }
+
+    [Fact]
+    public async Task WhenTheScanMissesAFileOnDiskWhileTheFolderCheckPasses_MarksFailedUnclassified()
+    {
+        // Arrange
+        GivenFolderCheck(RadarrFolderCheckStatus.Passing);
+        GivenCompletedFileOnDisk();
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds("/downloads/movies/Another.Movie.2001-RUV.mp4");
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.ShouldSatisfyAllConditions(
+            () => item.Status.ShouldBe(DownloadQueueStatus.Failed),
+            () => item.FailureKind.ShouldBe(DownloadFailureKind.Unclassified),
+            () => item.FailureReason.ShouldBe("Radarr scan did not include the file"));
+    }
+
+    [Fact]
+    public async Task WhenTheScanFailsWhileTheFolderCheckFails_MarksFailedUnclassified()
+    {
+        // Arrange
+        GivenFolderCheck(RadarrFolderCheckStatus.Failing);
+        GivenCompletedFileOnDisk();
+        ArrangeRadarrHoldsTheMovie();
+        _radarr.GetManualImportsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ApiClientErrors.RequestFailed);
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.FailureKind.ShouldBe(DownloadFailureKind.Unclassified);
     }
 
     [Fact]

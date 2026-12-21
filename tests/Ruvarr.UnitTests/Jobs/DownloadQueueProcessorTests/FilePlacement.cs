@@ -16,6 +16,7 @@ using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
 using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck;
 using Ruvarr.Settings;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.Testing.Builders;
@@ -77,7 +78,7 @@ public sealed class FilePlacement : IDisposable
         NullLogger<DownloadQueueProcessor>.Instance,
         dbContext, _ffmpeg, _streamInspector, _settingsStore, _progressNotifier, _fileStore,
         new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
-        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, NullLogger<RadarrImporter>.Instance));
+        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance));
 
     private static async Task<DownloadQueueItem> SeedItemAsync(RuvarrDbContext dbContext)
     {

@@ -18,6 +18,8 @@ using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Jobs;
 using Ruvarr.Jobs.Monitoring;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.RadarrFolderCheck;
+using Ruvarr.RadarrFolderCheck.Jobs;
 using Ruvarr.RadarrWebhook;
 using Ruvarr.RadarrWebhook.Jobs;
 using Ruvarr.Settings;
@@ -66,6 +68,7 @@ public static class ServiceCollectionExtensions
         services.AddSonarrWebhook();
         services.AddRadarrWebhook();
         services.AddSonarrFolderCheck();
+        services.AddRadarrFolderCheck();
         services.AddHealth();
 
         services.AddQuartz(options =>
@@ -156,6 +159,14 @@ public static class ServiceCollectionExtensions
                     .ForJob(SonarrFolderCheckJob.Key)
                     .StartNow()
                     .WithSimpleSchedule(x => x.WithInterval(SonarrFolderCheckJob.Interval)
+                    .RepeatForever()));
+
+            // StartNow runs the check at startup; the save handler triggers it on demand.
+            options.AddJob<RadarrFolderCheckJob>(x => x.WithIdentity(RadarrFolderCheckJob.Key))
+                .AddTrigger(trigger => trigger
+                    .ForJob(RadarrFolderCheckJob.Key)
+                    .StartNow()
+                    .WithSimpleSchedule(x => x.WithInterval(RadarrFolderCheckJob.Interval)
                     .RepeatForever()));
 
             JobKey tvdbIslTranslationBackfill = new(nameof(TvdbIslTranslationBackfillJob));

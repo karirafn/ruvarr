@@ -5,6 +5,7 @@ using Quartz;
 using Ruvarr.Abstractions;
 using Ruvarr.Jobs;
 using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck.Jobs;
 using Ruvarr.RadarrWebhook.Jobs;
 using Ruvarr.SonarrFolderCheck.Jobs;
 using Ruvarr.SonarrWebhook.Jobs;
@@ -147,6 +148,7 @@ internal sealed class SaveSettingsHandler(ISettingsStore store, ISchedulerFactor
         await SonarrWebhookReconcileJob.TriggerReprobeAsync(schedulerFactory, cancellationToken);
         await RadarrWebhookReconcileJob.TriggerReprobeAsync(schedulerFactory, cancellationToken);
         await SonarrFolderCheckJob.TriggerAsync(schedulerFactory, cancellationToken);
+        await RadarrFolderCheckJob.TriggerAsync(schedulerFactory, cancellationToken);
 
         return RuvarrResult.Success;
     }
