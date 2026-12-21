@@ -63,6 +63,7 @@ public sealed class RadarrUnconfiguredTests : IClassFixture<IntegrationTestFacto
         jobTypes.Select(t => t.Name).ShouldContain("SonarrFolderCheckJob");
         jobTypes.Select(t => t.Name).ShouldContain("SonarrWebhookReconcileJob");
         jobTypes.Select(t => t.Name).ShouldContain("RadarrWebhookReconcileJob");
+        jobTypes.Select(t => t.Name).ShouldContain("RadarrFolderCheckJob");
 
         // Act
         foreach (Type jobType in jobTypes)

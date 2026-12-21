@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Components.Web;
 using NSubstitute;
 
 using Ruvarr.Abstractions;
+using Ruvarr.RadarrFolderCheck;
 using Ruvarr.Settings;
 using Ruvarr.Settings.Commands.SaveSettings;
 using Ruvarr.Settings.Queries.GetDistinctChannels;
@@ -26,14 +27,19 @@ public sealed class SettingsTests : BunitContext
 {
     private readonly SonarrFolderCheckHealth _folderCheck = new();
     private readonly Channel<SonarrFolderCheckedEvent> _folderCheckedEvents = Channel.CreateUnbounded<SonarrFolderCheckedEvent>();
+    private readonly RadarrFolderCheckHealth _radarrFolderCheck = new();
+    private readonly Channel<RadarrFolderCheckedEvent> _radarrFolderCheckedEvents = Channel.CreateUnbounded<RadarrFolderCheckedEvent>();
 
     public SettingsTests()
     {
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster.Subscribe<SonarrFolderCheckedEvent>(Arg.Any<CancellationToken>())
             .Returns(call => _folderCheckedEvents.Reader.ReadAllAsync(call.Arg<CancellationToken>()));
+        broadcaster.Subscribe<RadarrFolderCheckedEvent>(Arg.Any<CancellationToken>())
+            .Returns(call => _radarrFolderCheckedEvents.Reader.ReadAllAsync(call.Arg<CancellationToken>()));
         Services.AddSingleton(broadcaster);
         Services.AddSingleton(_folderCheck);
+        Services.AddSingleton(_radarrFolderCheck);
     }
 
     [Fact]
@@ -583,6 +589,56 @@ public sealed class SettingsTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => cut.Find(".folder-check-warning__strip").ShouldNotBeNull());
+    }
+
+    [Fact]
+    public void ShowsRadarrFolderCheckWarningUnderMovieSubdirectory_WhenCheckIsFailing()
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        _radarrFolderCheck.Record(new RadarrFolderCheckResult(RadarrFolderCheckStatus.Failing, "/downloads/movies", DateTimeOffset.UtcNow));
+
+        // Act
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+
+        // Assert
+        IElement movieField = cut.Find("#movie-download-dir").ParentElement!;
+        IElement warning = movieField.QuerySelector(".folder-check-warning")!;
+        warning.PreviousElementSibling!.Id.ShouldBe("movie-download-dir-resolved");
+        warning.QuerySelector(".folder-check-warning__headline")!.TextContent.ShouldBe("Warning: Radarr can't see the movie folder");
+        warning.QuerySelector("code.folder-check-warning__path")!.TextContent.ShouldBe("/downloads/movies");
+    }
+
+    [Theory]
+    [InlineData(RadarrFolderCheckStatus.Passing)]
+    [InlineData(RadarrFolderCheckStatus.Unknown)]
+    public void ShowsNoRadarrFolderCheckWarning_UnlessCheckIsFailing(RadarrFolderCheckStatus status)
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        _radarrFolderCheck.Record(new RadarrFolderCheckResult(status, "/downloads/movies", DateTimeOffset.UtcNow));
+
+        // Act
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+
+        // Assert
+        cut.Find("#movie-download-dir").ParentElement!.QuerySelector(".folder-check-warning")!.TextContent.Trim().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ShowsRadarrFolderCheckWarning_WhenRadarrFolderCheckedEventArrives()
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+
+        // Act
+        _radarrFolderCheck.Record(new RadarrFolderCheckResult(RadarrFolderCheckStatus.Failing, "/downloads/movies", DateTimeOffset.UtcNow));
+        await _radarrFolderCheckedEvents.Writer.WriteAsync(new RadarrFolderCheckedEvent(), Xunit.TestContext.Current.CancellationToken);
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find("#movie-download-dir").ParentElement!.QuerySelector(".folder-check-warning__strip").ShouldNotBeNull());
     }
 
     private void RegisterDefaultHandlers()

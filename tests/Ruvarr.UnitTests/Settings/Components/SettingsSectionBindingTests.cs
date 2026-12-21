@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.Web;
 using NSubstitute;
 
 using Ruvarr.Abstractions;
+using Ruvarr.RadarrFolderCheck;
 using Ruvarr.Settings;
 using Ruvarr.Settings.Commands.SaveSettings;
 using Ruvarr.Settings.Queries.GetDistinctChannels;
@@ -29,8 +30,11 @@ public sealed class SettingsSectionBindingTests : BunitContext
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster.Subscribe<SonarrFolderCheckedEvent>(Arg.Any<CancellationToken>())
             .Returns(call => Channel.CreateUnbounded<SonarrFolderCheckedEvent>().Reader.ReadAllAsync(call.Arg<CancellationToken>()));
+        broadcaster.Subscribe<RadarrFolderCheckedEvent>(Arg.Any<CancellationToken>())
+            .Returns(call => Channel.CreateUnbounded<RadarrFolderCheckedEvent>().Reader.ReadAllAsync(call.Arg<CancellationToken>()));
         Services.AddSingleton(broadcaster);
         Services.AddSingleton(new SonarrFolderCheckHealth());
+        Services.AddSingleton(new RadarrFolderCheckHealth());
 
         RuvarrSettings settings = new() { IgnoredChannels = [], IgnoredPrograms = [] };
         IRequestHandler<GetSettingsQuery, Result<RuvarrSettings>> getSettings =

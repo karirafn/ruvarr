@@ -1,0 +1,31 @@
+/* Rendered inside the Movie Subdirectory field's flex column: cancel the column gap while the region is empty. */
+.folder-check-warning:not(:has(.folder-check-warning__strip)) {
+    margin-block-start: calc(-1 * var(--space-2));
+}
+
+.folder-check-warning__text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.folder-check-warning__headline {
+    margin: 0;
+    font-weight: 600;
+}
+
+.folder-check-warning__body,
+.folder-check-warning__meta {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--color-text);
+}
+
+.folder-check-warning__path {
+    overflow-wrap: anywhere;
+}
+
+.folder-check-warning__meta {
+    font-variant-numeric: tabular-nums;
+}
