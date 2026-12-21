@@ -44,9 +44,9 @@ public sealed class NewOnRuvTests : DashboardSectionTestBase
     {
         // Arrange
         Returns<GetShowsFeedQuery, ShowsFeed>(Feed(
-            new NewProgram(1, "Jonas Kaufmann", null, false, NewProgramAction.Match),
-            new NewProgram(2, "Paradísarheimt", new Uri("https://myndir.ruv.is/2"), true, NewProgramAction.AddToSonarr),
-            new NewProgram(3, "Elixír", null, true, NewProgramAction.None)));
+            new NewProgram(1, "Jonas Kaufmann", null, NewProgramKind.OneOff, NewProgramAction.Match),
+            new NewProgram(2, "Paradísarheimt", new Uri("https://myndir.ruv.is/2"), NewProgramKind.Series, NewProgramAction.AddToSonarr),
+            new NewProgram(3, "Elixír", null, NewProgramKind.Series, NewProgramAction.None)));
 
         // Act
         IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
@@ -64,7 +64,7 @@ public sealed class NewOnRuvTests : DashboardSectionTestBase
     public void ShowsSevenPrograms_ThenExpandsTheRestInline()
     {
         // Arrange
-        Returns<GetShowsFeedQuery, ShowsFeed>(Feed([.. Enumerable.Range(1, 20).Select(i => new NewProgram(i, $"Program {i}", null, false, NewProgramAction.None))]));
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed([.. Enumerable.Range(1, 20).Select(i => new NewProgram(i, $"Program {i}", null, NewProgramKind.OneOff, NewProgramAction.None))]));
         IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
         cut.WaitForAssertion(() => cut.FindAll(".tile").Count.ShouldBe(7), Wait);
 
@@ -82,7 +82,7 @@ public sealed class NewOnRuvTests : DashboardSectionTestBase
     public void OpensTheAddToSonarrDialog()
     {
         // Arrange
-        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(new NewProgram(2, "Paradísarheimt", null, true, NewProgramAction.AddToSonarr)));
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(new NewProgram(2, "Paradísarheimt", null, NewProgramKind.Series, NewProgramAction.AddToSonarr)));
         IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
 
         // Act
@@ -90,6 +90,55 @@ public sealed class NewOnRuvTests : DashboardSectionTestBase
 
         // Assert
         JSInterop.VerifyInvoke("showDialog");
+    }
+
+    [Fact]
+    public void RendersMovieTiles_WithMovieKindAndTheirActions()
+    {
+        // Arrange
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(
+            new NewProgram(4, "Aleinn heima", null, NewProgramKind.Movie, NewProgramAction.MatchMovie),
+            new NewProgram(5, "Stone-fjölskyldan", null, NewProgramKind.Movie, NewProgramAction.AddToRadarr, MovieTitle: "The Family Stone", MovieYear: 2005, TmdbId: 9),
+            new NewProgram(6, "Tracked", null, NewProgramKind.Movie, NewProgramAction.None)));
+
+        // Act
+        IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
+
+        // Assert
+        cut.WaitForAssertion(() => cut.FindAll(".tile").Count.ShouldBe(3), Wait);
+        IReadOnlyList<IElement> tiles = cut.FindAll(".tile");
+        tiles.Select(t => t.QuerySelector(".tile__kind")!.TextContent).ShouldBe(["Movie", "Movie", "Movie"]);
+        tiles.Select(t => t.QuerySelector(".tile__action")?.TextContent).ShouldBe(["Match", "Add to Radarr", null]);
+    }
+
+    [Fact]
+    public void OpensTheTmdbMatchDialog_ForAMovieCandidate()
+    {
+        // Arrange
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(new NewProgram(4, "Aleinn heima", null, NewProgramKind.Movie, NewProgramAction.MatchMovie, "Home Alone 2", 120)));
+        IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
+
+        // Act
+        cut.WaitForElement(".tile__action", Wait).Click();
+
+        // Assert
+        JSInterop.VerifyInvoke("showDialog");
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("to a movie"), Wait);
+    }
+
+    [Fact]
+    public void OpensTheAddToRadarrDialog()
+    {
+        // Arrange
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(new NewProgram(5, "Stone-fjölskyldan", null, NewProgramKind.Movie, NewProgramAction.AddToRadarr, MovieTitle: "The Family Stone", MovieYear: 2005, TmdbId: 9)));
+        IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
+
+        // Act
+        cut.WaitForElement(".tile__action", Wait).Click();
+
+        // Assert
+        JSInterop.VerifyInvoke("showDialog");
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("Add The Family Stone (2005) to Radarr"), Wait);
     }
 
     private static ShowsFeed Feed(params NewProgram[] programs) => new(Today, [], programs);

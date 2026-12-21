@@ -1,3 +1,5 @@
+using Ruvarr.RadarrFolderCheck;
+using Ruvarr.RadarrWebhook;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.SonarrWebhook;
 
@@ -33,6 +35,16 @@ public sealed record SonarrWebhookFailingItem(SonarrWebhookStatus Status, IReadO
 }
 
 public sealed record SonarrFolderCheckFailingItem(SonarrFolderCheckResult Check) : NeedsAttentionItem
+{
+    public override bool IsFailing => true;
+}
+
+public sealed record RadarrWebhookFailingItem(RadarrWebhookStatus Status, IReadOnlyList<Uri> TriedUrls) : NeedsAttentionItem
+{
+    public override bool IsFailing => true;
+}
+
+public sealed record RadarrFolderCheckFailingItem(RadarrFolderCheckResult Check) : NeedsAttentionItem
 {
     public override bool IsFailing => true;
 }
