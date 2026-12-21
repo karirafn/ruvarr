@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Ruvarr.DevSeed</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ruvarr\Ruvarr.csproj" />
+    <ProjectReference Include="..\Ruvarr.Testing\Ruvarr.Testing.csproj" />
+  </ItemGroup>
+
+</Project>
