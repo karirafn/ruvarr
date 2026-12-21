@@ -259,7 +259,8 @@ public sealed class MovieHeader : BunitContext
         cut.FindAll(".series-meta button").Single(b => b.TextContent.Trim() == "Add to Radarr").Click();
 
         // Assert
-        cut.Find(".radarr-add-title").TextContent.Trim().ShouldBe("Add The Family Stone (2005) to Radarr");
+        cut.WaitForAssertion(() =>
+            cut.Find(".radarr-add-title").TextContent.Trim().ShouldBe("Add The Family Stone (2005) to Radarr"));
         JSInterop.VerifyInvoke("showDialog");
     }
 }
