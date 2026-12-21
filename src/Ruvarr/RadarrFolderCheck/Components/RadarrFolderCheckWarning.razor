@@ -1,0 +1,23 @@
+@namespace Ruvarr.RadarrFolderCheck.Components
+@using Ruvarr.RadarrFolderCheck
+
+@* The live region is always rendered so the strip's appearance is announced; only Failing warns. *@
+<div class="folder-check-warning" role="status" aria-atomic="true">
+    @if (Check is { Status: RadarrFolderCheckStatus.Failing } failing)
+    {
+        <div class="caution-strip folder-check-warning__strip">
+            <Icon Type="IconType.Warning" Class="icon caution-strip__icon" />
+            <div class="caution-strip__text folder-check-warning__text">
+                <p class="folder-check-warning__headline"><span class="visually-hidden">Warning: </span>Radarr can't see the movie folder</p>
+                <p class="folder-check-warning__body">Radarr's import scan of <code class="folder-check-warning__path">@failing.Folder</code> didn't list Ruvarr's check file. The two containers probably mount the share at different paths.</p>
+                <p class="folder-check-warning__body">Movie imports fail until this is fixed. Downloads that failed for this reason retry automatically once the check passes.</p>
+                <p class="folder-check-warning__meta">Last checked <time datetime="@failing.CheckedAt.ToString("o", System.Globalization.CultureInfo.InvariantCulture)">@failing.CheckedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</time> · rechecked every 10 minutes</p>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public RadarrFolderCheckResult? Check { get; set; }
+}

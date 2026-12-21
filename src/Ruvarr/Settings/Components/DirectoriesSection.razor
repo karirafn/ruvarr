@@ -1,3 +1,5 @@
+@using Ruvarr.RadarrFolderCheck
+@using Ruvarr.RadarrFolderCheck.Components
 @using Ruvarr.SonarrFolderCheck
 @using Ruvarr.SonarrFolderCheck.Components
 
@@ -35,6 +37,7 @@
         {
             <span id="movie-download-dir-error" class="field-error" role="alert">@movieDirError</span>
         }
+        <RadarrFolderCheckWarning Check="RadarrFolderCheck" />
     </div>
 </section>
 
@@ -56,6 +59,9 @@
 
     [Parameter]
     public SonarrFolderCheckResult? FolderCheck { get; set; }
+
+    [Parameter]
+    public RadarrFolderCheckResult? RadarrFolderCheck { get; set; }
 
     [Parameter, EditorRequired]
     public string DownloadsRoot { get; set; } = string.Empty;
