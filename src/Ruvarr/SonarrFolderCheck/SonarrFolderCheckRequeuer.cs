@@ -21,6 +21,8 @@ internal sealed class SonarrFolderCheckRequeuer(RuvarrDbContext dbContext, ILogg
         List<DownloadQueueItem> candidates = await dbContext.Set<DownloadQueueItem>()
             .Include(x => x.Episode)
                 .ThenInclude(x => x.TvdbEpisodes)
+            .Include(x => x.Episode)
+                .ThenInclude(x => x.Program)
             .Where(x => x.Status == DownloadQueueStatus.Failed || x.Status == DownloadQueueStatus.Exhausted)
             .Where(x => x.FailureKind == DownloadFailureKind.SonarrCannotSeeDownloadFolder)
             .ToListAsync(cancellationToken);

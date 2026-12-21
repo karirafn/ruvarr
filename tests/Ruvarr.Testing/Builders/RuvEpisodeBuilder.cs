@@ -84,4 +84,16 @@ internal sealed class RuvEpisodeBuilder
         episode.Match(tvdbId: tvdbId, season: 1, episode: 1, sonarrStatuses: SonarrStatuses.Of(tvdbId, status), origin: MatchOrigin.Automatic);
         return episode;
     }
+
+    public RuvEpisode BuildMovieWithRadarrStatus(RadarrMovieStatus status)
+    {
+        TmdbMovie movie = new TmdbMovieBuilder().Build();
+        movie.UpdateRadarrStatus(status);
+        movie.ClearDomainEvents();
+        RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
+        program.MatchTmdb(movie);
+        program.ClearDomainEvents();
+        _program = program;
+        return Build();
+    }
 }

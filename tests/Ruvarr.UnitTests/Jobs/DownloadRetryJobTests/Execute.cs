@@ -216,6 +216,52 @@ public sealed class Execute
     }
 
     [Fact]
+    public async Task WhenDueFailedMovieItemsMovieIsDownloadedInRadarr_DismissesInsteadOfRequeueing()
+    {
+        // Arrange
+        RecordingHandler<DownloadDismissedEvent> dismissed = RecordEvents<DownloadDismissedEvent>();
+        RecordingHandler<DownloadRetryScheduledEvent> retried = RecordEvents<DownloadRetryScheduledEvent>();
+        string databaseName = await SeedAsync(
+            new DownloadQueueItemBuilder()
+                .WithEpisode(new RuvEpisodeBuilder().BuildMovieWithRadarrStatus(RadarrMovieStatus.Downloaded))
+                .Failed("Radarr manual import command failed")
+                .Build(),
+            makeDue: true);
+        using RuvarrDbContext dbContext = CreateDbContext(databaseName);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        dismissed.Handled.ShouldHaveSingleItem();
+        retried.Handled.ShouldBeEmpty();
+        using RuvarrDbContext verifyContext = CreateDbContext(databaseName);
+        (await verifyContext.Set<DownloadQueueItem>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task WhenDueFailedMovieItemsMovieIsMissingInRadarr_RequeuesItem()
+    {
+        // Arrange
+        string databaseName = await SeedAsync(
+            new DownloadQueueItemBuilder()
+                .WithEpisode(new RuvEpisodeBuilder().BuildMovieWithRadarrStatus(RadarrMovieStatus.Missing))
+                .Failed("Radarr manual import command failed")
+                .Build(),
+            makeDue: true);
+        using RuvarrDbContext dbContext = CreateDbContext(databaseName);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        using RuvarrDbContext verifyContext = CreateDbContext(databaseName);
+        DownloadQueueItem updated = await verifyContext.Set<DownloadQueueItem>()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        updated.Status.ShouldBe(DownloadQueueStatus.Pending);
+    }
+
+    [Fact]
     public async Task WhenDueFailedItemIsNotSuperseded_RequeuesItem()
     {
         // Arrange
