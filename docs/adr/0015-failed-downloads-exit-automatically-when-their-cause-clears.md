@@ -18,7 +18,7 @@ ADR 0004 now defers to this ADR for how `Failed` and `Exhausted` items exit when
 
 A `Failed` or `Exhausted` item leaves that state automatically when the condition that caused it clears, in addition to the backoff schedule and the manual `RetryNow()`.
 
-- **Superseded** — when the episode's combined Sonarr status is `Downloaded`, the item is dismissed.
+- **Superseded** — when the episode's combined Sonarr status is `Downloaded`, or, for a movie item, the movie's Radarr movie status is `Downloaded`, the item is dismissed.
   `DownloadRetryJob` checks this on every pass, before it re-queues anything, so a superseded item is never retried into a duplicate import.
   The check is level-triggered rather than raised on the status transition, so it also clears items that were already superseded and transitions Ruvarr did not observe.
 - **Sonarr cannot see the download folder** — import failures carry a typed failure kind instead of only a free-text reason.
@@ -27,8 +27,13 @@ A `Failed` or `Exhausted` item leaves that state automatically when the conditio
   The re-queue is level-triggered rather than keyed on a failing-to-passing transition, because the redeploy that fixes a mount also restarts the app and would lose an in-memory transition.
   An import that fails while the latest check is passing is recorded as an unclassified failure, since Sonarr can see the folder; this keeps a persistent non-path failure from being re-queued on every check.
   The check runs at startup, on settings save, and on the 10-minute Sonarr reconcile interval.
+- **Radarr cannot see the movie folder** — the same rule for movie items.
+  The Radarr folder check writes the same fixed-name `.mkv` into the movie download directory and looks for it in Radarr's manual-import scan.
+  Every passing check re-queues each `Failed` or `Exhausted` item whose kind is the Radarr folder-visibility failure, with the same `RetryNow()` semantics and the same level trigger.
+  A movie import that fails while the latest Radarr check is passing is recorded as an unclassified failure.
+  The check runs at startup, on settings save, and on the 10-minute Radarr reconcile interval.
 
-The superseded check takes precedence over the re-queue.
+The superseded check takes precedence over both re-queues.
 
 ## Considered Options
 
@@ -45,3 +50,6 @@ This was rejected because the condition that clears the state is observable, so 
   Otherwise auto-dismissed items would leave files that nothing else cleans up.
 - Rows that failed before the typed failure kind existed keep their free-text reason and are not re-queued by the folder check.
   They recover through the manual retry.
+
+## Revisions
+- 2026-12-21 — Superseded also covers movie items by Radarr movie status; the Radarr folder check re-queues its failure kind (#519)
