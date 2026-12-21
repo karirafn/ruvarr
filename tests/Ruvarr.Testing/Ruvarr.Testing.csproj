@@ -7,6 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Ruvarr.UnitTests" />
     <InternalsVisibleTo Include="Ruvarr.IntegrationTests" />
+    <InternalsVisibleTo Include="Ruvarr.DevSeed" />
   </ItemGroup>
 
 </Project>

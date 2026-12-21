@@ -51,3 +51,29 @@ One ADR records one decision.
 ```
 
 A wholly replaced ADR is deleted, and every citation of it is re-pointed to the successor. ADR numbers are never reused or renumbered, and gaps stay.
+
+## Running the app for visual review
+
+`dotnet run --project src/Ruvarr` runs with `src/Ruvarr` as its working directory, so the app reads `src/Ruvarr/data/ruvarr.db` and `src/Ruvarr/data/settings.json`. Both are gitignored. The seed needs only the .NET SDK, not a `sqlite3` CLI or Python.
+
+From the repository root, seed a database and a settings file:
+
+```bash
+dotnet run --project tests/Ruvarr.DevSeed -- --data-dir src/Ruvarr/data
+```
+
+It migrates the database through `AddRuvarr`, then inserts 5 programs (one with an Icelandic title) with 14 episodes, some matched to TVDB. It also inserts one Downloaded, one Failed, one Exhausted and one Interrupted download. It writes placeholder TVDB, TMDB and Sonarr settings, which satisfy `RuvarrSettings.IsReady`, so no `.setup-banner` appears. It refuses to replace an existing database unless `--force` is passed. It seeds no plain Pending download, because `DownloadQueueProcessor` would try FFmpeg on it.
+
+Start the app on port 5156, with the RÚV and TVDB base addresses pointed at a closed port so background jobs reach no real service:
+
+```bash
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5156 \
+Ruvarr__DownloadsRoot=$PWD/src/Ruvarr/data/downloads \
+Ruv__BaseAddress=http://127.0.0.1:1 Tvdb__BaseAddress=http://127.0.0.1:1 \
+dotnet run --project src/Ruvarr --no-launch-profile > /tmp/ruvarr.log 2>&1 &
+echo $! > /tmp/ruvarr.pid
+```
+
+Stop it with `kill "$(cat /tmp/ruvarr.pid)"`. Background jobs log connection errors; ignore them.
+
+Screenshot these pages at 1280 and 390 px wide: `/` (Dashboard), `/programs`, `/program/1001`, `/downloads`, `/movies` and `/settings`. Set the theme before navigating by adding the cookie `ruvarr-theme` with value `light`, then `dark`, for `127.0.0.1`. The server renders `data-theme` from it. Tables render after the Blazor circuit connects, so wait about 2 seconds before measuring or capturing.
