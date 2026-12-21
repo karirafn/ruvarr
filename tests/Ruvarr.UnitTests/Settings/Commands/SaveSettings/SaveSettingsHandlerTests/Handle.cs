@@ -6,6 +6,7 @@ using Quartz;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Jobs;
+using Ruvarr.RadarrFolderCheck.Jobs;
 using Ruvarr.RadarrWebhook;
 using Ruvarr.RadarrWebhook.Jobs;
 using Ruvarr.Settings;
@@ -398,6 +399,24 @@ public sealed class Handle
         // Assert
         await _scheduler.Received(1).TriggerJob(
             Arg.Is<JobKey>(k => k.Name == nameof(SonarrFolderCheckJob)),
+            Arg.Any<JobDataMap?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TriggersRadarrFolderCheckOnSave()
+    {
+        // Arrange
+        _store.Current.Returns(new RuvarrSettings(SonarrBaseAddress: "http://localhost:8989", SonarrApiKey: "existing-key"));
+        SaveSettingsHandler sut = CreateHandler();
+        SaveSettingsCommand command = new(new Uri("http://localhost:8989"), "api-key", "", "", "tv", "movies", [], [], new Uri("http://localhost:7878"), "radarr-key");
+
+        // Act
+        await sut.Handle(command, CancellationToken.None);
+
+        // Assert
+        await _scheduler.Received(1).TriggerJob(
+            Arg.Is<JobKey>(k => k.Name == nameof(RadarrFolderCheckJob)),
             Arg.Any<JobDataMap?>(),
             Arg.Any<CancellationToken>());
     }

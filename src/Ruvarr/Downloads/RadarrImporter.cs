@@ -3,6 +3,7 @@ using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Radarr.Models;
 using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck;
 using Ruvarr.Settings;
 
 namespace Ruvarr.Downloads;
@@ -10,6 +11,7 @@ namespace Ruvarr.Downloads;
 internal sealed class RadarrImporter(
     IRadarrClient radarr,
     RuvarrDbContext dbContext,
+    RadarrFolderCheckHealth folderCheck,
     ILogger<RadarrImporter> logger)
 {
     public async Task ImportAsync(
@@ -72,10 +74,7 @@ internal sealed class RadarrImporter(
                 .FirstOrDefault(x => string.Equals(Path.GetFileName(x.Path), fileName, StringComparison.OrdinalIgnoreCase));
             if (file is null)
             {
-                logger.LogWarning(
-                    "Radarr scan of {Folder} did not include {Filename}. Marking {Episode} failed",
-                    folder, fileName, item.Episode.ToString());
-                item.MarkFailed("Radarr scan did not include the file");
+                MarkMissingFromScan(item, settings, folder, fileName);
                 await dbContext.SaveChangesAsync(outcomeWrite);
                 return;
             }
@@ -108,5 +107,29 @@ internal sealed class RadarrImporter(
             item.MarkFailed("Radarr import failed");
             await dbContext.SaveChangesAsync(outcomeWrite);
         }
+    }
+
+    private void MarkMissingFromScan(DownloadQueueItem item, RuvarrSettings settings, string folder, string fileName)
+    {
+        // A file on Ruvarr's side that is absent from Radarr's scan of the same path almost always means the
+        // two containers mount the downloads share at different paths. While the folder check passes, Radarr
+        // can see the folder, so the cause is something else; classifying it as the folder kind would let
+        // every Passing check re-queue it again.
+        if (folderCheck.Status != RadarrFolderCheckStatus.Passing
+            && DownloadFileStore.CompletedFileExists(settings, DownloadKind.Movie, fileName))
+        {
+            logger.LogWarning(
+                "Radarr can't see the download folder {Folder}: its scan did not include {Filename}, which is on disk. Marking {Episode} failed",
+                folder, fileName, item.Episode.ToString());
+            item.MarkFailed(
+                $"Radarr can't see the download folder {folder}; retries when the folder check passes",
+                DownloadFailureKind.RadarrCannotSeeDownloadFolder);
+            return;
+        }
+
+        logger.LogWarning(
+            "Radarr scan of {Folder} did not include {Filename}. Marking {Episode} failed",
+            folder, fileName, item.Episode.ToString());
+        item.MarkFailed("Radarr scan did not include the file");
     }
 }

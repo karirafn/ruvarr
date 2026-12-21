@@ -19,6 +19,7 @@ using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
 using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck;
 using Ruvarr.Settings;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.Testing.Builders;
@@ -77,7 +78,7 @@ public sealed class MovieItems : IDisposable
         new DownloadProgressNotifier(Substitute.For<IDomainEventBroadcaster>(), TimeProvider.System),
         new DownloadFileStore(NullLogger<DownloadFileStore>.Instance),
         new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
-        new RadarrImporter(_radarr, dbContext, NullLogger<RadarrImporter>.Instance));
+        new RadarrImporter(_radarr, dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance));
 
     private void WithoutSonarr() => _settings = _settings with { SonarrBaseAddress = "", SonarrApiKey = "" };
 
