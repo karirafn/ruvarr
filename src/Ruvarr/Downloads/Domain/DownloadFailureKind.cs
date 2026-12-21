@@ -4,4 +4,5 @@ internal enum DownloadFailureKind
 {
     Unclassified,
     SonarrCannotSeeDownloadFolder,
+    RadarrCannotSeeDownloadFolder,
 }

@@ -12,6 +12,9 @@ public sealed class IsSuperseded
     private static RuvEpisode DownloadedEpisode() =>
         new RuvEpisodeBuilder().BuildMatchedWithStatus(SonarrEpisodeStatus.Downloaded);
 
+    private static RuvEpisode MovieEpisode(RadarrMovieStatus status) =>
+        new RuvEpisodeBuilder().BuildMovieWithRadarrStatus(status);
+
     [Fact]
     public void IsTrue_WhenFailedAndEpisodeDownloaded()
     {
@@ -100,6 +103,48 @@ public sealed class IsSuperseded
     {
         // Arrange
         DownloadQueueItem sut = new DownloadQueueItemBuilder().WithEpisode(DownloadedEpisode()).Downloaded().Build();
+
+        // Act & Assert
+        sut.IsSuperseded.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsTrue_WhenFailedMovieItemsMovieIsDownloadedInRadarr()
+    {
+        // Arrange
+        DownloadQueueItem sut = new DownloadQueueItemBuilder().WithEpisode(MovieEpisode(RadarrMovieStatus.Downloaded)).Failed("reason").Build();
+
+        // Act & Assert
+        sut.IsSuperseded.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void IsTrue_WhenExhaustedMovieItemsMovieIsDownloadedInRadarr()
+    {
+        // Arrange
+        DownloadQueueItem sut = new DownloadQueueItemBuilder().WithEpisode(MovieEpisode(RadarrMovieStatus.Downloaded)).Exhausted().Build();
+
+        // Act & Assert
+        sut.IsSuperseded.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(RadarrMovieStatus.Missing)]
+    [InlineData(RadarrMovieStatus.NotTracked)]
+    public void IsFalse_WhenFailedMovieItemsMovieIsNotDownloadedInRadarr(RadarrMovieStatus status)
+    {
+        // Arrange
+        DownloadQueueItem sut = new DownloadQueueItemBuilder().WithEpisode(MovieEpisode(status)).Failed("reason").Build();
+
+        // Act & Assert
+        sut.IsSuperseded.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsFalse_WhenPendingMovieItemsMovieIsDownloadedInRadarr()
+    {
+        // Arrange
+        DownloadQueueItem sut = new DownloadQueueItemBuilder().WithEpisode(MovieEpisode(RadarrMovieStatus.Downloaded)).Build();
 
         // Act & Assert
         sut.IsSuperseded.ShouldBeFalse();
