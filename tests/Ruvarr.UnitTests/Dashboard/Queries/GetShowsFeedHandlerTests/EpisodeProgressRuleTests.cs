@@ -84,4 +84,33 @@ public sealed class EpisodeProgressRuleTests
         // Assert
         action.ShouldBe(expected);
     }
+
+    [Theory]
+    [InlineData(false, true, false, false, true, RadarrMovieStatus.NotTracked, NewProgramAction.AddToRadarr)]
+    [InlineData(false, true, false, false, false, RadarrMovieStatus.NotTracked, NewProgramAction.None)]
+    [InlineData(false, true, false, false, true, RadarrMovieStatus.Missing, NewProgramAction.None)]
+    [InlineData(false, true, false, true, true, RadarrMovieStatus.NotTracked, NewProgramAction.AddToRadarr)]
+    [InlineData(false, false, false, true, true, null, NewProgramAction.MatchMovie)]
+    [InlineData(false, false, false, true, false, null, NewProgramAction.MatchMovie)]
+    [InlineData(false, false, true, true, true, null, NewProgramAction.MatchMovie)]
+    [InlineData(true, false, false, true, true, null, NewProgramAction.AddToSonarr)]
+    public void NewProgramAction_ForMovies(bool hasSeries, bool hasMovie, bool isMonitored, bool isMovieCandidate, bool isRadarrConfigured, RadarrMovieStatus? status, NewProgramAction expected)
+    {
+        // Act
+        NewProgramAction action = NewProgram.ActionFor(hasSeries, hasMovie, isMonitored, isMovieCandidate, isRadarrConfigured, status);
+
+        // Assert
+        action.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(true, true, true, NewProgramKind.Series)]
+    [InlineData(false, true, false, NewProgramKind.Movie)]
+    [InlineData(false, false, true, NewProgramKind.Movie)]
+    [InlineData(false, false, false, NewProgramKind.OneOff)]
+    public void NewProgramKind_ReadsMovieForCandidatesAndMatches(bool multiple, bool candidate, bool hasMovie, NewProgramKind expected)
+    {
+        // Act & Assert
+        NewProgram.KindFor(multiple, candidate, hasMovie).ShouldBe(expected);
+    }
 }

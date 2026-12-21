@@ -34,18 +34,65 @@ public enum NewProgramAction
     None,
     Match,
     AddToSonarr,
+    MatchMovie,
+    AddToRadarr,
 }
 
-public sealed record NewProgram(int RuvId, string Name, Uri? ImageUrl, bool IsSeries, NewProgramAction Action)
+public enum NewProgramKind
 {
-    internal static NewProgramAction ActionFor(bool hasSeries, bool hasMovie, bool isMonitored)
+    Series,
+    Movie,
+    OneOff,
+}
+
+public sealed record NewProgram(
+    int RuvId,
+    string Name,
+    Uri? ImageUrl,
+    NewProgramKind Kind,
+    NewProgramAction Action,
+    string? ForeignName = null,
+    int? RuntimeMinutes = null,
+    string? MovieTitle = null,
+    int? MovieYear = null,
+    int? TmdbId = null)
+{
+    internal static NewProgramKind KindFor(bool hasMultipleEpisodes, bool isMovieCandidate, bool hasMovie)
     {
-        if (hasMovie || isMonitored)
+        if (hasMultipleEpisodes)
         {
-            return NewProgramAction.None;
+            return NewProgramKind.Series;
         }
 
-        return hasSeries ? NewProgramAction.AddToSonarr : NewProgramAction.Match;
+        return isMovieCandidate || hasMovie ? NewProgramKind.Movie : NewProgramKind.OneOff;
+    }
+
+    internal static NewProgramAction ActionFor(
+        bool hasSeries,
+        bool hasMovie,
+        bool isMonitored,
+        bool isMovieCandidate = false,
+        bool isRadarrConfigured = false,
+        RadarrMovieStatus? radarrStatus = null)
+    {
+        if (hasSeries)
+        {
+            return isMonitored ? NewProgramAction.None : NewProgramAction.AddToSonarr;
+        }
+
+        if (hasMovie)
+        {
+            return isRadarrConfigured && radarrStatus == RadarrMovieStatus.NotTracked
+                ? NewProgramAction.AddToRadarr
+                : NewProgramAction.None;
+        }
+
+        if (isMovieCandidate)
+        {
+            return NewProgramAction.MatchMovie;
+        }
+
+        return isMonitored ? NewProgramAction.None : NewProgramAction.Match;
     }
 }
 

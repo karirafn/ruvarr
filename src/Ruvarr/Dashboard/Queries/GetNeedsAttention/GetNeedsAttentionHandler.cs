@@ -7,6 +7,8 @@ using Ruvarr.Downloads.Domain;
 using Ruvarr.Jobs.Monitoring;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck;
+using Ruvarr.RadarrWebhook;
 using Ruvarr.Settings;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.SonarrWebhook;
@@ -19,6 +21,8 @@ internal sealed class GetNeedsAttentionHandler(
     JobOutcomeNotifier jobOutcomeNotifier,
     SonarrWebhookHealth sonarrWebhookHealth,
     SonarrFolderCheckHealth sonarrFolderCheckHealth,
+    RadarrWebhookHealth radarrWebhookHealth,
+    RadarrFolderCheckHealth radarrFolderCheckHealth,
     ISettingsStore settingsStore,
     TimeProvider timeProvider)
     : IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList>
@@ -59,6 +63,23 @@ internal sealed class GetNeedsAttentionHandler(
             items.Add(new SonarrFolderCheckFailingItem(failingCheck));
         }
 
+        if (settingsStore.Current.IsRadarrConfigured)
+        {
+            RadarrWebhookCardInfo radarrWebhook = GetPipelineHealthHandler.ToRadarrWebhookCard(
+                true,
+                radarrWebhookHealth.LastOutcome,
+                nextAttemptUtc: null);
+            if (radarrWebhook.Status is RadarrWebhookStatus.RadarrUnreachable or RadarrWebhookStatus.CallbackUnreachable)
+            {
+                items.Add(new RadarrWebhookFailingItem(radarrWebhook.Status, radarrWebhook.TriedUrls));
+            }
+
+            if (radarrFolderCheckHealth.LastResult is { Status: RadarrFolderCheckStatus.Failing } failingRadarrCheck)
+            {
+                items.Add(new RadarrFolderCheckFailingItem(failingRadarrCheck));
+            }
+        }
+
         items.AddRange(await GetFailedDownloadsAsync(cancellationToken));
         items.AddRange(await GetUnmatchedEpisodesAsync(cancellationToken));
 
@@ -68,7 +89,7 @@ internal sealed class GetNeedsAttentionHandler(
     private async Task<IEnumerable<NeedsAttentionItem>> GetFailedDownloadsAsync(CancellationToken cancellationToken)
     {
         List<DownloadQueueItem> failed = await dbContext.Set<DownloadQueueItem>()
-            .Include(x => x.Episode).ThenInclude(e => e.Program)
+            .Include(x => x.Episode).ThenInclude(e => e.Program).ThenInclude(p => p.Movie)
             .Include(x => x.Episode).ThenInclude(e => e.TvdbEpisodes)
             .Where(x => x.Status == DownloadQueueStatus.Exhausted || x.Status == DownloadQueueStatus.Failed)
             .ToListAsync(cancellationToken);
@@ -78,7 +99,9 @@ internal sealed class GetNeedsAttentionHandler(
             .ThenByDescending(x => x.Created)
             .Select(x =>
             {
-                string name = $"{x.Episode.Program.Name} {x.Episode.SeasonEpisodeLabel ?? x.Episode.Title}";
+                string name = x.Kind == DownloadKind.Movie
+                    ? $"{x.Episode.Program.Movie!.Name} ({x.Episode.Program.Movie.Year})"
+                    : $"{x.Episode.Program.Name} {x.Episode.SeasonEpisodeLabel ?? x.Episode.Title}";
                 return x.Status == DownloadQueueStatus.Exhausted
                     ? (NeedsAttentionItem)new DownloadExhaustedItem(x.Episode.RuvId, name, x.RetryCount)
                     : new DownloadRetryingItem(x.Episode.RuvId, name, x.NextRetryAt);

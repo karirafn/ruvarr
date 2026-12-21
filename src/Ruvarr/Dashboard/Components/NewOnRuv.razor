@@ -39,13 +39,19 @@
                         <span class="tile__thumb"><ProgramThumb ImageUrl="program.ImageUrl" /></span>
                         <span class="tile__text">
                             <span class="tile__name">@program.Name</span>
-                            <span class="tile__kind">@(program.IsSeries ? "Series" : "One-off")</span>
+                            <span class="tile__kind">@KindText(program.Kind)</span>
                         </span>
                     </a>
                     @switch (program.Action)
                     {
                         case NewProgramAction.AddToSonarr:
                             <button type="button" class="tile__action" aria-label="Add @program.Name to Sonarr" @onclick="() => OpenAddToSonarrAsync(program)">Add to Sonarr</button>
+                            break;
+                        case NewProgramAction.AddToRadarr:
+                            <button type="button" class="tile__action" aria-label="Add @program.Name to Radarr" @onclick="() => OpenAddToRadarrAsync(program)">Add to Radarr</button>
+                            break;
+                        case NewProgramAction.MatchMovie:
+                            <button type="button" class="tile__action" aria-label="Match @program.Name" @onclick="() => OpenMatchMovieAsync(program)">Match</button>
                             break;
                         case NewProgramAction.Match:
                             <button type="button" class="tile__action" aria-label="Match @program.Name" @onclick="() => OpenMatchAsync(program)">Match</button>
@@ -63,6 +69,7 @@
 
 <MatchProgramDialog @ref="_matchDialog" OnMatchComplete="ReloadAsync" />
 <AddToSonarrDialog @ref="_addDialog" OnAddComplete="ReloadAsync" />
+<AddToRadarrDialog @ref="_addRadarrDialog" OnAddComplete="ReloadAsync" />
 
 @code {
     internal const int Visible = 7;
@@ -70,6 +77,7 @@
     private bool _showAll;
     private MatchProgramDialog? _matchDialog;
     private AddToSonarrDialog? _addDialog;
+    private AddToRadarrDialog? _addRadarrDialog;
 
     protected override void WatchChanges()
     {
@@ -80,6 +88,25 @@
 
     private Task OpenMatchAsync(NewProgram program) =>
         _matchDialog?.OpenAsync(program.RuvId, null, program.Name, isFixMatch: false) ?? Task.CompletedTask;
+
+    private static string KindText(NewProgramKind kind) => kind switch
+    {
+        NewProgramKind.Series => "Series",
+        NewProgramKind.Movie => "Movie",
+        _ => "One-off",
+    };
+
+    private Task OpenMatchMovieAsync(NewProgram program)
+    {
+        string searchText = string.IsNullOrWhiteSpace(program.ForeignName) ? program.Name : program.ForeignName;
+        TmdbMatchInput input = new(searchText, program.RuntimeMinutes, program.TmdbId);
+        return _matchDialog?.OpenAsync(program.RuvId, null, program.Name, isFixMatch: false, input) ?? Task.CompletedTask;
+    }
+
+    private Task OpenAddToRadarrAsync(NewProgram program) =>
+        program is { MovieTitle: { } title, MovieYear: { } year }
+            ? _addRadarrDialog?.OpenAsync(program.RuvId, title, year) ?? Task.CompletedTask
+            : Task.CompletedTask;
 
     private Task OpenAddToSonarrAsync(NewProgram program) =>
         _addDialog?.OpenAsync(program.RuvId) ?? Task.CompletedTask;

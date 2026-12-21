@@ -8,6 +8,11 @@ using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Jobs.Monitoring;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck;
+using Ruvarr.RadarrFolderCheck.Jobs;
+using Ruvarr.RadarrWebhook;
+using Ruvarr.RadarrWebhook.Jobs;
 using Ruvarr.Settings;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.SonarrFolderCheck.Jobs;
@@ -29,6 +34,8 @@ internal sealed class GetPipelineHealthHandler(
     JobOutcomeNotifier jobOutcomeNotifier,
     SonarrWebhookHealth sonarrWebhookHealth,
     SonarrFolderCheckHealth sonarrFolderCheckHealth,
+    RadarrWebhookHealth radarrWebhookHealth,
+    RadarrFolderCheckHealth radarrFolderCheckHealth,
     ISettingsStore settingsStore)
     : IRequestHandler<GetPipelineHealthQuery, PipelineHealth>
 {
@@ -71,6 +78,21 @@ internal sealed class GetPipelineHealthHandler(
             await NextRunAsync(PipelineJob.TvdbEpisodeLookup.JobKey(), cancellationToken),
             FailureOf(PipelineJob.TvdbEpisodeLookup));
 
+        DateTime utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        int tmdbMovieLookupPending = await dbContext.Set<RuvProgram>()
+            .Where(x => x.IsMovieCandidate)
+            .Where(x => x.Movie == null)
+            .Where(x => x.Series == null)
+            .Where(x => x.Episodes.Any())
+            .Where(x => x.NextLookup == null || x.NextLookup <= utcNow)
+            .CountAsync(cancellationToken);
+        LookupHealth tmdbMovieLookup = new(
+            false,
+            tmdbMovieLookupPending,
+            null,
+            await NextRunAsync(PipelineJob.TmdbMovieLookup.JobKey(), cancellationToken),
+            FailureOf(PipelineJob.TmdbMovieLookup));
+
         Dictionary<DownloadQueueStatus, int> downloadCounts = await dbContext.Set<DownloadQueueItem>()
             .Where(x => x.Status == DownloadQueueStatus.Pending
                 || x.Status == DownloadQueueStatus.Failed
@@ -96,15 +118,28 @@ internal sealed class GetPipelineHealthHandler(
             sonarrFolderCheckHealth.LastResult,
             await NextRunAsync(SonarrFolderCheckJob.Key, cancellationToken));
 
+        RadarrWebhookCardInfo radarrWebhook = ToRadarrWebhookCard(
+            settings.IsRadarrConfigured,
+            radarrWebhookHealth.LastOutcome,
+            await NextRunAsync(RadarrWebhookReconcileJob.Key, cancellationToken));
+
+        RadarrFolderCheckCardInfo radarrFolderCheck = new(
+            radarrFolderCheckHealth.LastResult,
+            await NextRunAsync(RadarrFolderCheckJob.Key, cancellationToken));
+
         return new PipelineHealth(
             settings.IsReady,
             programRefresh,
             episodeSync,
             tvdbSeriesLookup,
             tvdbEpisodeLookup,
+            tmdbMovieLookup,
             download,
             webhook,
-            folderCheck);
+            folderCheck,
+            settings.IsRadarrConfigured,
+            radarrWebhook,
+            radarrFolderCheck);
     }
 
     internal static SonarrWebhookCardInfo ToSonarrWebhookCard(
@@ -124,6 +159,25 @@ internal sealed class GetPipelineHealthHandler(
         }
 
         return new SonarrWebhookCardInfo(
+            lastOutcome.Status,
+            lastOutcome.CallbackUrl,
+            lastOutcome.TriedUrls,
+            lastOutcome.AttemptedAt,
+            nextAttemptUtc);
+    }
+
+    internal static RadarrWebhookCardInfo ToRadarrWebhookCard(
+        bool isRadarrConfigured,
+        RadarrWebhookReconcileOutcome? lastOutcome,
+        DateTimeOffset? nextAttemptUtc)
+    {
+        // A reconcile that found Radarr unconfigured attempted nothing; no outcome yet reads the same.
+        if (!isRadarrConfigured || lastOutcome is null or { Status: RadarrWebhookStatus.NotConfigured })
+        {
+            return new RadarrWebhookCardInfo(RadarrWebhookStatus.NotConfigured, null, [], null, nextAttemptUtc);
+        }
+
+        return new RadarrWebhookCardInfo(
             lastOutcome.Status,
             lastOutcome.CallbackUrl,
             lastOutcome.TriedUrls,

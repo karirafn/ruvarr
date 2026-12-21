@@ -4,6 +4,8 @@
 @using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
 @using Ruvarr.Downloads.Events
 @using Ruvarr.Programs.Events
+@using Ruvarr.RadarrFolderCheck
+@using Ruvarr.RadarrWebhook
 @using Ruvarr.SonarrFolderCheck
 @using Ruvarr.SonarrWebhook
 @inherits DashboardSection<GetNeedsAttentionQuery, NeedsAttentionList>
@@ -93,6 +95,46 @@ else if (!Data.IsAllClear)
                             <button type="button" class="need__action need__action--link" @onclick="() => OnShowStage.InvokeAsync(PipelineStage.Sonarr)">Details</button>
                             break;
 
+                        case RadarrWebhookFailingItem { Status: RadarrWebhookStatus.RadarrUnreachable }:
+                            <div class="need__text">
+                                <p class="need__title">Webhook registration failing &mdash; Radarr unreachable</p>
+                                <p class="need__why">Could not connect to Radarr. Check the Radarr URL and API key in Settings.</p>
+                            </div>
+                            <a class="need__action need__action--link" href="/settings">Settings</a>
+                            break;
+
+                        case RadarrWebhookFailingItem webhook:
+                            <div class="need__text">
+                                <p class="need__title">Webhook registration failing &mdash; Radarr could not reach Ruvarr</p>
+                                <p class="need__why">
+                                    @if (webhook.TriedUrls.Count == 1)
+                                    {
+                                        @:Radarr could not reach Ruvarr at <code class="need__code">@webhook.TriedUrls[0].AbsoluteUri</code>. Make sure Ruvarr is reachable from the Radarr host.
+                                    }
+                                    else if (webhook.TriedUrls.Count > 1)
+                                    {
+                                        @:Radarr could not reach Ruvarr at any of @webhook.TriedUrls.Count addresses tried. Make sure Ruvarr is reachable from the Radarr host.
+                                    }
+                                    else
+                                    {
+                                        @:Ruvarr is not listening on a plain HTTP address to offer Radarr.
+                                    }
+                                </p>
+                            </div>
+                            <a class="need__action need__action--link" href="/settings">Settings</a>
+                            break;
+
+                        case RadarrFolderCheckFailingItem folder:
+                            <div class="need__text">
+                                <p class="need__title">Radarr can't see the movie folder</p>
+                                <p class="need__why">
+                                    Ruvarr asked Radarr to scan <code class="need__code">@folder.Check.Folder</code>, and Radarr did not find Ruvarr's files there.
+                                    Mount the downloads share at the same container path in both Ruvarr and Radarr.
+                                </p>
+                            </div>
+                            <a class="need__action need__action--link" href="/settings">Settings</a>
+                            break;
+
                         case DownloadExhaustedItem exhausted:
                             <div class="need__text">
                                 <p class="need__title">@exhausted.EpisodeName</p>
@@ -151,6 +193,8 @@ else if (!Data.IsAllClear)
         Watch<ProgramMatchedTvdbEvent>();
         Watch<SonarrWebhookReconciledEvent>();
         Watch<SonarrFolderCheckedEvent>();
+        Watch<RadarrWebhookReconciledEvent>();
+        Watch<RadarrFolderCheckedEvent>();
     }
 
     protected override Task OnLoadedAsync(NeedsAttentionList data) => OnAllClearChanged.InvokeAsync(data.IsAllClear);

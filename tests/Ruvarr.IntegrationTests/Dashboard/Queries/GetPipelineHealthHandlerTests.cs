@@ -71,6 +71,33 @@ public sealed class GetPipelineHealthHandlerTests(IntegrationTestFactory factory
         health.Download.ExhaustedCount.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task CountsMovieCandidatesTheTmdbLookupWouldPickNow()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram pending = new RuvProgramBuilder().WithRuvId(4101).WithMovieCandidate().Build();
+        pending.TryAddEpisode("a", new Uri("http://test.com"), "A", "d", Now.UtcDateTime, TimeSpan.FromMinutes(90));
+        RuvProgram noEpisodes = new RuvProgramBuilder().WithRuvId(4102).WithMovieCandidate().Build();
+        RuvProgram matched = new RuvProgramBuilder().WithRuvId(4103).WithMovieCandidate().Build();
+        matched.TryAddEpisode("b", new Uri("http://test.com"), "B", "d", Now.UtcDateTime, TimeSpan.FromMinutes(90));
+        matched.MatchTmdb(new TmdbMovieBuilder().WithId(9401).Build());
+        RuvProgram notCandidate = new RuvProgramBuilder().WithRuvId(4104).Build();
+        notCandidate.TryAddEpisode("c", new Uri("http://test.com"), "C", "d", Now.UtcDateTime, TimeSpan.FromMinutes(90));
+        dbContext.AddRange(pending, noEpisodes, matched, notCandidate);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        PipelineHealth health = await Handler(scope).Handle(new GetPipelineHealthQuery(), cancellationToken);
+
+        // Assert
+        health.TmdbMovieLookup.PendingCount.ShouldBe(1);
+    }
+
     private static IRequestHandler<GetPipelineHealthQuery, PipelineHealth> Handler(AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<IRequestHandler<GetPipelineHealthQuery, PipelineHealth>>();
 }

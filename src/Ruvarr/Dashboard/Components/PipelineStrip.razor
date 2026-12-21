@@ -3,6 +3,8 @@
 @using Ruvarr.Contracts
 @using Ruvarr.Dashboard.Queries.GetPipelineHealth
 @using Ruvarr.Downloads.Events
+@using Ruvarr.RadarrFolderCheck
+@using Ruvarr.RadarrWebhook
 @using Ruvarr.SonarrFolderCheck
 @using Ruvarr.SonarrWebhook
 @inherits DashboardSection<GetPipelineHealthQuery, PipelineHealth>
@@ -10,7 +12,7 @@
 <section class="strip" aria-labelledby="strip-heading" @onkeydown="OnKeyDown">
     <h2 class="dashboard-heading" id="strip-heading">System</h2>
     <div class="strip__stages">
-        @foreach (PipelineStage stage in Stages)
+        @foreach (PipelineStage stage in Stages.Where(IsShown))
         {
             StageStatus status = Data?.StatusOf(stage) ?? StageStatus.Unknown;
             <button type="button"
@@ -66,6 +68,8 @@
                             ("Pending", Data.TvdbSeriesLookup.PendingCount.ToString()), Data.TvdbSeriesLookup.Failure)
                         @JobPanel(PipelineJob.TvdbEpisodeLookup, Data.TvdbEpisodeLookup.LastRunAt, Data.TvdbEpisodeLookup.NextRunAt,
                             ("Pending", Data.TvdbEpisodeLookup.PendingCount.ToString()), Data.TvdbEpisodeLookup.Failure)
+                        @JobPanel(PipelineJob.TmdbMovieLookup, Data.TmdbMovieLookup.LastRunAt, Data.TmdbMovieLookup.NextRunAt,
+                            ("Pending", Data.TmdbMovieLookup.PendingCount.ToString()), Data.TmdbMovieLookup.Failure)
                         break;
 
                     case PipelineStage.Download:
@@ -111,6 +115,41 @@
                             }
                         </div>
                         break;
+
+                    case PipelineStage.Radarr:
+                        <div class="strip__job">
+                            <h3 class="strip__job-name">Webhook <span class="strip__job-state">@RadarrWebhookText(Data.RadarrWebhook.Status)</span></h3>
+                            <dl class="strip__details">
+                                <dt>Last run</dt><dd>@DashboardFormat.FormatTimestamp(Data.RadarrWebhook.LastAttemptAt)</dd>
+                                <dt>Next run</dt><dd>@DashboardFormat.FormatNextRun(Data.RadarrWebhook.NextAttemptUtc)</dd>
+                                <dt>Callback URL</dt><dd class="strip__url">@(Data.RadarrWebhook.CallbackUrl?.AbsoluteUri ?? "—")</dd>
+                                @if (Data.RadarrWebhook.TriedUrls.Count > 0)
+                                {
+                                    <dt>Tried URLs</dt>
+                                    <dd>
+                                        <ul class="strip__urls">
+                                            @foreach (Uri tried in Data.RadarrWebhook.TriedUrls)
+                                            {
+                                                <li class="strip__url">@tried.AbsoluteUri</li>
+                                            }
+                                        </ul>
+                                    </dd>
+                                }
+                            </dl>
+                        </div>
+                        <div class="strip__job">
+                            <h3 class="strip__job-name">Folder check <span class="strip__job-state">@RadarrFolderCheckText(Data.RadarrFolderCheck.Status)</span></h3>
+                            <dl class="strip__details">
+                                <dt>Last run</dt><dd>@DashboardFormat.FormatTimestamp(Data.RadarrFolderCheck.LastCheck?.CheckedAt)</dd>
+                                <dt>Next run</dt><dd>@DashboardFormat.FormatNextRun(Data.RadarrFolderCheck.NextCheckUtc)</dd>
+                                <dt>Folder</dt><dd class="strip__url">@(Data.RadarrFolderCheck.LastCheck?.Folder ?? "—")</dd>
+                            </dl>
+                            @if (Data.RadarrFolderCheck.Status == RadarrFolderCheckStatus.Unknown)
+                            {
+                                <p class="strip__note">Ruvarr checks this folder once Radarr is configured and reachable.</p>
+                            }
+                        </div>
+                        break;
                 }
             }
         </div>
@@ -138,6 +177,8 @@
         Watch<DownloadDismissedEvent>();
         Watch<SonarrWebhookReconciledEvent>();
         Watch<SonarrFolderCheckedEvent>();
+        Watch<RadarrWebhookReconciledEvent>();
+        Watch<RadarrFolderCheckedEvent>();
     }
 
     public async Task OpenAsync(PipelineStage stage)
@@ -175,6 +216,22 @@
         SonarrWebhookStatus.Pending => "Pending",
         SonarrWebhookStatus.NotConfigured => "Not configured",
         _ => "Failing",
+    };
+
+    private bool IsShown(PipelineStage stage) => stage != PipelineStage.Radarr || Data?.IsRadarrConfigured == true;
+
+    private static string RadarrWebhookText(RadarrWebhookStatus status) => status switch
+    {
+        RadarrWebhookStatus.Registered => "Registered",
+        RadarrWebhookStatus.NotConfigured => "Pending",
+        _ => "Failing",
+    };
+
+    private static string RadarrFolderCheckText(RadarrFolderCheckStatus status) => status switch
+    {
+        RadarrFolderCheckStatus.Passing => "Passing",
+        RadarrFolderCheckStatus.Failing => "Failing",
+        _ => "Unknown",
     };
 
     private static string FolderCheckText(SonarrFolderCheckStatus status) => status switch

@@ -144,11 +144,11 @@ public sealed class GetShowsFeedHandlerTests(IntegrationTestFactory factory) : I
         ShowsFeed feed = await Handler(scope).Handle(new GetShowsFeedQuery(), cancellationToken);
 
         // Assert
-        feed.NewOnRuv.Select(p => (p.Name, p.Action, p.IsSeries)).ShouldBe([
-            ("Unmatched", NewProgramAction.Match, false),
-            ("Series", NewProgramAction.AddToSonarr, true),
-            ("Monitored", NewProgramAction.None, true),
-            ("Movie", NewProgramAction.None, false),
+        feed.NewOnRuv.Select(p => (p.Name, p.Action, p.Kind)).ShouldBe([
+            ("Unmatched", NewProgramAction.Match, NewProgramKind.OneOff),
+            ("Series", NewProgramAction.AddToSonarr, NewProgramKind.Series),
+            ("Monitored", NewProgramAction.None, NewProgramKind.Series),
+            ("Movie", NewProgramAction.None, NewProgramKind.Movie),
         ]);
     }
 

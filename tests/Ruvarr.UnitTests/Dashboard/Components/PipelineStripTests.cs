@@ -30,6 +30,36 @@ public sealed class PipelineStripTests : DashboardSectionTestBase
     }
 
     [Fact]
+    public void ShowsARadarrStageWithItsWebhookAndFolderCheck_OnlyWhenRadarrIsConfigured()
+    {
+        // Arrange
+        Returns<GetPipelineHealthQuery, PipelineHealth>(PipelineHealthStatusTests.Healthy() with { IsRadarrConfigured = true });
+
+        // Act
+        IRenderedComponent<PipelineStrip> cut = Render<PipelineStrip>();
+        cut.WaitForAssertion(() => cut.FindAll("button.stage").Count.ShouldBe(5), Wait);
+        cut.FindAll("button.stage")[4].Click();
+
+        // Assert
+        cut.FindAll("button.stage")[4].TextContent.Trim().ShouldBe("Radarr, healthy");
+        cut.FindAll(".strip__job-name").Select(h => h.FirstChild!.TextContent.Trim()).ShouldBe(["Webhook", "Folder check"]);
+    }
+
+    [Fact]
+    public void HidesTheRadarrStage_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        Returns<GetPipelineHealthQuery, PipelineHealth>(PipelineHealthStatusTests.Healthy());
+
+        // Act
+        IRenderedComponent<PipelineStrip> cut = Render<PipelineStrip>();
+
+        // Assert
+        cut.WaitForAssertion(() => cut.FindAll(".stage--healthy").Count.ShouldBe(4), Wait);
+        cut.FindAll("button.stage").Select(s => s.TextContent.Trim()).ShouldNotContain(t => t.StartsWith("Radarr"));
+    }
+
+    [Fact]
     public void ColoursEachStageByItsStatus()
     {
         // Arrange

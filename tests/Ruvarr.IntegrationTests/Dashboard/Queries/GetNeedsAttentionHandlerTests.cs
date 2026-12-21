@@ -6,6 +6,9 @@ using Ruvarr.Dashboard;
 using Ruvarr.Dashboard.Queries.GetNeedsAttention;
 using Ruvarr.Jobs.Monitoring;
 using Ruvarr.Programs.Domain;
+using Ruvarr.RadarrFolderCheck;
+using Ruvarr.RadarrWebhook;
+using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 
 using Shouldly;
@@ -115,6 +118,91 @@ public sealed class GetNeedsAttentionHandlerTests(IntegrationTestFactory factory
         failing.Job.ShouldBe(PipelineJob.TvdbEpisodeLookup);
         failing.Failure.ConsecutiveFailures.ShouldBe(2);
         failing.Failure.LastError.ShouldBe("TVDB timed out");
+    }
+
+    [Fact]
+    public async Task LabelsAFailedMovieDownloadWithItsTmdbTitleAndYear()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(3201).WithName("Riða").WithMovieCandidate().Build();
+        program.TryAddEpisode("movie", new Uri("http://test.com"), "Riða", "d", Now.UtcDateTime, TimeSpan.FromMinutes(90));
+        program.MatchTmdb(new TmdbMovieBuilder().WithId(9301).WithName("Rift").WithYear(2024).Build());
+        dbContext.Add(program);
+        dbContext.Add(new DownloadQueueItemBuilder().WithEpisode(program.Episodes.Single()).Exhausted().Build());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        DownloadExhaustedItem item = result.Items.ShouldHaveSingleItem().ShouldBeOfType<DownloadExhaustedItem>();
+        item.EpisodeName.ShouldBe("Rift (2024)");
+        item.EpisodeRuvId.ShouldBe("movie");
+    }
+
+    [Fact]
+    public async Task DoesNotListAnUnmatchedMovieCandidate()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram candidate = new RuvProgramBuilder().WithRuvId(3301).WithName("Aleinn heima").WithMovieCandidate().Build();
+        candidate.TryAddEpisode("m", new Uri("http://test.com"), "Aleinn heima", "d", Now.UtcDateTime, TimeSpan.FromMinutes(90));
+        candidate.SetMonitoredStatus(true);
+        candidate.SetHasMissingEpisodes(true);
+        dbContext.Add(candidate);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        result.IsAllClear.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ListsRadarrWebhookAndFolderCheckProblems_OnlyWhileRadarrIsConfigured()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        app.Services.GetRequiredService<RadarrWebhookHealth>().Record(RadarrWebhookReconcileOutcome.RadarrUnreachable(Now));
+        app.Services.GetRequiredService<RadarrFolderCheckHealth>().Record(new RadarrFolderCheckResult(RadarrFolderCheckStatus.Failing, "/data/movies", Now));
+        ISettingsStore store = app.Services.GetRequiredService<ISettingsStore>();
+
+        // Act
+        NeedsAttentionList unconfigured = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+        await store.SaveAsync(store.Current with { RadarrBaseAddress = "http://radarr:7878", RadarrApiKey = "key" }, cancellationToken);
+        NeedsAttentionList configured = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        unconfigured.IsAllClear.ShouldBeTrue();
+        configured.Items.Select(i => i.GetType()).ShouldBe([typeof(RadarrWebhookFailingItem), typeof(RadarrFolderCheckFailingItem)]);
+    }
+
+    [Fact]
+    public async Task NamesTheTmdbMovieLookupJob_WhenItFails()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        app.Services.GetRequiredService<JobOutcomeNotifier>().RecordFailure("TmdbMovieLookupJob", "TMDB timed out");
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        result.Items.ShouldHaveSingleItem().ShouldBeOfType<JobFailingItem>().Job.ShouldBe(PipelineJob.TmdbMovieLookup);
     }
 
     private static RuvProgram Series(int ruvId, string name, bool monitored, bool hasMissing)

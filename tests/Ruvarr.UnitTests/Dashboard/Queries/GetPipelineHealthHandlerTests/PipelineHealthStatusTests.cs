@@ -1,5 +1,7 @@
 using Ruvarr.Dashboard;
 using Ruvarr.Dashboard.Queries.GetPipelineHealth;
+using Ruvarr.RadarrFolderCheck;
+using Ruvarr.RadarrWebhook;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.SonarrWebhook;
 
@@ -16,7 +18,7 @@ public sealed class PipelineHealthStatusTests
     public void EveryStageIsHealthy_WhenNothingRunsWaitsOrFails()
     {
         // Arrange
-        PipelineHealth health = Healthy();
+        PipelineHealth health = Healthy() with { IsRadarrConfigured = true };
 
         // Act & Assert
         Enum.GetValues<PipelineStage>().Select(health.StatusOf).ShouldAllBe(s => s == StageStatus.Healthy);
@@ -94,13 +96,54 @@ public sealed class PipelineHealthStatusTests
         folderFailing.StatusOf(PipelineStage.Sonarr).ShouldBe(StageStatus.Failing);
     }
 
+    [Fact]
+    public void Radarr_IsWaitingWithoutAWebhookOutcome_FailingWhenUnreachableOrTheFolderCheckFails_AndUnknownWhenNotConfigured()
+    {
+        // Arrange
+        PipelineHealth configured = Healthy() with { IsRadarrConfigured = true };
+        PipelineHealth pending = configured with { RadarrWebhook = Healthy().RadarrWebhook with { Status = RadarrWebhookStatus.NotConfigured } };
+        PipelineHealth unreachable = configured with { RadarrWebhook = Healthy().RadarrWebhook with { Status = RadarrWebhookStatus.RadarrUnreachable } };
+        PipelineHealth callback = configured with { RadarrWebhook = Healthy().RadarrWebhook with { Status = RadarrWebhookStatus.CallbackUnreachable } };
+        PipelineHealth folderFailing = configured with
+        {
+            RadarrFolderCheck = new RadarrFolderCheckCardInfo(new RadarrFolderCheckResult(RadarrFolderCheckStatus.Failing, "/data", At), null),
+        };
+        PipelineHealth folderUnknown = configured with { RadarrFolderCheck = new RadarrFolderCheckCardInfo(null, null) };
+        PipelineHealth notConfigured = Healthy();
+
+        // Act & Assert
+        configured.StatusOf(PipelineStage.Radarr).ShouldBe(StageStatus.Healthy);
+        pending.StatusOf(PipelineStage.Radarr).ShouldBe(StageStatus.Waiting);
+        folderUnknown.StatusOf(PipelineStage.Radarr).ShouldBe(StageStatus.Waiting);
+        unreachable.StatusOf(PipelineStage.Radarr).ShouldBe(StageStatus.Failing);
+        callback.StatusOf(PipelineStage.Radarr).ShouldBe(StageStatus.Failing);
+        folderFailing.StatusOf(PipelineStage.Radarr).ShouldBe(StageStatus.Failing);
+        notConfigured.StatusOf(PipelineStage.Radarr).ShouldBe(StageStatus.Unknown);
+    }
+
+    [Fact]
+    public void Matching_IsFailing_WhenTheTmdbMovieLookupFails_AndWaiting_WhenItHasPendingPrograms()
+    {
+        // Arrange
+        PipelineHealth failing = Healthy() with { TmdbMovieLookup = Healthy().TmdbMovieLookup with { Failure = new JobFailureInfo(3, "boom", null) } };
+        PipelineHealth waiting = Healthy() with { TmdbMovieLookup = Healthy().TmdbMovieLookup with { PendingCount = 2 } };
+
+        // Act & Assert
+        failing.StatusOf(PipelineStage.Matching).ShouldBe(StageStatus.Failing);
+        waiting.StatusOf(PipelineStage.Matching).ShouldBe(StageStatus.Waiting);
+    }
+
     internal static PipelineHealth Healthy() => new(
         IsReady: true,
         new ProgramRefreshHealth(At, 761, At.AddHours(1), null),
         new EpisodeSyncHealth(false, 0, At, TimeSpan.FromMinutes(5), At.AddMinutes(10), null, null),
         new LookupHealth(false, 0, At, At.AddMinutes(1), null),
         new LookupHealth(false, 0, At, At.AddMinutes(1), null),
+        new LookupHealth(false, 0, null, At.AddMinutes(1), null),
         new DownloadHealth(false, 0, 0, 0, At, At.AddMinutes(1), null),
         new SonarrWebhookCardInfo(SonarrWebhookStatus.Registered, new Uri("http://172.17.0.5:8080/api/sonarr/webhook"), [], At, At.AddMinutes(10)),
-        new SonarrFolderCheckCardInfo(new SonarrFolderCheckResult(SonarrFolderCheckStatus.Passing, "/data/torrents/tv", At), At.AddMinutes(10)));
+        new SonarrFolderCheckCardInfo(new SonarrFolderCheckResult(SonarrFolderCheckStatus.Passing, "/data/torrents/tv", At), At.AddMinutes(10)),
+        IsRadarrConfigured: false,
+        new RadarrWebhookCardInfo(RadarrWebhookStatus.Registered, new Uri("http://172.17.0.5:8080/api/radarr/webhook"), [], At, At.AddMinutes(10)),
+        new RadarrFolderCheckCardInfo(new RadarrFolderCheckResult(RadarrFolderCheckStatus.Passing, "/data/torrents/movies", At), At.AddMinutes(10)));
 }

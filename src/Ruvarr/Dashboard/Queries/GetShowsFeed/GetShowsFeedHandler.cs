@@ -3,11 +3,13 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
 using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
 
 namespace Ruvarr.Dashboard.Queries.GetShowsFeed;
 
-internal sealed class GetShowsFeedHandler(RuvarrDbContext dbContext, TimeProvider timeProvider)
+internal sealed class GetShowsFeedHandler(RuvarrDbContext dbContext, TimeProvider timeProvider, ISettingsStore settingsStore)
     : IRequestHandler<GetShowsFeedQuery, ShowsFeed>
 {
     internal const int WindowDays = 7;
@@ -93,19 +95,33 @@ internal sealed class GetShowsFeedHandler(RuvarrDbContext dbContext, TimeProvide
                 p.Name,
                 p.ImageUrl,
                 p.HasMultipleEpisodes,
+                p.IsMovieCandidate,
+                p.ForeignName,
+                LatestRuntime = p.Episodes.OrderByDescending(e => e.FirstRun).Select(e => (TimeSpan?)e.Duration).FirstOrDefault(),
+                MovieName = p.Movie != null ? p.Movie.Name : null,
+                MovieYear = p.Movie != null ? (int?)p.Movie.Year : null,
+                TmdbId = p.Movie != null ? (int?)p.Movie.TmdbId : null,
+                RadarrStatus = p.Movie != null ? (RadarrMovieStatus?)p.Movie.RadarrStatus : null,
                 HasSeries = p.Series != null,
                 HasMovie = p.Movie != null,
                 p.IsMonitored,
             })
             .ToListAsync(cancellationToken);
 
+        bool isRadarrConfigured = settingsStore.Current.IsRadarrConfigured;
+
         return programs
             .Select(p => new NewProgram(
                 p.RuvId,
                 p.Name,
                 p.ImageUrl,
-                p.HasMultipleEpisodes,
-                NewProgram.ActionFor(p.HasSeries, p.HasMovie, p.IsMonitored)))
+                NewProgram.KindFor(p.HasMultipleEpisodes, p.IsMovieCandidate, p.HasMovie),
+                NewProgram.ActionFor(p.HasSeries, p.HasMovie, p.IsMonitored, p.IsMovieCandidate, isRadarrConfigured, p.RadarrStatus),
+                p.ForeignName,
+                p.LatestRuntime is { } runtime ? (int)Math.Round(runtime.TotalMinutes) : null,
+                p.MovieName,
+                p.MovieYear,
+                p.TmdbId))
             .ToList();
     }
 }
