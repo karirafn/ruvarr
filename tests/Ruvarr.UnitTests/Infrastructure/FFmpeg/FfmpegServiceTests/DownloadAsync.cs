@@ -59,6 +59,80 @@ public sealed class DownloadAsync
     }
 
     [Fact]
+    public async Task ZeroExitWithSkippedSegments_ThrowsOnceWithLineCount()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            echo "[hls @ 0x1] Segment 6 of playlist 0 failed too many times, skipping" >&2
+            echo "[hls @ 0x1] Segment 7 of playlist 0 failed too many times, skipping" >&2
+            exit 0
+            """);
+        FfmpegService sut = stub.CreateService();
+
+        // Act
+        FfmpegSegmentLossException exception = await Should.ThrowAsync<FfmpegSegmentLossException>(
+            () => sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ShouldNotBeAssignableTo<OperationCanceledException>();
+        exception.SkippedSegmentLineCount.ShouldBe(2);
+        exception.Message.ShouldContain("2 lost stream segment line(s)");
+    }
+
+    [Fact]
+    public async Task ZeroExitWithPrematureStreamEnd_Throws()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            echo "[http @ 0x1] Stream ends prematurely at 46874, should be 140624" >&2
+            exit 0
+            """);
+        FfmpegService sut = stub.CreateService();
+
+        // Act
+        FfmpegSegmentLossException exception = await Should.ThrowAsync<FfmpegSegmentLossException>(
+            () => sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", new RecordingProgress(), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.SkippedSegmentLineCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task ZeroExitWithOnlyWarnings_Succeeds()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            echo "[aac @ 0x1] Packet corrupt (stream = 1, dts = 123)." >&2
+            exit 0
+            """);
+        FfmpegService sut = stub.CreateService();
+
+        // Act
+        Task act = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        await Should.NotThrowAsync(() => act);
+    }
+
+    [Fact]
+    public async Task NonZeroExitWithSkippedSegments_ThrowsExitCodeException()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            echo "[hls @ 0x1] Segment 6 of playlist 0 failed too many times, skipping" >&2
+            exit 8
+            """);
+        FfmpegService sut = stub.CreateService();
+
+        // Act
+        FfmpegProcessException exception = await Should.ThrowAsync<FfmpegProcessException>(
+            () => sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ExitCode.ShouldBe(8);
+    }
+
+    [Fact]
     public async Task CancelledWhileRunning_KillsProcessAndThrowsOperationCanceled()
     {
         // Arrange
