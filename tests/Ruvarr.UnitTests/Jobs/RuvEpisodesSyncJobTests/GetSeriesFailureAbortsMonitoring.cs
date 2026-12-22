@@ -8,6 +8,7 @@ using Quartz;
 using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
+using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
 using Ruvarr.Jobs;
@@ -39,7 +40,14 @@ public sealed class GetSeriesFailureAbortsMonitoring
             SonarrBaseAddress: "http://sonarr", SonarrApiKey: "key"));
         _sonarr.GetMissingEpisodesAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Array.Empty<MissingEpisode>());
+        _ruv.GetProgramAsync(RuvProgramId1, Arg.Any<CancellationToken>()).Returns(ProgramResponse(RuvProgramId1));
+        _ruv.GetProgramAsync(RuvProgramId2, Arg.Any<CancellationToken>()).Returns(ProgramResponse(RuvProgramId2));
     }
+
+    private static Result<RuvTvProgram> ProgramResponse(int ruvId) => new RuvTvProgramBuilder()
+        .WithId(ruvId)
+        .WithEpisodes([new RuvTvEpisodeBuilder().WithId($"{ruvId}-new").WithTitle("Nýr þáttur").Build()])
+        .Build();
 
     private RuvarrDbContext CreateDbContext() => new(
         new DbContextOptionsBuilder<RuvarrDbContext>()
@@ -52,7 +60,7 @@ public sealed class GetSeriesFailureAbortsMonitoring
         _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
 
     [Fact]
-    public async Task WhenGetSeriesAsyncFails_NoSetMonitoredOrMissingCalled_QueueDrained()
+    public async Task WhenGetSeriesAsyncFails_KeepsSonarrFlags_SyncsRuvEpisodes_QueueDrained()
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -97,5 +105,10 @@ public sealed class GetSeriesFailureAbortsMonitoring
         p2After.ShouldSatisfyAllConditions(
             () => p2After.IsMonitored.ShouldBe(program2InitialMonitored),
             () => p2After.HasMissingEpisodes.ShouldBe(program2InitialHasMissingEpisodes));
+
+        // Assert — RÚV sync ran and Sonarr episode statuses were not read
+        (await dbContext.Set<RuvEpisode>().Where(e => e.RuvId.StartsWith("20")).Select(e => e.RuvId).ToListAsync(cancellationToken))
+            .ShouldContain($"{RuvProgramId1}-new");
+        _sonarr.ReceivedCalls().Select(c => c.GetMethodInfo().Name).ShouldNotContain("GetEpisodeStatusesAsync");
     }
 }

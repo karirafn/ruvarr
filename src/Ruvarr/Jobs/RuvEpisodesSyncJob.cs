@@ -40,7 +40,7 @@ internal sealed class RuvEpisodesSyncJob(
         logger.LogDebug("Starting RÚV episode sync job");
 
         List<IQueueLease> leases = [];
-#pragma warning disable CA2000 // Loaded-item leases dispose via their using scope in the per-item foreach. Unloaded-id leases and the Sonarr-failure early-return path dispose via explicit loops.
+#pragma warning disable CA2000 // Loaded-item leases dispose via their using scope in the per-item foreach. Unloaded-id leases dispose via an explicit loop.
         while (syncQueue.TryLeaseNext() is IQueueLease lease)
         {
             leases.Add(lease);
@@ -64,38 +64,8 @@ internal sealed class RuvEpisodesSyncJob(
             .Select(x => new { x.RuvId, x.Name })
             .ToListAsync(cancellationToken);
 
-        Result<IReadOnlyList<Series>> seriesResult;
+        SonarrSeriesSnapshot sonarrSnapshot = await ReadSonarrSeriesAsync(cancellationToken);
 
-        try
-        {
-            seriesResult = await sonarr.GetSeriesAsync(cancellationToken);
-        }
-#pragma warning disable CA1031 // Catch all non-cancellation exceptions to prevent queue items from getting stuck in Processing state
-        catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
-        {
-            logger.LogError(ex, "Sonarr GetSeriesAsync threw during RÚV episode sync");
-            ReleaseAll(leases);
-            return;
-        }
-
-        if (seriesResult.IsFailure)
-        {
-            logger.LogError(
-                "Sonarr GetSeriesAsync failed during RÚV episode sync ({ErrorCode}); skipping monitored/missing-episode and Sonarr episode status updates",
-                seriesResult.Error.Code);
-            ReleaseAll(leases);
-            return;
-        }
-
-        IReadOnlyList<Series> sonarrSeries = seriesResult.FromResult();
-
-        HashSet<int> monitoredTvdbIds = [.. sonarrSeries
-            .Where(x => x.Monitored)
-            .Select(x => x.TvdbId)];
-        HashSet<int> missingEpisodesTvdbIds = [.. sonarrSeries
-            .Where(x => x.Seasons.Where(s => s.SeasonNumber > 0).Any(s => s.Statistics.PercentOfEpisodes < 1))
-            .Select(x => x.TvdbId)];
 #pragma warning disable CA1309 // Culture-sensitive comparison is intentional for Icelandic alphabetical ordering
         programs.Sort((a, b) => string.Compare(a.Name, b.Name, new CultureInfo("is-IS"), CompareOptions.None));
 #pragma warning restore CA1309
@@ -119,9 +89,7 @@ internal sealed class RuvEpisodesSyncJob(
                 await ProcessProgramAsync(
                     ruvId,
                     programName,
-                    sonarrSeries,
-                    monitoredTvdbIds,
-                    missingEpisodesTvdbIds,
+                    sonarrSnapshot,
                     cancellationToken);
             }
             catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
@@ -161,22 +129,40 @@ internal sealed class RuvEpisodesSyncJob(
         broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
     }
 
-    private void ReleaseAll(List<IQueueLease> leases)
+    private async Task<SonarrSeriesSnapshot> ReadSonarrSeriesAsync(CancellationToken cancellationToken)
     {
-        foreach (IQueueLease lease in leases)
+        const string SkippedUpdates = "Sonarr updates (monitored, missing episodes and Sonarr episode statuses) are skipped for this run; RÚV episodes and Radarr movies still sync";
+
+        Result<IReadOnlyList<Series>> seriesResult;
+
+        try
         {
-            lease.Dispose();
+            seriesResult = await sonarr.GetSeriesAsync(cancellationToken);
+        }
+#pragma warning disable CA1031 // Catch all non-cancellation exceptions so a Sonarr outage cannot stop the RÚV and Radarr sync
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "Sonarr GetSeriesAsync threw during RÚV episode sync; {Consequence}", SkippedUpdates);
+            return SonarrSeriesSnapshot.Unavailable;
         }
 
-        broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+        if (seriesResult.IsFailure)
+        {
+            logger.LogError(
+                "Sonarr GetSeriesAsync failed during RÚV episode sync ({ErrorCode}); {Consequence}",
+                seriesResult.Error.Code,
+                SkippedUpdates);
+            return SonarrSeriesSnapshot.Unavailable;
+        }
+
+        return SonarrSeriesSnapshot.From(seriesResult.FromResult());
     }
 
     private async Task ProcessProgramAsync(
         int ruvId,
         string programName,
-        IReadOnlyList<Series> sonarrSeries,
-        HashSet<int> monitoredTvdbIds,
-        HashSet<int> missingEpisodesTvdbIds,
+        SonarrSeriesSnapshot sonarrSnapshot,
         CancellationToken cancellationToken)
     {
         logger.LogDebug("Getting episodes for RÚV program '{Name}'", programName);
@@ -246,18 +232,16 @@ internal sealed class RuvEpisodesSyncJob(
             program.RemoveEpisode(episode);
         }
 
-        if (program.Series is not null)
+        if (sonarrSnapshot.Available is { } sonarrSeries)
         {
-            await UpdateSonarrStatusAsync(program, program.Series.TvdbId, sonarrSeries, cancellationToken);
+            if (program.Series is not null)
+            {
+                await UpdateSonarrStatusAsync(program, program.Series.TvdbId, sonarrSeries.Series, cancellationToken);
+            }
+
+            program.SetMonitoredStatus(program.Series is not null && sonarrSeries.MonitoredTvdbIds.Contains(program.Series.TvdbId));
+            program.SetHasMissingEpisodes(program.Series is not null && sonarrSeries.MissingEpisodesTvdbIds.Contains(program.Series.TvdbId));
         }
-
-        bool isMonitored = program.Series is not null &&
-            monitoredTvdbIds.Contains(program.Series.TvdbId);
-        program.SetMonitoredStatus(isMonitored);
-
-        bool hasMissingEpisodes = program.Series is not null &&
-            missingEpisodesTvdbIds.Contains(program.Series.TvdbId);
-        program.SetHasMissingEpisodes(hasMissingEpisodes);
 
         if (!settingsStore.Current.IsRadarrConfigured)
         {
@@ -352,4 +336,19 @@ internal sealed class RuvEpisodesSyncJob(
     private static string StripNewlines(string? value) =>
         value?.Replace("\r", string.Empty, StringComparison.Ordinal)
               .Replace("\n", string.Empty, StringComparison.Ordinal) ?? string.Empty;
+
+    private sealed record AvailableSonarrSeries(
+        IReadOnlyList<Series> Series,
+        HashSet<int> MonitoredTvdbIds,
+        HashSet<int> MissingEpisodesTvdbIds);
+
+    private sealed record SonarrSeriesSnapshot(AvailableSonarrSeries? Available)
+    {
+        public static SonarrSeriesSnapshot Unavailable { get; } = new((AvailableSonarrSeries?)null);
+
+        public static SonarrSeriesSnapshot From(IReadOnlyList<Series> series) => new(new AvailableSonarrSeries(
+            series,
+            [.. series.Where(x => x.Monitored).Select(x => x.TvdbId)],
+            [.. series.Where(x => x.Seasons.Where(s => s.SeasonNumber > 0).Any(s => s.Statistics.PercentOfEpisodes < 1)).Select(x => x.TvdbId)]));
+    }
 }
