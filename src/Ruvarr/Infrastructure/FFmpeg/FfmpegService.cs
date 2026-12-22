@@ -24,9 +24,15 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
             .Build();
 
         long? estimatedTotalBytes = null;
+        int segmentLossLineCount = 0;
 
         void ReportProgress(string line)
         {
+            if (FfmpegSegmentLossParser.IsSegmentLoss(line))
+            {
+                segmentLossLineCount++;
+            }
+
             if (progress is null)
             {
                 return;
@@ -42,6 +48,12 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
         }
 
         await FfmpegProcessRunner.RunAsync(_ffmpegPath, argumentList, ReportProgress, onStdoutLine: null, cancellationToken);
+
+        // FFmpeg skips unreachable segments and still exits 0, which would leave a file with content missing.
+        if (segmentLossLineCount > 0)
+        {
+            throw new FfmpegSegmentLossException(segmentLossLineCount);
+        }
     }
 
     public async Task<TimeSpan?> DetectTrimPointAsync(string filepath, CancellationToken cancellationToken = default)
