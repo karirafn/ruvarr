@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using Ruvarr.Infrastructure.FFmpeg;
+using Ruvarr.Testing.Time;
 
 using Shouldly;
 
@@ -154,6 +155,100 @@ public sealed class DownloadAsync
         Exception exception = await Should.ThrowAsync<Exception>(() => download);
         exception.ShouldBeAssignableTo<OperationCanceledException>();
         (await HasExitedAsync(pid)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task OutputNotGrownForStallLimit_KillsProcessAndThrowsTimeout()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            printf 'partial' > "$(dirname "$0")/out.mp4"
+            echo $$ > "$(dirname "$0")/pid"
+            exec sleep 30
+            """);
+        ManualTimeProvider time = new(DateTimeOffset.UnixEpoch);
+        FfmpegService sut = stub.CreateService(time);
+        Task download = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: TestContext.Current.CancellationToken);
+        int pid = await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+
+        // Act
+        time.Advance(TimeSpan.FromMinutes(6));
+
+        // Assert
+        TimeoutException exception = await Should.ThrowAsync<TimeoutException>(() => download);
+        exception.Message.ShouldBe("FFmpeg output has not grown for 5 minutes; download stopped.");
+        (await HasExitedAsync(pid)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task OutputNeverCreatedWithinStallLimit_ThrowsTimeout()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            echo $$ > "$(dirname "$0")/pid"
+            exec sleep 30
+            """);
+        ManualTimeProvider time = new(DateTimeOffset.UnixEpoch);
+        FfmpegService sut = stub.CreateService(time);
+        Task download = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: TestContext.Current.CancellationToken);
+        await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+
+        // Act
+        time.Advance(TimeSpan.FromMinutes(5));
+
+        // Assert
+        await Should.ThrowAsync<TimeoutException>(() => download);
+    }
+
+    [Fact]
+    public async Task OutputKeepsGrowingPastStallLimit_IsNotStopped()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            echo $$ > "$(dirname "$0")/pid"
+            while [ ! -f "$(dirname "$0")/done" ]; do sleep 0.05; done
+            exit 0
+            """);
+        ManualTimeProvider time = new(DateTimeOffset.UnixEpoch);
+        FfmpegService sut = stub.CreateService(time);
+        string outputPath = Path.Combine(stub.Directory, "out.mp4");
+        Task download = sut.DownloadAsync(StreamUri, outputPath, "Title", cancellationToken: TestContext.Current.CancellationToken);
+        await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+
+        // Act
+        for (int i = 0; i < 5; i++)
+        {
+            await File.AppendAllTextAsync(outputPath, "segment", TestContext.Current.CancellationToken);
+            time.Advance(TimeSpan.FromMinutes(4));
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(stub.Directory, "done"), "", TestContext.Current.CancellationToken);
+
+        // Assert
+        await Should.NotThrowAsync(() => download);
+    }
+
+    [Fact]
+    public async Task CallerCancelledAndStalled_ThrowsOperationCanceledNotTimeout()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            echo $$ > "$(dirname "$0")/pid"
+            exec sleep 30
+            """);
+        ManualTimeProvider time = new(DateTimeOffset.UnixEpoch);
+        FfmpegService sut = stub.CreateService(time);
+        using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        Task download = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: cts.Token);
+        await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+
+        // Act
+        await cts.CancelAsync();
+        time.Advance(TimeSpan.FromMinutes(6));
+
+        // Assert
+        Exception exception = await Should.ThrowAsync<Exception>(() => download);
+        exception.ShouldBeAssignableTo<OperationCanceledException>();
     }
 
     private static async Task<int> WaitForPidAsync(string pidPath)

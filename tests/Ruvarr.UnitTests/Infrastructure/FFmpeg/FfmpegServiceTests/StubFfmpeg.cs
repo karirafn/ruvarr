@@ -29,13 +29,13 @@ internal sealed class StubFfmpeg : IDisposable
 
     public string Directory { get; }
 
-    public FfmpegService CreateService()
+    public FfmpegService CreateService(TimeProvider? timeProvider = null)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Ruvarr:FfmpegPath"] = _scriptPath })
             .Build();
 
-        return new FfmpegService(configuration, NullLogger<FfmpegService>.Instance);
+        return new FfmpegService(configuration, timeProvider ?? TimeProvider.System, NullLogger<FfmpegService>.Instance);
     }
 
     public void Dispose() => System.IO.Directory.Delete(Directory, recursive: true);

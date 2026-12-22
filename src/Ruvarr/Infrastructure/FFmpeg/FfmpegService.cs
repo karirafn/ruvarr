@@ -1,11 +1,15 @@
 namespace Ruvarr.Infrastructure.FFmpeg;
 
-internal sealed class FfmpegService(IConfiguration configuration, ILogger<FfmpegService> logger) : IFfmpegService
+internal sealed class FfmpegService(IConfiguration configuration, TimeProvider timeProvider, ILogger<FfmpegService> logger) : IFfmpegService
 {
     private const double SilenceDetectionDuration = 15.0;
     private const double WindowPreSlack = 0.5;
     private const double WindowPostSlack = 1.0;
     private const double MinimumTrimPoint = 0.15;
+
+    // A server that stops sending without closing the connection leaves FFmpeg waiting forever.
+    private static readonly TimeSpan StallLimit = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan StallCheckInterval = TimeSpan.FromSeconds(30);
 
     private readonly string _ffmpegPath = configuration.GetValue("Ruvarr:FfmpegPath", "ffmpeg");
 
@@ -47,7 +51,39 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
             }
         }
 
-        await FfmpegProcessRunner.RunAsync(_ffmpegPath, argumentList, ReportProgress, onStdoutLine: null, cancellationToken);
+        using CancellationTokenSource stallCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        long lastLength = -1;
+        DateTimeOffset lastGrowthAt = timeProvider.GetUtcNow();
+
+        void CheckForStall()
+        {
+            long? length = TryGetFileLength(filepath);
+            DateTimeOffset now = timeProvider.GetUtcNow();
+            if (length > lastLength)
+            {
+                lastLength = length.Value;
+                lastGrowthAt = now;
+                return;
+            }
+
+            if (now - lastGrowthAt >= StallLimit)
+            {
+                stallCts.Cancel();
+            }
+        }
+
+        try
+        {
+            // DisposeAsync waits for a running callback, so none can touch stallCts after it is disposed.
+            await using (timeProvider.CreateTimer(_ => CheckForStall(), null, StallCheckInterval, StallCheckInterval))
+            {
+                await FfmpegProcessRunner.RunAsync(_ffmpegPath, argumentList, ReportProgress, onStdoutLine: null, stallCts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (stallCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"FFmpeg output has not grown for {StallLimit.TotalMinutes} minutes; download stopped.");
+        }
 
         // FFmpeg skips unreachable segments and still exits 0, which would leave a file with content missing.
         if (segmentLossLineCount > 0)
@@ -152,6 +188,18 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
             }
 
             throw;
+        }
+    }
+
+    private static long? TryGetFileLength(string filepath)
+    {
+        try
+        {
+            return new FileInfo(filepath).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

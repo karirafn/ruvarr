@@ -124,6 +124,40 @@ public sealed class ExceptionHandling : IDisposable
     }
 
     [Fact]
+    public async Task WhenFfmpegThrowsTimeoutException_MarksItemFailedWithRetryScheduled()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(3).Build();
+        program.TryAddEpisode("ep0003", new Uri("http://test.com/stream"), "Episode 3", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        DownloadQueueItem item = DownloadQueueItem.Create(program.Episodes[0]);
+        dbContext.Set<DownloadQueueItem>().Add(item);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        _ffmpeg
+            .DownloadAsync(
+                Arg.Any<Uri>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IProgress<FfmpegProgressData>>(),
+                Arg.Any<CancellationToken>())
+            .ThrowsAsync(new TimeoutException("FFmpeg output has not grown for 5 minutes; download stopped."));
+
+        DownloadQueueProcessor sut = CreateJob(dbContext);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Failed);
+        item.NextRetryAt.ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task MarksItemFailed_WhenSonarrThrowsDuringPostDownload()
     {
         // Arrange
