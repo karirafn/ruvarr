@@ -1,6 +1,6 @@
 # Ruvarr
 
-Ruvarr automates downloading RÚV (Icelandic public broadcaster) content into a Sonarr-managed library. It syncs the RÚV program catalogue, matches shows and movies to TVDB/TMDB metadata, identifies which episodes are missing from your Sonarr library, downloads them via FFmpeg, and imports them into Sonarr automatically.
+Ruvarr automates downloading RÚV (Icelandic public broadcaster) content into Sonarr- and Radarr-managed libraries. It syncs the RÚV program catalogue, matches shows and movies to TVDB/TMDB metadata, identifies which episodes are missing from your Sonarr library, downloads episodes and movies via FFmpeg, and imports them into Sonarr, or into Radarr when Radarr is configured, automatically.
 
 ## How it works
 
@@ -26,24 +26,28 @@ Once a program is matched to a series, its episodes are matched to specific TVDB
 
 1. **Icelandic translation** — fetches Icelandic episode translations from TVDB and matches by title (most reliable)
 2. **Episode number** — extracts the episode number from the RÚV title (Icelandic: "þáttur N") and resolves the correct season from the series structure
-3. **Part-two sibling** — detects two-part episodes (", fyrri/síðari hluti") and resolves part two by finding the already-matched part one
+3. **Part-one sibling** — detects two-part episodes (", fyrri/síðari hluti") and resolves part two by finding the already-matched part one
 
 Unmatched episodes retry on the same exponential backoff schedule. Manual matching is available per-episode in the UI.
 
 ### TMDB movie matching
 
-Programs flagged as `has_multiple_episodes = false` by the RÚV API are treated as movies and matched against TMDB. A match requires an exact title match (or a matching Icelandic translation). Movies are not downloaded yet — Radarr integration is planned.
+Only single-episode programs whose RÚV categories include `kvikmyndir` or `heimildarefni` are looked up on TMDB. A match requires exactly one TMDB result whose title, original title or Icelandic translation equals the search text and whose runtime is within ±10 % (inclusive) of the RÚV episode's duration, plus a release date. Matched movies are downloaded and imported into Radarr when Radarr is configured. Without Radarr they are matched but not imported.
 
-### Downloads and Sonarr import
+### Downloads and import
 
-When a matched episode is identified as missing from Sonarr (by comparing matched TVDB episode IDs against Sonarr's wanted list), it is added to the download queue automatically. Downloads can also be triggered manually.
+When a matched episode is identified as missing from Sonarr (by comparing matched TVDB episode IDs against Sonarr's wanted list), it is added to the download queue automatically. Matched movies are queued too. Downloads can also be triggered manually.
 
 The download queue processor runs every 5 seconds:
 
-1. Picks the next pending item and downloads the RÚV stream to disk via FFmpeg (`{DownloadsRoot}/{EpisodeDir}/{SeriesName}/SeriesName S01E01 - RUV.mp4`)
-2. Asks Sonarr to scan the downloads folder
-3. Sends a manual import request to Sonarr with the matched series ID, episode IDs, quality, and release group (`RUV`)
+1. Picks the next pending item and downloads the RÚV stream to disk via FFmpeg into `<DownloadsRoot>/incomplete/<file>`
+2. Moves the finished file to `<DownloadsRoot>/<EpisodeDownloadDirectory>/<file>` (default `tv`) for an episode, or `<DownloadsRoot>/<MovieDownloadDirectory>/<file>` (default `movies`) for a movie. There is no series subfolder, and an existing file with the same name is overwritten.
+3. Asks Sonarr to scan the downloads folder and sends a manual import request with the matched series ID, episode IDs, quality, and release group (`RUV`). For a movie, it does the same with Radarr and the matched movie.
 4. Marks the item complete (or failed if any step errors)
+
+File names are `<SeriesName> SxxEyy`, sanitised, with spaces replaced by dots and `-RUV.mp4` appended, for example `Series.Name.S01E02-RUV.mp4`. A multi-episode link gives `Series.Name.S01E01E02-RUV.mp4`, and an unmatched episode uses its title in place of `SxxEyy`. A movie is `<TMDB name> <Year>` in the same form, for example `Movie.Name.2020-RUV.mp4`.
+
+A failed download is retried automatically after 1 h, 2 h, 4 h, 1 d and then 7 d. Once the retry budget (5) is spent, the item becomes Exhausted. It leaves Exhausted automatically when the cause of the failure clears ([ADR 0015](docs/adr/0015-failed-downloads-exit-automatically-when-their-cause-clears.md)), or manually through Retry now on the `/downloads` page.
 
 ## Prerequisites
 
@@ -95,8 +99,11 @@ Required settings:
 - **TMDB API key** — for movie metadata matching
 - **Sonarr URL and API key** — for missing episode detection and import triggering
 
+Optional settings:
+- **Radarr URL and API key** — for importing downloaded movies. Without them, movies are matched but not imported into Radarr.
+
 Deployment configuration:
-- **`Ruvarr:DownloadsRoot`** (environment variable `Ruvarr__DownloadsRoot`) — where downloaded files are written (default: `/downloads`). Mount the downloads share at this path, and use the same container path in Sonarr, so Sonarr can import the files Ruvarr writes.
+- **`Ruvarr:DownloadsRoot`** (environment variable `Ruvarr__DownloadsRoot`) — where downloaded files are written (default: `/downloads`). Mount the downloads share at this path, and use the same container path in Sonarr and Radarr, so they can import the files Ruvarr writes.
 - **`GET /health`** (unauthenticated) — returns `Healthy` with 200 when the database opens and the downloads root exists, otherwise `Unhealthy` with 503. The image's Docker `HEALTHCHECK` calls it.
 
 ## Database
