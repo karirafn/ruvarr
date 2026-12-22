@@ -104,7 +104,7 @@ public sealed class TryAddEpisode
     public void WhenTitleIsNull_ReturnsFalse()
     {
         // Arrange
-        RuvProgram sut = new RuvProgramBuilder().Build();
+        RuvProgram sut = new RuvProgramBuilder().WithMultipleEpisodes().Build();
 
         // Act
         bool result = sut.TryAddEpisode("ep1", new Uri("http://test.com"), null, "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
@@ -117,7 +117,7 @@ public sealed class TryAddEpisode
     public void WhenTitleIsNull_DoesNotAddEpisode()
     {
         // Arrange
-        RuvProgram sut = new RuvProgramBuilder().Build();
+        RuvProgram sut = new RuvProgramBuilder().WithMultipleEpisodes().Build();
 
         // Act
         sut.TryAddEpisode("ep1", new Uri("http://test.com"), null, "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
@@ -130,7 +130,7 @@ public sealed class TryAddEpisode
     public void WhenTitleIsWhitespace_ReturnsFalse()
     {
         // Arrange
-        RuvProgram sut = new RuvProgramBuilder().Build();
+        RuvProgram sut = new RuvProgramBuilder().WithMultipleEpisodes().Build();
 
         // Act
         bool result = sut.TryAddEpisode("ep1", new Uri("http://test.com"), "   ", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
@@ -143,7 +143,7 @@ public sealed class TryAddEpisode
     public void WhenTitleIsWhitespace_DoesNotAddEpisode()
     {
         // Arrange
-        RuvProgram sut = new RuvProgramBuilder().Build();
+        RuvProgram sut = new RuvProgramBuilder().WithMultipleEpisodes().Build();
 
         // Act
         sut.TryAddEpisode("ep1", new Uri("http://test.com"), "   ", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
@@ -156,7 +156,7 @@ public sealed class TryAddEpisode
     public void WhenTitleIsBlankAndSeriesIsMatched_DoesNotRaiseEpisodeAddedToMatchedProgramEvent()
     {
         // Arrange
-        RuvProgram sut = new RuvProgramBuilder().Build();
+        RuvProgram sut = new RuvProgramBuilder().WithMultipleEpisodes().Build();
         sut.MatchTvdb(TvdbSeries.Create(1, "Test Series"));
         sut.ClearDomainEvents();
 
@@ -165,6 +165,53 @@ public sealed class TryAddEpisode
 
         // Assert
         sut.DomainEvents.ShouldNotContain(e => e is EpisodeAddedToMatchedProgramEvent);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void WhenSingleEpisodeProgramAndTitleIsBlank_AddsEpisodeTitledWithProgramName(string? title)
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().WithName("Aleinn heima").Build();
+
+        // Act
+        bool result = sut.TryAddEpisode("ep1", new Uri("http://test.com"), title, "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        result.ShouldBeTrue();
+        sut.Episodes.ShouldHaveSingleItem().Title.ShouldBe("Aleinn heima");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void WhenStoredEpisodeHasRealTitleAndIncomingTitleIsBlank_KeepsStoredTitle(string? title)
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Real Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Act
+        bool result = sut.TryAddEpisode("ep1", new Uri("http://test.com"), title, "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        result.ShouldBeFalse();
+        sut.Episodes.ShouldHaveSingleItem().Title.ShouldBe("Real Title");
+    }
+
+    [Fact]
+    public void WhenStoredEpisodeIsTitledWithProgramNameAndRealTitleArrives_ReplacesTitle()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().WithName("Aleinn heima").Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), null, "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Real Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        sut.Episodes.ShouldHaveSingleItem().Title.ShouldBe("Real Title");
     }
 
     [Fact]

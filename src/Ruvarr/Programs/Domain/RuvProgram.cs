@@ -289,23 +289,28 @@ internal sealed partial class RuvProgram
     /// </summary>
     public bool TryAddEpisode(string id, Uri uri, string? title, string description, DateTime firstRun, TimeSpan duration)
     {
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            return false;
-        }
+        bool untitled = string.IsNullOrWhiteSpace(title);
 
         RuvEpisode? existing = _episodes.FirstOrDefault(x => x.RuvId == id);
         if (existing is not null)
         {
-            if (!existing.Title.Equals(title, StringComparison.Ordinal))
+            if (!untitled && !existing.Title.Equals(title, StringComparison.Ordinal))
             {
-                existing.UpdateTitle(title);
+                existing.UpdateTitle(title!);
             }
 
             return false;
         }
 
-        RuvEpisode episode = RuvEpisode.Create(this, id, uri, title, description, firstRun, duration);
+        // RÚV sends no episode title for single-episode programs such as movies.
+        if (untitled && HasMultipleEpisodes)
+        {
+            return false;
+        }
+
+        string episodeTitle = untitled ? Name : title!;
+
+        RuvEpisode episode = RuvEpisode.Create(this, id, uri, episodeTitle, description, firstRun, duration);
         _episodes.Add(episode);
 
         if (Series is not null)

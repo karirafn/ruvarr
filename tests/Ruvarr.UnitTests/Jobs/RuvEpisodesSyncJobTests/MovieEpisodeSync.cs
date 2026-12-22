@@ -26,7 +26,7 @@ public sealed class MovieEpisodeSync
 {
     private const int RuvProgramId = 37530;
     private const string RuvEpisodeId = "37530-1";
-    private const string EpisodeTitle = "Aleinn heima";
+    private const string ProgramName = "Aleinn heima";
     private const int DurationSeconds = 5880;
     private static readonly Uri EpisodeUri = new("https://ruv.is/aleinn-heima-1.m3u8");
     private static readonly DateTime FirstRun = new(2023, 12, 24, 21, 0, 0, DateTimeKind.Utc);
@@ -59,7 +59,7 @@ public sealed class MovieEpisodeSync
             .WithCategories("kvikmyndir")
             .WithEpisodes([new RuvTvEpisodeBuilder()
                 .WithId(RuvEpisodeId)
-                .WithTitle(EpisodeTitle)
+                .WithTitle(null)
                 .WithFile(EpisodeUri)
                 .WithDuration(DurationSeconds)
                 .WithFirstRun(FirstRun)
@@ -84,7 +84,7 @@ public sealed class MovieEpisodeSync
 
     private async Task RunSyncAsync(CancellationToken cancellationToken)
     {
-        _syncQueue.Enqueue(RuvProgramId, EpisodeTitle);
+        _syncQueue.Enqueue(RuvProgramId, ProgramName);
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvEpisodesSyncJob sut = new(
             NullLogger<RuvEpisodesSyncJob>.Instance, _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
@@ -102,7 +102,7 @@ public sealed class MovieEpisodeSync
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).WithMovieCandidate().Build(), cancellationToken);
+        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).WithName(ProgramName).WithMovieCandidate().Build(), cancellationToken);
 
         // Act
         await RunSyncAsync(cancellationToken);
@@ -112,7 +112,7 @@ public sealed class MovieEpisodeSync
         episode.ShouldSatisfyAllConditions(
             () => episode.RuvId.ShouldBe(RuvEpisodeId),
             () => episode.Uri.ShouldBe(EpisodeUri),
-            () => episode.Title.ShouldBe(EpisodeTitle),
+            () => episode.Title.ShouldBe(ProgramName),
             () => episode.Duration.ShouldBe(TimeSpan.FromSeconds(DurationSeconds)),
             () => episode.FirstRun.ShouldBe(FirstRun));
     }
@@ -122,7 +122,7 @@ public sealed class MovieEpisodeSync
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        RuvProgram program = new RuvProgramBuilder().WithRuvId(RuvProgramId).Build();
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(RuvProgramId).WithName(ProgramName).Build();
         program.MatchTmdb(new TmdbMovieBuilder().Build());
         await SeedAsync(program, cancellationToken);
 
@@ -138,7 +138,7 @@ public sealed class MovieEpisodeSync
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).Build(), cancellationToken);
+        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).WithName(ProgramName).Build(), cancellationToken);
 
         // Act
         await RunSyncAsync(cancellationToken);
@@ -153,7 +153,7 @@ public sealed class MovieEpisodeSync
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).WithMovieCandidate().Build(), cancellationToken);
+        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).WithName(ProgramName).WithMovieCandidate().Build(), cancellationToken);
 
         // Act
         await RunSyncAsync(cancellationToken);
