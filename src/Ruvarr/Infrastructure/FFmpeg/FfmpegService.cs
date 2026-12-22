@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Ruvarr.Infrastructure.FFmpeg;
 
 internal sealed class FfmpegService(IConfiguration configuration, ILogger<FfmpegService> logger) : IFfmpegService
@@ -25,45 +23,25 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
             .WithMetadata("title", title)
             .Build();
 
-        ProcessStartInfo psi = CreateProcessStartInfo(argumentList);
-
-        using Process process = new() { StartInfo = psi };
-
         long? estimatedTotalBytes = null;
 
-        process.ErrorDataReceived += (_, e) =>
+        void ReportProgress(string line)
         {
-            if (progress is null || e.Data is null)
+            if (progress is null)
             {
                 return;
             }
 
-            if (estimatedTotalBytes is null)
-            {
-                estimatedTotalBytes = FfmpegStderrParser.TryParseDuration(e.Data);
-            }
+            estimatedTotalBytes ??= FfmpegStderrParser.TryParseDuration(line);
 
-            FfmpegProgressData? data = FfmpegStderrParser.TryParse(e.Data);
+            FfmpegProgressData? data = FfmpegStderrParser.TryParse(line);
             if (data is not null)
             {
                 progress.Report(data with { EstimatedTotalBytes = estimatedTotalBytes });
             }
-        };
-
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        await using (cancellationToken.Register(() =>
-        {
-            try { process.Kill(); }
-#pragma warning disable CA1031 // Process may have already exited
-            catch { /* Process may have already exited */ }
-#pragma warning restore CA1031
-        }))
-        {
-            await process.WaitForExitAsync(cancellationToken);
         }
+
+        await FfmpegProcessRunner.RunAsync(_ffmpegPath, argumentList, ReportProgress, onStdoutLine: null, cancellationToken);
     }
 
     public async Task<TimeSpan?> DetectTrimPointAsync(string filepath, CancellationToken cancellationToken = default)
@@ -76,7 +54,8 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
             .WithNullOutput()
             .Build();
 
-        List<string> stderrLines = await RunProcessCollectingStderrAsync(silenceArgs, cancellationToken);
+        List<string> stderrLines = [];
+        await FfmpegProcessRunner.RunAsync(_ffmpegPath, silenceArgs, stderrLines.Add, onStdoutLine: null, cancellationToken);
 
         double? silenceStart = null;
         double? silenceEnd = null;
@@ -109,7 +88,8 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
             .WithNullOutput()
             .Build();
 
-        List<string> stdoutLines = await RunProcessCollectingStdoutAsync(sceneArgs, cancellationToken);
+        List<string> stdoutLines = [];
+        await FfmpegProcessRunner.RunAsync(_ffmpegPath, sceneArgs, onStderrLine: null, stdoutLines.Add, cancellationToken);
 
         List<(double PtsTime, double SceneScore)> sceneChanges = [];
         double? pendingPtsTime = null;
@@ -149,7 +129,7 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
 
         try
         {
-            await RunProcessAsync(trimArgs, cancellationToken);
+            await FfmpegProcessRunner.RunAsync(_ffmpegPath, trimArgs, onStderrLine: null, onStdoutLine: null, cancellationToken);
             File.Move(tempFilePath, filepath, overwrite: true);
         }
         catch
@@ -180,117 +160,5 @@ internal sealed class FfmpegService(IConfiguration configuration, ILogger<Ffmpeg
         }
 
         return null;
-    }
-
-    private ProcessStartInfo CreateProcessStartInfo(List<string> argumentList)
-    {
-        ProcessStartInfo psi = new()
-        {
-            FileName = _ffmpegPath,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-
-        foreach (string arg in argumentList)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        return psi;
-    }
-
-    private async Task<List<string>> RunProcessCollectingStderrAsync(
-        List<string> argumentList,
-        CancellationToken cancellationToken)
-    {
-        ProcessStartInfo psi = CreateProcessStartInfo(argumentList);
-        using Process process = new() { StartInfo = psi };
-
-        List<string> lines = [];
-
-        process.ErrorDataReceived += (_, e) =>
-        {
-            if (e.Data is not null)
-            {
-                lines.Add(e.Data);
-            }
-        };
-
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        await using (cancellationToken.Register(() =>
-        {
-            try { process.Kill(); }
-#pragma warning disable CA1031 // Process may have already exited
-            catch { /* Process may have already exited */ }
-#pragma warning restore CA1031
-        }))
-        {
-            await process.WaitForExitAsync(cancellationToken);
-        }
-
-        return lines;
-    }
-
-    private async Task<List<string>> RunProcessCollectingStdoutAsync(
-        List<string> argumentList,
-        CancellationToken cancellationToken)
-    {
-        ProcessStartInfo psi = CreateProcessStartInfo(argumentList);
-        using Process process = new() { StartInfo = psi };
-
-        List<string> lines = [];
-
-        process.OutputDataReceived += (_, e) =>
-        {
-            if (e.Data is not null)
-            {
-                lines.Add(e.Data);
-            }
-        };
-
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        await using (cancellationToken.Register(() =>
-        {
-            try { process.Kill(); }
-#pragma warning disable CA1031 // Process may have already exited
-            catch { /* Process may have already exited */ }
-#pragma warning restore CA1031
-        }))
-        {
-            await process.WaitForExitAsync(cancellationToken);
-        }
-
-        return lines;
-    }
-
-    private async Task RunProcessAsync(
-        List<string> argumentList,
-        CancellationToken cancellationToken)
-    {
-        ProcessStartInfo psi = CreateProcessStartInfo(argumentList);
-        using Process process = new() { StartInfo = psi };
-
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        await using (cancellationToken.Register(() =>
-        {
-            try { process.Kill(); }
-#pragma warning disable CA1031 // Process may have already exited
-            catch { /* Process may have already exited */ }
-#pragma warning restore CA1031
-        }))
-        {
-            await process.WaitForExitAsync(cancellationToken);
-        }
     }
 }
