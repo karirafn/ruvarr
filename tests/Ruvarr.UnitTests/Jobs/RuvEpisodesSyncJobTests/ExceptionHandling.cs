@@ -9,6 +9,7 @@ using Quartz;
 using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
+using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
@@ -47,7 +48,7 @@ public sealed class ExceptionHandling
         _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
 
     [Fact]
-    public async Task MarksComplete_WhenSonarrClientThrows()
+    public async Task SyncsRuvEpisodesAndMarksComplete_WhenSonarrClientThrows()
     {
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
@@ -59,6 +60,11 @@ public sealed class ExceptionHandling
         _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("Sonarr unavailable"));
 
+        _ruv.GetProgramAsync(1, Arg.Any<CancellationToken>()).Returns((Result<RuvTvProgram>)new RuvTvProgramBuilder()
+            .WithId(1)
+            .WithEpisodes([new RuvTvEpisodeBuilder().WithId("1-new").WithTitle("Nýr þáttur").Build()])
+            .Build());
+
         _syncQueue.Enqueue(1, program.Name);
         _syncQueue.Items.ShouldHaveSingleItem();
 
@@ -69,5 +75,7 @@ public sealed class ExceptionHandling
 
         // Assert
         _syncQueue.Items.ShouldBeEmpty();
+        (await dbContext.Set<RuvEpisode>().Select(e => e.RuvId).ToListAsync(TestContext.Current.CancellationToken))
+            .ShouldContain("1-new");
     }
 }

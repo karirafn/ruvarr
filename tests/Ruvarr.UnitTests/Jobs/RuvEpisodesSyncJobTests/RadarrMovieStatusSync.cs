@@ -149,6 +149,23 @@ public sealed class RadarrMovieStatusSync
     }
 
     [Fact]
+    public async Task Sync_RefreshesTheRadarrStatusAndQueuesTheMissingMovie_WhenTheSonarrSeriesReadFails()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SeedMatchedProgramAsync(MovieWithStatus(RadarrMovieStatus.NotTracked), cancellationToken);
+        _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>())
+            .Returns(new Result<IReadOnlyList<Series>>(ApiClientErrors.RequestFailed));
+
+        // Act
+        await RunSyncAsync(cancellationToken);
+
+        // Assert
+        (await StoredStatusAsync(cancellationToken)).ShouldBe(RadarrMovieStatus.Missing);
+        (await StoredItemsAsync(cancellationToken)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task Sync_RaisesMovieMissingEvent_OnATransitionIntoMissing()
     {
         // Arrange
