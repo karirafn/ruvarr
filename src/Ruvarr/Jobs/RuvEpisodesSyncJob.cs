@@ -226,7 +226,7 @@ internal sealed class RuvEpisodesSyncJob(
                 RuvEpisode newEpisode = program.Episodes.First(ep => ep.RuvId == e.Id);
                 logger.LogInformation("Added RÚV episode {Episode}", StripNewlines(newEpisode.ToString()));
             }
-            else if (string.IsNullOrWhiteSpace(e.Title))
+            else if (string.IsNullOrWhiteSpace(e.Title) && program.Episodes.All(ep => ep.RuvId != e.Id))
             {
                 logger.LogInformation(
                     "Skipping titleless RÚV episode {EpisodeId} for program {ProgramName}",
