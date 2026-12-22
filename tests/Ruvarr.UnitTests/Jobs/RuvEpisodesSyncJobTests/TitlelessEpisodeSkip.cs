@@ -209,6 +209,64 @@ public sealed class TitlelessEpisodeSkip
         episodes.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task WhenStoredMovieEpisodeIsStillUntitled_DoesNotLogSkip()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        using (RuvarrDbContext seedContext = CreateDbContext())
+        {
+            await seedContext.Database.EnsureCreatedAsync(cancellationToken);
+
+            RuvProgram program = new RuvProgramBuilder()
+                .WithRuvId(RuvProgramId)
+                .WithName(ProgramName)
+                .WithMovieCandidate()
+                .Build();
+
+            seedContext.Set<RuvProgram>().Add(program);
+            await seedContext.SaveChangesAsync(cancellationToken);
+        }
+
+        RuvTvEpisode titlelessEpisode = new RuvTvEpisodeBuilder()
+            .WithId(EpisodeId)
+            .WithTitle(null)
+            .Build();
+
+        RuvTvProgram apiResponse = new RuvTvProgramBuilder()
+            .WithId(RuvProgramId)
+            .WithTitle(ProgramName)
+            .WithMultipleEpisodes(false)
+            .WithEpisodes([titlelessEpisode])
+            .Build();
+
+        _ruv.GetProgramAsync(RuvProgramId, Arg.Any<CancellationToken>())
+            .Returns((Result<RuvTvProgram>)apiResponse);
+
+        _syncQueue.Enqueue(RuvProgramId, ProgramName);
+        using (RuvarrDbContext firstContext = CreateDbContext())
+        {
+            await CreateJob(firstContext, new CapturingLogger<RuvEpisodesSyncJob>()).Execute(_context, cancellationToken);
+        }
+
+        _syncQueue.Enqueue(RuvProgramId, ProgramName);
+        CapturingLogger<RuvEpisodesSyncJob> logger = new();
+
+        using RuvarrDbContext actContext = CreateDbContext();
+        RuvEpisodesSyncJob sut = CreateJob(actContext, logger);
+
+        // Act
+        await sut.Execute(_context, cancellationToken);
+
+        // Assert
+        using RuvarrDbContext assertContext = CreateDbContext();
+        RuvEpisode stored = (await assertContext.Set<RuvEpisode>().ToListAsync(cancellationToken)).ShouldHaveSingleItem();
+        stored.ShouldSatisfyAllConditions(
+            () => stored.Title.ShouldBe(ProgramName),
+            () => logger.Entries.ShouldNotContain(e => e.Message.Contains("Skipping titleless RÚV episode")));
+    }
+
     private sealed class CapturingLogger<T> : ILogger<T>
     {
         public List<(LogLevel LogLevel, string Message)> Entries { get; } = [];

@@ -285,7 +285,9 @@ internal sealed partial class RuvProgram
 
     /// <summary>
     /// Adds a new episode or, when an episode with the same RuvId already exists, updates its title
-    /// if it differs. Returns true only when a new episode is added.
+    /// if it differs. A blank title never overwrites a stored title. A new episode with a blank title takes
+    /// <see cref="Name"/> on a single-episode program and is rejected on a multi-episode one.
+    /// Returns true only when a new episode is added.
     /// </summary>
     public bool TryAddEpisode(string id, Uri uri, string? title, string description, DateTime firstRun, TimeSpan duration)
     {

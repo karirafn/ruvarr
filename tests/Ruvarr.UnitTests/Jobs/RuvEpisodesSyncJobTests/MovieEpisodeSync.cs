@@ -130,7 +130,13 @@ public sealed class MovieEpisodeSync
         await RunSyncAsync(cancellationToken);
 
         // Assert
-        (await StoredEpisodesAsync(cancellationToken)).ShouldHaveSingleItem().RuvId.ShouldBe(RuvEpisodeId);
+        RuvEpisode episode = (await StoredEpisodesAsync(cancellationToken)).ShouldHaveSingleItem();
+        episode.ShouldSatisfyAllConditions(
+            () => episode.RuvId.ShouldBe(RuvEpisodeId),
+            () => episode.Uri.ShouldBe(EpisodeUri),
+            () => episode.Title.ShouldBe(ProgramName),
+            () => episode.Duration.ShouldBe(TimeSpan.FromSeconds(DurationSeconds)),
+            () => episode.FirstRun.ShouldBe(FirstRun));
     }
 
     [Fact]

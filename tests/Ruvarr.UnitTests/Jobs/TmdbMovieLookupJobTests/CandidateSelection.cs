@@ -72,6 +72,27 @@ public sealed class CandidateSelection : IDisposable
     }
 
     [Fact]
+    public async Task SearchesACandidateWhoseEpisodeArrivedUntitled()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithName("Aleinn heima").WithForeignName(null).WithMovieCandidate().Build();
+        program.TryAddEpisode(
+            "ep-1",
+            new Uri("https://example.test/ep"),
+            null,
+            "Description",
+            new DateTime(2025, 12, 20, 20, 0, 0, DateTimeKind.Utc),
+            TimeSpan.FromMinutes(98));
+        await SaveAsync(program);
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        await _tmdb.Received(1).SearchMovieAsync("Aleinn heima", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task LeavesACandidateWithoutAnEpisodeUntouched()
     {
         // Arrange
