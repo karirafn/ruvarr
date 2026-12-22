@@ -177,7 +177,7 @@ public sealed class DownloadAsync
         Stopwatch stopwatch = Stopwatch.StartNew();
         while (stopwatch.Elapsed < TimeSpan.FromSeconds(10))
         {
-            if (!File.Exists($"/proc/{pid}/stat") || (await File.ReadAllTextAsync($"/proc/{pid}/stat")).Contains(") Z ", StringComparison.Ordinal))
+            if (!await IsRunningAsync(pid))
             {
                 return true;
             }
@@ -186,6 +186,20 @@ public sealed class DownloadAsync
         }
 
         return false;
+    }
+
+    private static async Task<bool> IsRunningAsync(int pid)
+    {
+        try
+        {
+            string stat = await File.ReadAllTextAsync($"/proc/{pid}/stat");
+            return !stat.Contains(") Z ", StringComparison.Ordinal);
+        }
+        catch (IOException)
+        {
+            // The /proc entry vanishes once the process is reaped, which can happen mid-read and surfaces as ESRCH.
+            return false;
+        }
     }
 
     private sealed class RecordingProgress : IProgress<FfmpegProgressData>
