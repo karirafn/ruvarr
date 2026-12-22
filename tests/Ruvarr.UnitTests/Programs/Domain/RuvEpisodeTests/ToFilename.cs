@@ -140,4 +140,18 @@ public sealed class ToFilename
         // Assert
         result.ShouldBe(expected);
     }
+
+    [Fact]
+    public void ReturnsNameOnce_WhenUnmatchedEpisodeTitleEqualsProgramName()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithName("Aleinn heima").Build();
+        RuvEpisode sut = new RuvEpisodeBuilder().WithProgram(program).WithTitle("Aleinn heima").Build();
+
+        // Act
+        string result = sut.ToFilename();
+
+        // Assert
+        result.ShouldBe("Aleinn.heima-RUV.mp4");
+    }
 }

@@ -101,7 +101,7 @@ internal sealed class GetNeedsAttentionHandler(
             {
                 string name = x.Kind == DownloadKind.Movie
                     ? $"{x.Episode.Program.Movie!.Name} ({x.Episode.Program.Movie.Year})"
-                    : $"{x.Episode.Program.Name} {x.Episode.SeasonEpisodeLabel ?? x.Episode.Title}";
+                    : x.Episode.DownloadName;
                 return x.Status == DownloadQueueStatus.Exhausted
                     ? (NeedsAttentionItem)new DownloadExhaustedItem(x.Episode.RuvId, name, x.RetryCount)
                     : new DownloadRetryingItem(x.Episode.RuvId, name, x.NextRetryAt);

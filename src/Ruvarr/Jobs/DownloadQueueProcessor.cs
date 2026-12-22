@@ -92,6 +92,7 @@ internal sealed class DownloadQueueProcessor(
                 item.Episode.Program.Name,
                 item.Episode.Title,
                 seasonEpisodeLabel,
+                item.Episode.DownloadName,
                 totalSize: estimate?.EstimatedBytes);
 
             Progress<FfmpegProgressData> progress = new(data => progressNotifier.ReportProgress(data));

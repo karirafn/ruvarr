@@ -10,34 +10,28 @@ internal sealed record ActivitySnapshot(DownloadActivity? Download, SyncActivity
     public static ActivitySnapshot Idle { get; } = new(null, null);
 }
 
-internal abstract record DownloadActivity(ActivityRunId RunId, string ProgramName, string EpisodeLabel)
-{
-    public string Title => $"{ProgramName} {EpisodeLabel}";
-}
+internal abstract record DownloadActivity(ActivityRunId RunId, string Title);
 
 internal sealed record DownloadRunning(
     ActivityRunId RunId,
-    string ProgramName,
-    string EpisodeLabel,
+    string Title,
     long BytesDownloaded,
     long? TotalSize,
     double? RateBytesPerSecond,
-    TimeSpan? EstimatedRemaining) : DownloadActivity(RunId, ProgramName, EpisodeLabel);
+    TimeSpan? EstimatedRemaining) : DownloadActivity(RunId, Title);
 
 internal sealed record DownloadDone(
     ActivityRunId RunId,
-    string ProgramName,
-    string EpisodeLabel,
+    string Title,
     long Size,
-    TimeSpan Duration) : DownloadActivity(RunId, ProgramName, EpisodeLabel);
+    TimeSpan Duration) : DownloadActivity(RunId, Title);
 
 internal sealed record DownloadFailed(
     ActivityRunId RunId,
-    string ProgramName,
-    string EpisodeLabel,
+    string Title,
     DownloadQueueStatus Status,
     DateTime? NextRetryAtUtc,
-    int RetryCount) : DownloadActivity(RunId, ProgramName, EpisodeLabel);
+    int RetryCount) : DownloadActivity(RunId, Title);
 
 internal abstract record SyncActivity(ActivityRunId RunId);
 

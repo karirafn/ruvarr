@@ -103,10 +103,31 @@ internal sealed partial class RuvEpisode
     public override string ToString()
     {
         string? label = SeasonEpisodeLabel;
-        return label is null
-            ? $"{Program.Name} - {Title}"
-            : $"{Program.Name} {label} - {Title}";
+        if (label is not null)
+        {
+            return $"{Program.Name} {label} - {Title}";
+        }
+
+        return RepeatsProgramName(Title) ? Program.Name : $"{Program.Name} - {Title}";
     }
+
+    public string DownloadName
+    {
+        get
+        {
+            if (Program.Movie is { } movie)
+            {
+                return $"{movie.Name} ({movie.Year})";
+            }
+
+            string episodePart = SeasonEpisodeLabel ?? Title;
+            return RepeatsProgramName(episodePart) ? Program.Name : $"{Program.Name} {episodePart}";
+        }
+    }
+
+    private bool RepeatsProgramName(string episodePart) =>
+        string.IsNullOrWhiteSpace(episodePart)
+        || string.Equals(episodePart.Trim(), Program.Name.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public string ToFilename()
     {
@@ -121,12 +142,16 @@ internal sealed partial class RuvEpisode
 
         string namePart = string.IsNullOrWhiteSpace(Program.Series?.Name) ? Program.Name : Program.Series.Name;
         string episodePart = SeasonEpisodeLabel ?? Title;
-        string filename = $"{namePart} {episodePart}"
+        string filename = (RepeatsName(episodePart, namePart) ? namePart : $"{namePart} {episodePart}")
             .Sanitized()
             .Replace(' ', '.');
 
         return $"{filename}-RUV.mp4";
     }
+
+    private static bool RepeatsName(string episodePart, string namePart) =>
+        string.IsNullOrWhiteSpace(episodePart)
+        || string.Equals(episodePart.Trim(), namePart.Trim(), StringComparison.OrdinalIgnoreCase);
 
     public SonarrEpisodeStatus? SonarrStatus => CombineSonarrStatus([.. _tvdbEpisodes.Select(e => e.SonarrStatus)]);
 
