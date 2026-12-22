@@ -114,7 +114,7 @@ internal sealed class ActivityMonitor(
             }
             else
             {
-                _download = DownloadRun.Start(episodeKey, item.Episode.Program.Name, LabelOf(item.Episode), timeProvider.GetUtcNow());
+                _download = DownloadRun.Start(episodeKey, item.Episode.DownloadName, timeProvider.GetUtcNow());
             }
         }
 
@@ -131,9 +131,7 @@ internal sealed class ActivityMonitor(
             {
                 if (_download is not { Phase: DownloadPhase.Running })
                 {
-                    string programName = downloadNotifier.ProgramName ?? string.Empty;
-                    string label = downloadNotifier.SeasonEpisodeLabel ?? downloadNotifier.EpisodeTitle ?? string.Empty;
-                    _download = DownloadRun.Start(episodeKey: null, programName, label, timeProvider.GetUtcNow());
+                    _download = DownloadRun.Start(episodeKey: null, downloadNotifier.DownloadName ?? string.Empty, timeProvider.GetUtcNow());
                 }
 
                 _download.BytesDownloaded = downloadNotifier.BytesDownloaded;
@@ -171,7 +169,7 @@ internal sealed class ActivityMonitor(
             // move-to-completed and Sonarr-import paths fail without clearing it.
             if (_download is null || !_download.Matches(episodeKey))
             {
-                _download = DownloadRun.Start(episodeKey, item.Episode.Program.Name, LabelOf(item.Episode), now);
+                _download = DownloadRun.Start(episodeKey, item.Episode.DownloadName, now);
             }
 
             _download.Phase = DownloadPhase.Failed;
@@ -366,12 +364,12 @@ internal sealed class ActivityMonitor(
         return run?.Phase switch
         {
             DownloadPhase.Running when now - run.StartedAt >= VisibleAfter => new DownloadRunning(
-                run.RunId, run.ProgramName, run.EpisodeLabel, run.BytesDownloaded, run.TotalSize,
+                run.RunId, run.Title, run.BytesDownloaded, run.TotalSize,
                 run.RateBytesPerSecond, run.EstimatedRemaining),
             DownloadPhase.Done when run.EndedAt - run.StartedAt >= VisibleAfter && now - run.EndedAt < DoneWindow => new DownloadDone(
-                run.RunId, run.ProgramName, run.EpisodeLabel, run.BytesDownloaded, run.EndedAt!.Value - run.StartedAt),
+                run.RunId, run.Title, run.BytesDownloaded, run.EndedAt!.Value - run.StartedAt),
             DownloadPhase.Failed => new DownloadFailed(
-                run.RunId, run.ProgramName, run.EpisodeLabel, run.FailedStatus, run.NextRetryAtUtc, run.RetryCount),
+                run.RunId, run.Title, run.FailedStatus, run.NextRetryAtUtc, run.RetryCount),
             _ => null,
         };
     }
@@ -411,8 +409,6 @@ internal sealed class ActivityMonitor(
         };
     }
 
-    private static string LabelOf(RuvEpisode episode) => episode.SeasonEpisodeLabel ?? episode.Title;
-
     private async Task WatchAsync<TEvent>(IAsyncEnumerable<TEvent> events, Action<TEvent> handle, CancellationToken cancellationToken)
         where TEvent : class
     {
@@ -447,12 +443,11 @@ internal sealed class ActivityMonitor(
 
     private sealed class DownloadRun
     {
-        private DownloadRun(ActivityRunId runId, string? episodeKey, string programName, string episodeLabel, DateTimeOffset startedAt)
+        private DownloadRun(ActivityRunId runId, string? episodeKey, string title, DateTimeOffset startedAt)
         {
             RunId = runId;
             EpisodeKey = episodeKey;
-            ProgramName = programName;
-            EpisodeLabel = episodeLabel;
+            Title = title;
             StartedAt = startedAt;
         }
 
@@ -460,9 +455,7 @@ internal sealed class ActivityMonitor(
 
         public string? EpisodeKey { get; set; }
 
-        public string ProgramName { get; }
-
-        public string EpisodeLabel { get; }
+        public string Title { get; }
 
         public DateTimeOffset StartedAt { get; }
 
@@ -484,8 +477,8 @@ internal sealed class ActivityMonitor(
 
         public int RetryCount { get; set; }
 
-        public static DownloadRun Start(string? episodeKey, string programName, string episodeLabel, DateTimeOffset now) =>
-            new(new ActivityRunId($"download-{Guid.NewGuid():N}"), episodeKey, programName, episodeLabel, now);
+        public static DownloadRun Start(string? episodeKey, string title, DateTimeOffset now) =>
+            new(new ActivityRunId($"download-{Guid.NewGuid():N}"), episodeKey, title, now);
 
         public bool Matches(string episodeKey) => EpisodeKey is null || EpisodeKey == episodeKey;
     }

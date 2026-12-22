@@ -41,7 +41,7 @@ public sealed class DownloadProgressNotifierTests
         DownloadProgressNotifier sut = CreateSut();
 
         // Act
-        sut.StartDownload("Show A", "Episode 1", "S01E01", null);
+        sut.StartDownload("Show A", "Episode 1", "S01E01", "Show A", null);
 
         // Assert
         sut.IsDownloading.ShouldBeTrue();
@@ -57,7 +57,7 @@ public sealed class DownloadProgressNotifierTests
         DownloadProgressNotifier sut = CreateSut();
 
         // Act
-        sut.StartDownload("Show A", "Episode 1", null, null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
 
         // Assert
         _broadcaster.Received(1).Publish(Arg.Any<DownloadProgressUpdatedEvent>());
@@ -68,7 +68,7 @@ public sealed class DownloadProgressNotifierTests
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
 
         // Act
         sut.ReportProgress(new FfmpegProgressData(1024 * 1024, TimeSpan.FromSeconds(10)));
@@ -82,7 +82,7 @@ public sealed class DownloadProgressNotifierTests
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", "S01E01", null);
+        sut.StartDownload("Show A", "Episode 1", "S01E01", "Show A", null);
         sut.ReportProgress(new FfmpegProgressData(1024, TimeSpan.FromSeconds(1)));
 
         // Act
@@ -103,7 +103,7 @@ public sealed class DownloadProgressNotifierTests
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
 
         // Act
         sut.FailDownload();
@@ -118,7 +118,7 @@ public sealed class DownloadProgressNotifierTests
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
         sut.ReportProgress(new FfmpegProgressData(1024, TimeSpan.FromSeconds(1)));
 
         // Act & Assert
@@ -130,7 +130,7 @@ public sealed class DownloadProgressNotifierTests
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
 
         sut.ReportProgress(new FfmpegProgressData(0, TimeSpan.FromSeconds(0)));
         AdvanceTime(TimeSpan.FromSeconds(1));
@@ -149,7 +149,7 @@ public sealed class DownloadProgressNotifierTests
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, totalSize: null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", totalSize: null);
         sut.ReportProgress(new FfmpegProgressData(0, TimeSpan.FromSeconds(0)));
         AdvanceTime(TimeSpan.FromSeconds(1));
         sut.ReportProgress(new FfmpegProgressData(1024, TimeSpan.FromSeconds(1)));
@@ -164,7 +164,7 @@ public sealed class DownloadProgressNotifierTests
         // Arrange
         long totalSize = 10 * 1024 * 1024;
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, totalSize: totalSize);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", totalSize: totalSize);
 
         sut.ReportProgress(new FfmpegProgressData(0, TimeSpan.FromSeconds(0)));
         AdvanceTime(TimeSpan.FromSeconds(1));
@@ -200,7 +200,7 @@ public sealed class DownloadProgressNotifierTests
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
         sut.SetStatistics(null, completedLast7Days: 3, failedCount: 1);
-        sut.StartDownload("Show A", "Episode 1", null, null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
 
         // Act
         sut.CompleteDownload();
@@ -214,7 +214,7 @@ public sealed class DownloadProgressNotifierTests
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, totalSize: 10_000_000);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", totalSize: 10_000_000);
 
         // Act
         sut.ReportProgress(new FfmpegProgressData(1_000_000, TimeSpan.FromSeconds(5), EstimatedTotalBytes: 6_000_000));

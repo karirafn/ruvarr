@@ -367,4 +367,54 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
         DownloadFailed failed = await ActivityHarness.WaitForAsync(() => _sut.Current.Download as DownloadFailed);
         failed.Status.ShouldBe(DownloadQueueStatus.Exhausted);
     }
+
+    [Fact]
+    public void MovieDownload_IsTitledWithNameAndYear_FromQueueStart()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithName("Aleinn heima").WithMovieCandidate().Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithName("Home Alone").WithYear(1990).Build());
+        RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).WithTitle("Aleinn heima").Build();
+
+        // Act
+        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), totalSize: null);
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _sut.Current.Download.ShouldNotBeNull().Title.ShouldBe("Home Alone (1990)");
+    }
+
+    [Fact]
+    public void MovieDownload_IsTitledWithNameAndYear_WhenProgressArrivesFirst()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithName("Aleinn heima").WithMovieCandidate().Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithName("Home Alone").WithYear(1990).Build());
+        RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).WithTitle("Aleinn heima").Build();
+
+        // Act
+        _h.Downloads.StartDownload(program.Name, episode.Title, null, episode.DownloadName, totalSize: null);
+        _h.Monitor.OnDownloadProgress();
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _sut.Current.Download.ShouldNotBeNull().Title.ShouldBe("Home Alone (1990)");
+    }
+
+    [Fact]
+    public void MovieDownload_IsTitledWithNameAndYear_WhenItFailsWithoutARun()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithName("Aleinn heima").WithMovieCandidate().Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithName("Home Alone").WithYear(1990).Build());
+        RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).WithTitle("Aleinn heima").Build();
+        DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(episode).Build();
+        item.MarkFailed("ffmpeg failed");
+
+        // Act
+        _sut.OnDownloadFailed(item);
+
+        // Assert
+        _sut.Current.Download.ShouldNotBeNull().Title.ShouldBe("Home Alone (1990)");
+    }
 }

@@ -69,7 +69,7 @@ internal sealed class ActivityHarness : IAsyncDisposable
     public void StartDownload(DownloadQueueItem item, long? totalSize)
     {
         Monitor.OnDownloadStarted(item);
-        Downloads.StartDownload(item.Episode.Program.Name, item.Episode.Title, item.Episode.SeasonEpisodeLabel, totalSize);
+        Downloads.StartDownload(item.Episode.Program.Name, item.Episode.Title, item.Episode.SeasonEpisodeLabel, item.Episode.DownloadName, totalSize);
         Monitor.OnDownloadProgress();
     }
 

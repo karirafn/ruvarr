@@ -17,6 +17,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
     private string? _programName;
     private string? _episodeTitle;
     private string? _seasonEpisodeLabel;
+    private string? _downloadName;
     private long _bytesDownloaded;
     private long? _totalSize;
     private DateTimeOffset? _lastDownloadedAt;
@@ -41,6 +42,11 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
     public string? SeasonEpisodeLabel
     {
         get { lock (_lock) { return _seasonEpisodeLabel; } }
+    }
+
+    public string? DownloadName
+    {
+        get { lock (_lock) { return _downloadName; } }
     }
 
     public long BytesDownloaded
@@ -109,7 +115,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
 
     public void StartDownload(
         string programName, string episodeTitle, string? seasonEpisodeLabel,
-        long? totalSize)
+        string downloadName, long? totalSize)
     {
         lock (_lock)
         {
@@ -117,6 +123,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
             _programName = programName;
             _episodeTitle = episodeTitle;
             _seasonEpisodeLabel = seasonEpisodeLabel;
+            _downloadName = downloadName;
             _totalSize = totalSize;
             _bytesDownloaded = 0;
             _bufferIndex = 0;
@@ -153,6 +160,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
             _programName = null;
             _episodeTitle = null;
             _seasonEpisodeLabel = null;
+            _downloadName = null;
             _bytesDownloaded = 0;
             _totalSize = null;
             _bufferIndex = 0;
@@ -171,6 +179,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
             _programName = null;
             _episodeTitle = null;
             _seasonEpisodeLabel = null;
+            _downloadName = null;
             _bytesDownloaded = 0;
             _totalSize = null;
             _bufferIndex = 0;
