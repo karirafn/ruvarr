@@ -287,6 +287,133 @@ public sealed class SaveSettingsHandlerTests(IntegrationTestFactory factory)
     }
 
     [Fact]
+    public async Task DeletesProgramsForNewlyIgnoredProgramTitlesWithIcelandicLetters()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope arrangeScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext arrangeContext = arrangeScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        ISettingsStore store = arrangeScope.ServiceProvider.GetRequiredService<ISettingsStore>();
+
+        await store.SaveAsync(store.Current with { IgnoredPrograms = [] }, cancellationToken);
+
+        arrangeContext.Set<RuvProgram>().Add(RuvProgram.Create(1, "RUV", "Krakkafréttir", null, multipleEpisodes: true));
+        arrangeContext.Set<RuvProgram>().Add(RuvProgram.Create(2, "RUV2", "Krakkafréttir", null, multipleEpisodes: true));
+        await arrangeContext.SaveChangesAsync(cancellationToken);
+
+        SaveSettingsCommand command = new(
+            new Uri("http://localhost:8989"),
+            "apikey",
+            "tvdbkey",
+            "tmdbkey",
+            "tv",
+            "movies",
+            [],
+            ["Krakkafréttir"],
+            null,
+            "");
+
+        // Act
+        await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
+        IRequestHandler<SaveSettingsCommand> handler =
+            actScope.ServiceProvider.GetRequiredService<IRequestHandler<SaveSettingsCommand>>();
+        RuvarrResult result = await handler.Handle(command, cancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+
+        await using AsyncServiceScope verifyScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext verifyContext = verifyScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        int count = await verifyContext.Set<RuvProgram>().CountAsync(cancellationToken);
+        count.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task DeletesProgramsForNewlyIgnoredProgramTitlesWithIcelandicLettersCaseInsensitive()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope arrangeScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext arrangeContext = arrangeScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        ISettingsStore store = arrangeScope.ServiceProvider.GetRequiredService<ISettingsStore>();
+
+        await store.SaveAsync(store.Current with { IgnoredPrograms = [] }, cancellationToken);
+
+        arrangeContext.Set<RuvProgram>().Add(RuvProgram.Create(1, "RUV", "Ævintýri", null, multipleEpisodes: true));
+        await arrangeContext.SaveChangesAsync(cancellationToken);
+
+        SaveSettingsCommand command = new(
+            new Uri("http://localhost:8989"),
+            "apikey",
+            "tvdbkey",
+            "tmdbkey",
+            "tv",
+            "movies",
+            [],
+            ["ævintýri"],
+            null,
+            "");
+
+        // Act
+        await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
+        IRequestHandler<SaveSettingsCommand> handler =
+            actScope.ServiceProvider.GetRequiredService<IRequestHandler<SaveSettingsCommand>>();
+        RuvarrResult result = await handler.Handle(command, cancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+
+        await using AsyncServiceScope verifyScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext verifyContext = verifyScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        int count = await verifyContext.Set<RuvProgram>().CountAsync(cancellationToken);
+        count.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task DoesNotDeleteProgramsWhoseTitleDiffersOnlyByAccent()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope arrangeScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext arrangeContext = arrangeScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        ISettingsStore store = arrangeScope.ServiceProvider.GetRequiredService<ISettingsStore>();
+
+        await store.SaveAsync(store.Current with { IgnoredPrograms = [] }, cancellationToken);
+
+        arrangeContext.Set<RuvProgram>().Add(RuvProgram.Create(1, "RUV", "Krakkafréttir", null, multipleEpisodes: true));
+        await arrangeContext.SaveChangesAsync(cancellationToken);
+
+        SaveSettingsCommand command = new(
+            new Uri("http://localhost:8989"),
+            "apikey",
+            "tvdbkey",
+            "tmdbkey",
+            "tv",
+            "movies",
+            [],
+            ["Krakkafrettir"],
+            null,
+            "");
+
+        // Act
+        await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
+        IRequestHandler<SaveSettingsCommand> handler =
+            actScope.ServiceProvider.GetRequiredService<IRequestHandler<SaveSettingsCommand>>();
+        RuvarrResult result = await handler.Handle(command, cancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+
+        await using AsyncServiceScope verifyScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext verifyContext = verifyScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        int count = await verifyContext.Set<RuvProgram>().CountAsync(cancellationToken);
+        count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task DoesNotDeleteProgramsForPreviouslyIgnoredProgramTitles()
     {
         // Arrange

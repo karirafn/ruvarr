@@ -121,14 +121,23 @@ internal sealed class SaveSettingsHandler(ISettingsStore store, ISchedulerFactor
 
         if (newlyIgnoredPrograms.Count > 0)
         {
-            List<string> upperIgnoredPrograms = [.. newlyIgnoredPrograms.Select(p => p.ToUpperInvariant())];
-#pragma warning disable CA1304, CA1311 // ToUpper() is translated to SQL UPPER() — culture is irrelevant
-            List<RuvProgram> titlePrograms = await dbContext.Set<RuvProgram>()
+            HashSet<string> ignoredTitles = new(newlyIgnoredPrograms, StringComparer.OrdinalIgnoreCase);
+
+            // SQLite UPPER() only folds ASCII, so titles are compared in .NET.
+            var storedTitles = await dbContext.Set<RuvProgram>()
                 .IgnoreAutoIncludes()
-                .Where(p => upperIgnoredPrograms.Contains(p.Name.ToUpper()))
+                .Select(p => new { p.RuvId, p.Name })
                 .ToListAsync(cancellationToken);
-#pragma warning restore CA1304, CA1311
-            programsToDelete.AddRange(titlePrograms);
+            List<int> matchingIds = [.. storedTitles.Where(p => ignoredTitles.Contains(p.Name)).Select(p => p.RuvId)];
+
+            if (matchingIds.Count > 0)
+            {
+                List<RuvProgram> titlePrograms = await dbContext.Set<RuvProgram>()
+                    .IgnoreAutoIncludes()
+                    .Where(p => matchingIds.Contains(p.RuvId))
+                    .ToListAsync(cancellationToken);
+                programsToDelete.AddRange(titlePrograms);
+            }
         }
 
         if (programsToDelete.Count > 0)
