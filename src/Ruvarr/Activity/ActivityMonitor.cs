@@ -126,7 +126,7 @@ internal sealed class ActivityMonitor(
         lock (_lock)
         {
             // Only a start ends a failure: progress events arrive on their own reader thread and
-            // can trail the failure, and some failure paths leave IsDownloading set.
+            // can trail the failure.
             if (downloadNotifier.IsDownloading && _download is not { Phase: DownloadPhase.Failed })
             {
                 if (_download is not { Phase: DownloadPhase.Running })
@@ -165,8 +165,7 @@ internal sealed class ActivityMonitor(
             DateTimeOffset now = timeProvider.GetUtcNow();
             string episodeKey = item.Episode.RuvId;
 
-            // A failure ends the run even when the notifier still reports a download: the
-            // move-to-completed and Sonarr-import paths fail without clearing it.
+            // A failure ends the run whatever the notifier reports.
             if (_download is null || !_download.Matches(episodeKey))
             {
                 _download = DownloadRun.Start(episodeKey, item.Episode.DownloadName, now);
