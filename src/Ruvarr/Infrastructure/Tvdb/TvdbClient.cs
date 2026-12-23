@@ -69,14 +69,14 @@ internal sealed class TvdbClient(ILogger<TvdbClient> logger, HttpClient client) 
 
             if (nextPageResult.IsFailure)
             {
-                break;
+                return null;
             }
 
             SeriesResponse nextPage = nextPageResult.FromResult();
 
             if (nextPage.Data is null)
             {
-                break;
+                return null;
             }
 
             allEpisodes.AddRange(nextPage.Data.Episodes);

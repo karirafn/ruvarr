@@ -71,6 +71,11 @@ internal sealed class RuvProgramRefreshJob(
         List<RuvTvProgram> featuredPrograms = featured?.Panels.SelectMany(x => x.Programs).ToList() ?? [];
         logger.LogDebug("Found {Count} featured RÚV programs", featuredPrograms.Count);
 
+        if (kidsCategory is null && featured is null)
+        {
+            throw new InvalidOperationException("RÚV's program lists could not be read: both the featured and the KrakkaRÚV list requests failed.");
+        }
+
         List<RuvTvProgram> combinedPrograms = [.. featuredPrograms, .. kidsPrograms];
         logger.LogDebug("Found {Count} total RÚV programs", combinedPrograms.Count);
 
