@@ -71,7 +71,7 @@ internal sealed class SonarrImporter(
             }
 
             ManualImportFile? file = manualImportResult.FromResult()
-                .FirstOrDefault(x => x.Path.EndsWith(fileName, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(x => string.Equals(Path.GetFileName(x.Path), fileName, StringComparison.OrdinalIgnoreCase));
             if (file is null)
             {
                 MarkMissingFromScan(item, settings, fileName);
