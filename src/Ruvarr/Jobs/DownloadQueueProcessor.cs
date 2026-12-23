@@ -139,6 +139,7 @@ internal sealed class DownloadQueueProcessor(
             {
                 logger.LogError(ex, "Failed to move {FileName} to completed directory for {Episode}", fileName, item.Episode.ToString());
                 item.MarkFailed("Failed to move file to completed directory");
+                progressNotifier.FailDownload();
                 await dbContext.SaveChangesAsync(outcomeWrite);
                 return;
             }

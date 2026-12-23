@@ -317,6 +317,7 @@ public sealed class FilePlacement : IDisposable
         await File.WriteAllTextAsync(completedDir, "blocker", TestContext.Current.CancellationToken);
 
         DownloadQueueProcessor sut = CreateJob(dbContext);
+        int failedCountBefore = _progressNotifier.FailedCount;
 
         // Act
         await sut.Execute(_context, TestContext.Current.CancellationToken);
@@ -324,6 +325,8 @@ public sealed class FilePlacement : IDisposable
         // Assert
         item.Status.ShouldBe(DownloadQueueStatus.Failed);
         item.FailureReason.ShouldBe("Failed to move file to completed directory");
+        _progressNotifier.IsDownloading.ShouldBeFalse();
+        _progressNotifier.FailedCount.ShouldBe(failedCountBefore + 1);
 
         // Incomplete file must still be on disk (not deleted on move failure)
         string incompleteDir = _settings.ResolvedIncompleteDirectory;
