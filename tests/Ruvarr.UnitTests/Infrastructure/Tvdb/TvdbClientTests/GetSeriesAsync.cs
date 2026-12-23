@@ -195,6 +195,56 @@ public sealed class GetSeriesAsync
     }
 
     [Fact]
+    public async Task WhenALaterPageFails_ReturnsNull()
+    {
+        // Arrange
+        const string Series = """{"id":10,"name":"Long Series","slug":"long-series","image":"http://example.com/img.jpg","nameTranslations":[],"overviewTranslations":[],"episodes":[],"aliases":[],"firstAired":"2000-01-01","lastAired":"2024-01-01","nextAired":"","score":0,"status":{"id":1,"name":"Continuing","recordType":"series","keepUpdated":true},"originalCountry":"us","originalLanguage":"eng","isOrderRandomized":false,"lastUpdated":"2024-01-01","averageRuntime":22,"overview":"","year":"2000"}""";
+        string page0Body = "{\"status\":\"success\",\"data\":{\"series\":" + Series + ",\"episodes\":[]},\"links\":{\"self\":\"http://example.com\",\"next\":\"http://example.com?page=1\",\"total_items\":2,\"page_size\":1}}";
+        // PagedHandler answers an unknown page with a response whose data is null.
+        Dictionary<int, string> pageResponses = new() { [0] = page0Body };
+        using HttpClient httpClient = CreatePagedHttpClient(HttpStatusCode.OK, pageResponses);
+        TvdbClient sut = new(NullLogger<TvdbClient>.Instance, httpClient);
+
+        // Act
+        SeriesData? result = await sut.GetSeriesAsync(10, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeNull();
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "Handler is disposed by HttpClient via disposeHandler: true")]
+    public async Task WhenALaterPageIsRejectedByThePipeline_ReturnsNull()
+    {
+        // Arrange
+        const string Series = """{"id":10,"name":"Long Series","slug":"long-series","image":"http://example.com/img.jpg","nameTranslations":[],"overviewTranslations":[],"episodes":[],"aliases":[],"firstAired":"2000-01-01","lastAired":"2024-01-01","nextAired":"","score":0,"status":{"id":1,"name":"Continuing","recordType":"series","keepUpdated":true},"originalCountry":"us","originalLanguage":"eng","isOrderRandomized":false,"lastUpdated":"2024-01-01","averageRuntime":22,"overview":"","year":"2000"}""";
+        string page0Body = "{\"status\":\"success\",\"data\":{\"series\":" + Series + ",\"episodes\":[]},\"links\":{\"self\":\"http://example.com\",\"next\":\"http://example.com?page=1\",\"total_items\":2,\"page_size\":1}}";
+        using HttpClient httpClient = new(new RejectingLaterPagesHandler(page0Body), disposeHandler: true)
+        {
+            BaseAddress = new Uri("http://tvdb.localhost")
+        };
+        TvdbClient sut = new(NullLogger<TvdbClient>.Instance, httpClient);
+
+        // Act
+        SeriesData? result = await sut.GetSeriesAsync(10, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeNull();
+    }
+
+    private sealed class RejectingLaterPagesHandler(string page0Body) : HttpMessageHandler
+    {
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The response is disposed by the HttpClient that receives it")]
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            request.RequestUri!.Query.Contains("page=0", StringComparison.Ordinal)
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(page0Body, Encoding.UTF8, "application/json")
+                })
+                : Task.FromException<HttpResponseMessage>(new Polly.Timeout.TimeoutRejectedException("timeout"));
+    }
+
+    [Fact]
     public async Task WhenLinksNextIsNull_MakesExactlyOneRequest()
     {
         // Arrange

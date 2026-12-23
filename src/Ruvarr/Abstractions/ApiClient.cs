@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using Polly;
+
 namespace Ruvarr.Abstractions;
 
 internal abstract class ApiClient(ILogger logger, HttpClient httpClient)
@@ -57,6 +59,11 @@ internal abstract class ApiClient(ILogger logger, HttpClient httpClient)
             logger.LogError(ex, "GET {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
             return ApiClientErrors.RequestFailed;
         }
+        catch (ExecutionRejectedException ex)
+        {
+            logger.LogError(ex, "GET {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
+            return ApiClientErrors.RequestFailed;
+        }
     }
 
     protected async Task<Result<IReadOnlyList<TResponse>>> GetMany<TResponse>(
@@ -96,6 +103,11 @@ internal abstract class ApiClient(ILogger logger, HttpClient httpClient)
             logger.LogError(ex, "GET {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
             return ApiClientErrors.RequestFailed;
         }
+        catch (ExecutionRejectedException ex)
+        {
+            logger.LogError(ex, "GET {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
+            return ApiClientErrors.RequestFailed;
+        }
     }
 
     protected async Task PostAsync<T>(string path, T body, CancellationToken cancellationToken)
@@ -117,6 +129,10 @@ internal abstract class ApiClient(ILogger logger, HttpClient httpClient)
             logger.LogWarning(ex, "POST {Path} timed out.", path);
         }
         catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "POST {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
+        }
+        catch (ExecutionRejectedException ex)
         {
             logger.LogError(ex, "POST {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
         }
@@ -147,6 +163,11 @@ internal abstract class ApiClient(ILogger logger, HttpClient httpClient)
             return default;
         }
         catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "POST {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
+            return default;
+        }
+        catch (ExecutionRejectedException ex)
         {
             logger.LogError(ex, "POST {Path} failed: Reason: {Message}", path, SanitizeAndTruncate(ex.Message));
             return default;
@@ -184,6 +205,11 @@ internal abstract class ApiClient(ILogger logger, HttpClient httpClient)
             return ApiClientErrors.RequestFailed;
         }
         catch (HttpRequestException ex)
+        {
+            logger.LogError(ex, "{Method} {Path} failed: Reason: {Message}", method, path, SanitizeAndTruncate(ex.Message));
+            return ApiClientErrors.RequestFailed;
+        }
+        catch (ExecutionRejectedException ex)
         {
             logger.LogError(ex, "{Method} {Path} failed: Reason: {Message}", method, path, SanitizeAndTruncate(ex.Message));
             return ApiClientErrors.RequestFailed;
