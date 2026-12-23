@@ -86,9 +86,9 @@ The app will be available at `http://localhost:8080`.
 1. Copy `unraid/ruvarr.xml` to `/boot/config/plugins/dockerMan/templates-user/my-ruvarr.xml`.
 2. Docker tab → Add Container → Template `ruvarr` → Apply.
 3. For updates, either use the Docker tab's "check for updates" or install the "Auto Update Applications" plugin from Apps.
-4. To pin a specific build, change the Repository tag from `main` to a commit SHA. A SHA tag exists for every published image.
+4. To pin a specific build, change the Repository tag from `main` to a commit SHA. A SHA tag exists for every published image. A SHA tag names the code version, not an exact image: it can be rebuilt on newer base packages by the weekly rebuild. To get an exact image, pin the digest instead: `ghcr.io/karirafn/ruvarr@sha256:<digest>`.
 
-`ghcr.io/karirafn/ruvarr:main` is published nightly at 00:00 UTC, and only when files that go into the image changed. Running the "nightly-image" workflow from the Actions tab (`workflow_dispatch`) publishes immediately, subject to the same change check.
+`ghcr.io/karirafn/ruvarr:main` is published nightly at 00:00 UTC, and only when files that go into the image changed. It is also rebuilt without the build cache every Sunday at 01:00 UTC, so security updates to the .NET base image and FFmpeg arrive without a code change. Running the "nightly-image" workflow from the Actions tab (`workflow_dispatch`) publishes subject to the same change check, unless the `refresh_base` input is on, which forces a rebuild without the cache.
 
 ## Configuration
 

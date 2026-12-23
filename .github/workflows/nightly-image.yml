@@ -3,7 +3,17 @@ name: nightly-image
 on:
   schedule:
     - cron: '0 0 * * *'
+    - cron: '0 1 * * 0'
   workflow_dispatch:
+    inputs:
+      refresh_base:
+        description: Rebuild without the cache to pick up base image updates
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 env:
   # Paths that go into the image. Must change when the Dockerfile's COPY lines do.
@@ -12,6 +22,10 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+
+    env:
+      # Must match the weekly cron line above; github.event.schedule holds the line that started the run.
+      REFRESH_BASE: ${{ github.event.schedule == '0 1 * * 0' || inputs.refresh_base == true }}
 
     permissions:
       contents: read
@@ -33,6 +47,11 @@ jobs:
     - name: Check for image changes
       id: check
       run: |
+        if [ "$REFRESH_BASE" = "true" ]; then
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "rebuilt without the cache to pick up base image updates (refresh_base)" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
         R=$(docker buildx imagetools inspect ghcr.io/karirafn/ruvarr:main --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}' 2>/dev/null || true)
         # An unpublished or unlabelled image prints nothing or "<no value>".
         if [ "$R" = "<no value>" ]; then R=""; fi
@@ -54,6 +73,8 @@ jobs:
         file: Dockerfile
         build-args: GIT_SHA=${{ github.sha }}
         push: true
+        pull: ${{ env.REFRESH_BASE == 'true' }}
+        no-cache: ${{ env.REFRESH_BASE == 'true' }}
         tags: |
           ghcr.io/karirafn/ruvarr:${{ github.sha }}
           ghcr.io/karirafn/ruvarr:main
