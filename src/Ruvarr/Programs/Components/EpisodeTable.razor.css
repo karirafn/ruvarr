@@ -8,7 +8,7 @@
 
 @media (max-width: 640px) {
     /* The movie table has four short columns and fits a phone, so only the episode table becomes cards:
-       title, then season, episode, Sonarr status, date and length, then description, then actions. */
+       title, then season, episode, date and length, then description, then the Library status beside the actions. */
     .episodes-table:not(.episodes-table--movie),
     .episodes-table:not(.episodes-table--movie) tbody {
         display: block;
@@ -35,8 +35,7 @@
         font-size: var(--text-sm);
     }
 
-    .episodes-table:not(.episodes-table--movie) td:empty,
-    .episodes-table:not(.episodes-table--movie) td:has(> .unmatched-dash) {
+    .episodes-table:not(.episodes-table--movie) td:empty {
         display: none;
     }
 
@@ -56,9 +55,21 @@
         font-weight: 600;
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(7),
-    .episodes-table:not(.episodes-table--movie) td:nth-child(8) {
+    .episodes-table:not(.episodes-table--movie) td:nth-child(7) {
         flex: 1 0 100%;
+        order: 8;
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:nth-child(3) {
+        order: 9;
+        flex: 1 1 auto;
+        text-align: start;
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:nth-child(8) {
+        order: 10;
+        flex: 0 0 auto;
+        margin-inline-start: auto;
     }
 
     .episodes-table:not(.episodes-table--movie) .copy-button {
@@ -67,5 +78,25 @@
 
     .episodes-table:not(.episodes-table--movie) .row-actions {
         gap: var(--space-3);
+    }
+
+    /* The status words share a phone-width row with three other columns: they take the width the
+       date and length leave, at the card text size, and the icon keeps its size when they wrap. */
+    .episodes-table--movie th,
+    .episodes-table--movie td {
+        padding-inline: var(--space-2);
+    }
+
+    .episodes-table--movie td:nth-child(-n + 2) {
+        white-space: nowrap;
+    }
+
+    .episodes-table--movie td:nth-child(3) {
+        inline-size: 100%;
+        font-size: var(--text-sm);
+    }
+
+    .episodes-table--movie td:nth-child(3) ::deep .icon {
+        flex-shrink: 0;
     }
 }

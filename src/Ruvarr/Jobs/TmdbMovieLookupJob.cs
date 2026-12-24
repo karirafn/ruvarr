@@ -129,7 +129,7 @@ internal sealed class TmdbMovieLookupJob(
             return;
         }
 
-        Result<RadarrMovieStatus> status = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
+        Result<RadarrMovieLookup> status = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
 
         if (status.IsFailure)
         {

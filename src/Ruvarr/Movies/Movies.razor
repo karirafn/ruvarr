@@ -301,7 +301,7 @@ else
 
     // The query knows which episode downloads; ActivityMonitor knows how far. Ruvarr runs one download at a time.
     private LibraryStatusView? WithPercent(LibraryStatusView? status) =>
-        status is { Status: LibraryStatus.Downloading } ? status with { Percent = _percent } : status;
+        status?.WithPercent(_percent);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
     private async Task OpenMatchDialog(MovieSummary movie)

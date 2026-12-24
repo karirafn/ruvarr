@@ -19,6 +19,8 @@ namespace Ruvarr.UnitTests.Programs.ProgramDetailTests;
 
 public sealed class MovieHeader : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
+
     private const int ProgramRuvId = 42;
 
     private readonly List<EpisodeSummary> _episodes = [];
@@ -29,6 +31,7 @@ public sealed class MovieHeader : BunitContext
     public MovieHeader()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
 
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster
@@ -63,7 +66,7 @@ public sealed class MovieHeader : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private void GivenProgram(bool isMovieCandidate, int? tmdbMovieId, string? tmdbTitle, int? tmdbYear, RadarrMovieStatus? radarrStatus) =>
+    private void GivenProgram(bool isMovieCandidate, int? tmdbMovieId, string? tmdbTitle, int? tmdbYear, RadarrMovieStatus? radarrStatus, LibraryStatusView? libraryStatus = null) =>
         _programHandler
             .Handle(Arg.Any<GetProgramQuery>(), Arg.Any<CancellationToken>())
             .Returns(new ProgramSummary(
@@ -90,16 +93,17 @@ public sealed class MovieHeader : BunitContext
                 TmdbMovieId: tmdbMovieId,
                 TmdbTitle: tmdbTitle,
                 TmdbYear: tmdbYear,
-                RadarrStatus: radarrStatus));
+                RadarrStatus: radarrStatus,
+                LibraryStatus: libraryStatus));
 
     private IRenderedComponent<ProgramDetail> RenderDetail() =>
         Render<ProgramDetail>(parameters => parameters.Add(p => p.RuvId, ProgramRuvId));
 
     [Fact]
-    public void ShowsTitleTmdbBadgeRuvBadgeRadarrPillAndFixMatchForAMatchedMovie()
+    public void ShowsTitleTmdbBadgeRuvBadgeStatusAndFixMatchForAMatchedMovie()
     {
         // Arrange
-        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Missing);
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Missing, new LibraryStatusView(LibraryStatus.Missing));
 
         // Act
         IRenderedComponent<ProgramDetail> cut = RenderDetail();
@@ -109,7 +113,7 @@ public sealed class MovieHeader : BunitContext
         meta.TextContent.ShouldContain("The Family Stone (2005)");
         cut.Find("a[data-brand=\"tmdb\"]").GetAttribute("href").ShouldBe("https://www.themoviedb.org/movie/771");
         cut.Find("a[data-brand=\"ruv\"]").ShouldNotBeNull();
-        meta.QuerySelector(".status-pill--waiting")!.TextContent.ShouldBe("Missing");
+        meta.QuerySelector(".library-status")!.GetAttribute("title").ShouldBe("Missing");
         meta.TextContent.ShouldContain("Fix Match");
     }
 
@@ -158,36 +162,65 @@ public sealed class MovieHeader : BunitContext
     }
 
     [Fact]
-    public void EpisodeTableShowsAiredLengthRadarrAndDownloadColumns()
+    public void EpisodeTableShowsAiredLengthStatusAndDownloadColumns()
     {
         // Arrange
-        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded);
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded, new LibraryStatusView(LibraryStatus.InLibrary));
         _episodes.Add(new EpisodeSummary("Stone", "E1", "d", [], new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc), null, TimeSpan.FromMinutes(99), null));
 
         // Act
         IRenderedComponent<ProgramDetail> cut = RenderDetail();
 
         // Assert
-        cut.FindAll(".episodes-table th").Select(th => th.TextContent.Trim()).ShouldBe(["Aired", "Length", "Radarr", "Actions"]);
+        cut.FindAll(".episodes-table th").Select(th => th.TextContent.Trim()).ShouldBe(["Aired", "Length", "Status", "Actions"]);
         cut.Find(".episodes-table td.col-date").TextContent.ShouldBe("2025-12-20");
-        cut.Find(".episodes-table .status-pill--done").TextContent.ShouldBe("Downloaded");
+        cut.Find(".episodes-table .library-status").GetAttribute("title").ShouldBe("In library");
         cut.Find(".episodes-table button[title=Download]").ShouldNotBeNull();
     }
 
     [Fact]
-    public void RadarrColumnAndHeaderPillShowDashWhenRadarrIsNotConfigured()
+    public void HeaderShowsTheMovieStatusWithItsWords_InPlaceOfThePill()
     {
         // Arrange
-        _settings.Current.Returns(RuvarrSettings.Empty);
-        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded);
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded, new LibraryStatusView(LibraryStatus.InLibraryViaRuvarr));
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        IElement badge = cut.Find(".series-meta .library-status");
+        badge.GetAttribute("title").ShouldBe("In library · via Ruvarr");
+        badge.ClassList.ShouldContain("library-status--words");
+        cut.FindAll(".status-pill").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void HeaderAndTableShowNoStatus_WhenTheProgramHasNone()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded, libraryStatus: null);
         _episodes.Add(new EpisodeSummary("Stone", "E1", "d", [], new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc), null, TimeSpan.FromMinutes(99), null));
 
         // Act
         IRenderedComponent<ProgramDetail> cut = RenderDetail();
 
         // Assert
-        cut.FindAll(".series-meta .status-pill").ShouldBeEmpty();
-        cut.Find(".episodes-table .unmatched-dash").TextContent.ShouldBe("—");
+        cut.FindAll(".library-status").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void MovieRow_OffersRetry_ForAFailedDownloadOfAnotherProgramMatchedToTheMovie()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Missing, new LibraryStatusView(LibraryStatus.Failed, RetryEpisodeRuvId: "other-program-episode"));
+        _episodes.Add(new EpisodeSummary("Stone", "E1", "d", [], new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc), null, TimeSpan.FromMinutes(99), null));
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".episodes-table button[title=Retry]").Count.ShouldBe(1);
+        cut.FindAll(".episodes-table button[title=Download]").ShouldBeEmpty();
     }
 
     private static string[] HeaderButtonLabels(IRenderedComponent<ProgramDetail> cut) =>
@@ -262,5 +295,11 @@ public sealed class MovieHeader : BunitContext
         cut.WaitForAssertion(() =>
             cut.Find(".radarr-add-title").TextContent.Trim().ShouldBe("Add The Family Stone (2005) to Radarr"));
         JSInterop.VerifyInvoke("showDialog");
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

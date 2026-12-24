@@ -68,6 +68,9 @@ internal sealed class AddProgramToSonarrHandler(
             return SonarrErrors.AddSeriesFailed;
         }
 
+        program.Series.UpdateSonarrTitleSlug(result.TitleSlug);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
         return RuvarrResult.Success;
     }
 }

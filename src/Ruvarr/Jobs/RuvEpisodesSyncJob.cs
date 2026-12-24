@@ -237,6 +237,7 @@ internal sealed class RuvEpisodesSyncJob(
             if (program.Series is not null)
             {
                 await UpdateSonarrStatusAsync(program, program.Series.TvdbId, sonarrSeries.Series, cancellationToken);
+                program.Series.UpdateSonarrTitleSlug(sonarrSeries.Series.FirstOrDefault(x => x.TvdbId == program.Series.TvdbId)?.TitleSlug);
             }
 
             program.SetMonitoredStatus(program.Series is not null && sonarrSeries.MonitoredTvdbIds.Contains(program.Series.TvdbId));
@@ -267,7 +268,7 @@ internal sealed class RuvEpisodesSyncJob(
 
     private async Task UpdateRadarrStatusAsync(TmdbMovie movie, CancellationToken cancellationToken)
     {
-        Result<RadarrMovieStatus> statusResult = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
+        Result<RadarrMovieLookup> statusResult = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
 
         if (statusResult.IsFailure)
         {

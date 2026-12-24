@@ -28,7 +28,7 @@ public sealed class RadarrMovieStatusLookupTests
         _radarr.GetMissingMoviesAsync(Arg.Any<CancellationToken>())
             .Returns(new Result<IReadOnlyCollection<RadarrMovie>>(movies));
 
-    private Task<Result<RadarrMovieStatus>> LookUpAsync() =>
+    private Task<Result<RadarrMovieLookup>> LookUpAsync() =>
         _radarr.GetMovieStatusAsync(TmdbId, TestContext.Current.CancellationToken);
 
     [Fact]
@@ -38,10 +38,10 @@ public sealed class RadarrMovieStatusLookupTests
         GivenMovies();
 
         // Act
-        Result<RadarrMovieStatus> result = await LookUpAsync();
+        Result<RadarrMovieLookup> result = await LookUpAsync();
 
         // Assert
-        result.FromResult().ShouldBe(RadarrMovieStatus.NotTracked);
+        result.FromResult().Status.ShouldBe(RadarrMovieStatus.NotTracked);
     }
 
     [Fact]
@@ -52,10 +52,10 @@ public sealed class RadarrMovieStatusLookupTests
         GivenMissing(Movie());
 
         // Act
-        Result<RadarrMovieStatus> result = await LookUpAsync();
+        Result<RadarrMovieLookup> result = await LookUpAsync();
 
         // Assert
-        result.FromResult().ShouldBe(RadarrMovieStatus.Downloaded);
+        result.FromResult().Status.ShouldBe(RadarrMovieStatus.Downloaded);
     }
 
     [Fact]
@@ -66,10 +66,10 @@ public sealed class RadarrMovieStatusLookupTests
         GivenMissing(Movie(tmdbId: 5), Movie());
 
         // Act
-        Result<RadarrMovieStatus> result = await LookUpAsync();
+        Result<RadarrMovieLookup> result = await LookUpAsync();
 
         // Assert
-        result.FromResult().ShouldBe(RadarrMovieStatus.Missing);
+        result.FromResult().Status.ShouldBe(RadarrMovieStatus.Missing);
     }
 
     [Fact]
@@ -80,10 +80,10 @@ public sealed class RadarrMovieStatusLookupTests
         GivenMissing(Movie(tmdbId: 5));
 
         // Act
-        Result<RadarrMovieStatus> result = await LookUpAsync();
+        Result<RadarrMovieLookup> result = await LookUpAsync();
 
         // Assert
-        result.FromResult().ShouldBe(RadarrMovieStatus.NotTracked);
+        result.FromResult().Status.ShouldBe(RadarrMovieStatus.NotTracked);
     }
 
     [Theory]
@@ -96,10 +96,40 @@ public sealed class RadarrMovieStatusLookupTests
         GivenMissing(Movie());
 
         // Act
-        Result<RadarrMovieStatus> result = await LookUpAsync();
+        Result<RadarrMovieLookup> result = await LookUpAsync();
 
         // Assert
-        result.FromResult().ShouldBe(RadarrMovieStatus.NotTracked);
+        result.FromResult().Status.ShouldBe(RadarrMovieStatus.NotTracked);
+    }
+
+    [Fact]
+    public async Task MovieAbsentFromRadarr_IsNotInRadarr()
+    {
+        // Arrange
+        GivenMovies(Movie(tmdbId: 5));
+
+        // Act
+        Result<RadarrMovieLookup> result = await LookUpAsync();
+
+        // Assert
+        result.FromResult().IsInRadarr.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    public async Task MovieRadarrHolds_IsInRadarr_WhetherOrNotMonitoredOrDownloaded(bool hasFile, bool monitored, bool isAvailable)
+    {
+        // Arrange
+        GivenMovies(Movie(hasFile: hasFile, monitored: monitored, isAvailable: isAvailable));
+
+        // Act
+        Result<RadarrMovieLookup> result = await LookUpAsync();
+
+        // Assert
+        result.FromResult().IsInRadarr.ShouldBeTrue();
     }
 
     [Fact]
@@ -110,7 +140,7 @@ public sealed class RadarrMovieStatusLookupTests
             .Returns(new Result<IReadOnlyList<RadarrMovie>>(ApiClientErrors.RequestFailed));
 
         // Act
-        Result<RadarrMovieStatus> result = await LookUpAsync();
+        Result<RadarrMovieLookup> result = await LookUpAsync();
 
         // Assert
         result.Error.ShouldBe(ApiClientErrors.RequestFailed);
@@ -125,7 +155,7 @@ public sealed class RadarrMovieStatusLookupTests
             .Returns(new Result<IReadOnlyCollection<RadarrMovie>>(ApiClientErrors.RequestFailed));
 
         // Act
-        Result<RadarrMovieStatus> result = await LookUpAsync();
+        Result<RadarrMovieLookup> result = await LookUpAsync();
 
         // Assert
         result.Error.ShouldBe(ApiClientErrors.RequestFailed);

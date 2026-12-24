@@ -54,7 +54,7 @@ public sealed class MovieMissingEventHandlerTests(IntegrationTestFactory factory
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Act
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Assert
@@ -80,7 +80,7 @@ public sealed class MovieMissingEventHandlerTests(IntegrationTestFactory factory
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Act
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Assert
@@ -100,7 +100,7 @@ public sealed class MovieMissingEventHandlerTests(IntegrationTestFactory factory
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Act
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Assert
@@ -119,7 +119,7 @@ public sealed class MovieMissingEventHandlerTests(IntegrationTestFactory factory
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Act
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         await dbContext.SaveChangesAsync(cancellationToken);
 
         // Assert

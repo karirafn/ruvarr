@@ -234,6 +234,34 @@ public sealed class Handle
     }
 
     [Fact]
+    public async Task StoresTheSonarrTitleSlugOfTheAddedSeries()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithName("Test Program").Build();
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(12345).Build());
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(CancellationToken.None);
+
+        _sonarrClient.GetRootFoldersAsync(Arg.Any<CancellationToken>())
+            .Returns(new[] { new RootFolder(1, "/tv") });
+        _sonarrClient.GetQualityProfilesAsync(Arg.Any<CancellationToken>())
+            .Returns(new[] { new QualityProfile(1, "HD-1080p") });
+        _sonarrClient.AddSeriesAsync(Arg.Any<AddSeriesRequest>(), Arg.Any<CancellationToken>())
+            .Returns(CreateSonarrSeries(42, 12345) with { TitleSlug = "radherrann" });
+
+        AddProgramToSonarrHandler sut = CreateHandler(dbContext);
+
+        // Act
+        await sut.Handle(new AddProgramToSonarrCommand(1, 1, "/tv"), CancellationToken.None);
+
+        // Assert
+        dbContext.ChangeTracker.Clear();
+        TvdbSeries stored = await dbContext.Set<TvdbSeries>().SingleAsync(CancellationToken.None);
+        stored.SonarrTitleSlug.ShouldBe("radherrann");
+    }
+
+    [Fact]
     public async Task SendsCorrectRequestToSonarrUsingEntityValues()
     {
         // Arrange

@@ -8,4 +8,5 @@ public sealed record EpisodeSummary(
     DateTime FirstRun,
     Uri? RuvUrl,
     TimeSpan Duration,
-    SonarrEpisodeStatus? SonarrStatus);
+    SonarrEpisodeStatus? SonarrStatus,
+    LibraryStatusView? LibraryStatus = null);

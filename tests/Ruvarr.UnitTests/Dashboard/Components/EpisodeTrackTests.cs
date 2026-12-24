@@ -5,7 +5,7 @@ using Bunit;
 using Ruvarr.Abstractions;
 using Ruvarr.Activity;
 using Ruvarr.Dashboard.Components;
-using Ruvarr.Dashboard.Queries.GetShowsFeed;
+using Ruvarr.Contracts;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Testing.Builders;
@@ -26,16 +26,19 @@ public sealed class EpisodeTrackTests : BunitContext
     }
 
     [Theory]
-    [InlineData(EpisodeProgress.AlreadyInSonarr, "already in Sonarr")]
-    [InlineData(EpisodeProgress.ViaRuvarr, "via Ruvarr")]
-    [InlineData(EpisodeProgress.WaitingForSonarr, "waiting for Sonarr")]
-    [InlineData(EpisodeProgress.DownloadFailed, "download failed")]
-    [InlineData(EpisodeProgress.NotMatched, "not matched")]
-    [InlineData(EpisodeProgress.Downloading, "downloading")]
-    public void LabelsTheTrack_AsAnImageWithTheSameText(EpisodeProgress progress, string label)
+    [InlineData(LibraryStatus.InLibrary, "In library")]
+    [InlineData(LibraryStatus.InLibraryViaRuvarr, "In library · via Ruvarr")]
+    [InlineData(LibraryStatus.Pending, "Pending")]
+    [InlineData(LibraryStatus.Importing, "Importing")]
+    [InlineData(LibraryStatus.Missing, "Missing")]
+    [InlineData(LibraryStatus.NotTracked, "Not tracked")]
+    [InlineData(LibraryStatus.Failed, "Failed")]
+    [InlineData(LibraryStatus.Exhausted, "Failed")]
+    [InlineData(LibraryStatus.Downloading, "Downloading")]
+    public void LabelsTheTrack_AsAnImageWithTheSameText(LibraryStatus status, string label)
     {
         // Act
-        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Progress, progress));
+        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, new LibraryStatusView(status)));
 
         // Assert
         IElement track = cut.Find(".track");
@@ -45,10 +48,39 @@ public sealed class EpisodeTrackTests : BunitContext
     }
 
     [Fact]
-    public void TurnsTheGapRed_WhenTheDownloadFailed()
+    public void ReadsNotMatched_WhenThereIsNoStatus()
     {
         // Act
-        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Progress, EpisodeProgress.DownloadFailed));
+        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, null));
+
+        // Assert
+        cut.Find(".track").ClassList.ShouldContain("track--notmatched");
+        cut.Find(".track").GetAttribute("aria-label").ShouldBe("Not matched");
+        cut.Find(".track__label").TextContent.ShouldBe("Not matched");
+    }
+
+    [Theory]
+    [InlineData(LibraryStatus.Missing)]
+    [InlineData(LibraryStatus.NotTracked)]
+    [InlineData(LibraryStatus.Pending)]
+    [InlineData(LibraryStatus.Importing)]
+    public void DrawsTheTrackAsNotYetInTheLibrary(LibraryStatus status)
+    {
+        // Act
+        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, new LibraryStatusView(status)));
+
+        // Assert
+        cut.FindAll(".track__dot--in").Count.ShouldBe(0);
+        cut.FindAll(".track__seg--todo").Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(LibraryStatus.Failed)]
+    [InlineData(LibraryStatus.Exhausted)]
+    public void TurnsTheGapRed_WhenTheDownloadFailed(LibraryStatus status)
+    {
+        // Act
+        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, new LibraryStatusView(status)));
 
         // Assert
         cut.FindAll(".track__seg--failed").Count.ShouldBe(1);
@@ -60,8 +92,8 @@ public sealed class EpisodeTrackTests : BunitContext
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
         _h.StartDownload(item, totalSize: 1000);
-        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Progress, EpisodeProgress.Downloading));
-        cut.Find(".track").GetAttribute("aria-label").ShouldBe("downloading");
+        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, new LibraryStatusView(LibraryStatus.Downloading)));
+        cut.Find(".track").GetAttribute("aria-label").ShouldBe("Downloading");
 
         // Act
         _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.Zero));
@@ -71,7 +103,7 @@ public sealed class EpisodeTrackTests : BunitContext
         // Assert
         cut.WaitForAssertion(() =>
         {
-            cut.Find(".track").GetAttribute("aria-label").ShouldBe("downloading 42%");
+            cut.Find(".track").GetAttribute("aria-label").ShouldBe("Downloading 42%");
             cut.Find(".track__seg--fill").GetAttribute("style")!.ShouldContain("--track-fill: 42%");
         }, TimeSpan.FromSeconds(10));
     }

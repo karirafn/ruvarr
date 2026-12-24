@@ -19,6 +19,8 @@ namespace Ruvarr.UnitTests.Programs.ProgramDetailTests;
 
 public sealed class PageTitleTests : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
+
     private const int ProgramRuvId = 42;
 
     private readonly List<EpisodeSummary> _episodes = [];
@@ -29,6 +31,7 @@ public sealed class PageTitleTests : BunitContext
     public PageTitleTests()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
 
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster
@@ -137,5 +140,11 @@ public sealed class PageTitleTests : BunitContext
 
         // Assert
         head.WaitForAssertion(() => head.Find("title").TextContent.ShouldBe("Program not found · Ruvarr"));
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

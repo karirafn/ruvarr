@@ -8,6 +8,8 @@ using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs;
+using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
+using Ruvarr.Programs.Commands.DownloadEpisode;
 using Ruvarr.Programs.Commands.RefreshProgram;
 using Ruvarr.Programs.Queries.GetProgram;
 using Ruvarr.Programs.Queries.GetProgramEpisodes;
@@ -18,6 +20,8 @@ namespace Ruvarr.UnitTests.Programs.ProgramDetailTests;
 
 public sealed class SonarrColumn : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
+
     private const int ProgramRuvId = 42;
 
     private readonly List<EpisodeSummary> _episodes = [];
@@ -25,6 +29,7 @@ public sealed class SonarrColumn : BunitContext
     public SonarrColumn()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
 
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster
@@ -93,9 +98,12 @@ public sealed class SonarrColumn : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private void GivenEpisode(SonarrEpisodeStatus? status)
+    private readonly IRequestHandler<DownloadEpisodeCommand> _downloadHandler = Substitute.For<IRequestHandler<DownloadEpisodeCommand>>();
+    private readonly IRequestHandler<RetryDownloadQueueItemCommand> _retryHandler = Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>();
+
+    private void GivenEpisode(SonarrEpisodeStatus? sonarr, LibraryStatusView? status = null)
     {
-        IReadOnlyList<TvdbEpisodeSummary> matches = status is SonarrEpisodeStatus linkStatus
+        IReadOnlyList<TvdbEpisodeSummary> matches = sonarr is SonarrEpisodeStatus linkStatus
             ? [new TvdbEpisodeSummary(100, 1, 1, linkStatus, false, null)]
             : [];
 
@@ -107,101 +115,155 @@ public sealed class SonarrColumn : BunitContext
             FirstRun: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             RuvUrl: null,
             Duration: TimeSpan.FromMinutes(30),
-            SonarrStatus: status));
+            SonarrStatus: sonarr,
+            LibraryStatus: status));
     }
 
-    private IElement RenderSonarrCell()
+    private IRenderedComponent<ProgramDetail> RenderDetail()
     {
-        IRenderedComponent<ProgramDetail> cut = Render<ProgramDetail>(parameters =>
-            parameters.Add(p => p.RuvId, ProgramRuvId));
-        return cut.Find(".episodes-table tbody tr td:nth-child(3)");
+        Services.AddTransient(_ => _downloadHandler);
+        Services.AddTransient(_ => _retryHandler);
+        return Render<ProgramDetail>(parameters => parameters.Add(p => p.RuvId, ProgramRuvId));
     }
+
+    private IElement RenderStatusCell() => RenderDetail().Find(".episodes-table tbody tr td:nth-child(3)");
 
     [Fact]
-    public void Header_PlacesSonarrColumnAfterEpisode()
+    public void Header_PlacesStatusColumnAfterEpisode()
     {
         // Arrange
-        GivenEpisode(SonarrEpisodeStatus.Downloaded);
+        GivenEpisode(SonarrEpisodeStatus.Downloaded, new LibraryStatusView(LibraryStatus.InLibrary));
 
         // Act
-        IRenderedComponent<ProgramDetail> cut = Render<ProgramDetail>(parameters =>
-            parameters.Add(p => p.RuvId, ProgramRuvId));
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
 
         // Assert
         IReadOnlyList<string> headers = [.. cut.FindAll(".episodes-table thead th").Select(th => th.TextContent.Trim())];
-        headers.Take(3).ShouldBe(["Season", "Episode", "Sonarr"]);
+        headers.Take(3).ShouldBe(["Season", "Episode", "Status"]);
         cut.FindAll(".episodes-table thead th:not([scope='col'])").ShouldBeEmpty();
     }
 
-    [Fact]
-    public void Downloaded_RendersDownloadedIcon()
+    [Theory]
+    [InlineData(LibraryStatus.InLibrary, "In library")]
+    [InlineData(LibraryStatus.InLibraryViaRuvarr, "In library · via Ruvarr")]
+    [InlineData(LibraryStatus.Missing, "Missing")]
+    [InlineData(LibraryStatus.NotTracked, "Not tracked")]
+    [InlineData(LibraryStatus.Pending, "Pending")]
+    public void StatusCell_ShowsTheEpisodesLibraryStatus_AsIconWithTitleAndLabel(LibraryStatus status, string words)
     {
         // Arrange
-        GivenEpisode(SonarrEpisodeStatus.Downloaded);
+        GivenEpisode(SonarrEpisodeStatus.Downloaded, new LibraryStatusView(status));
 
         // Act
-        IElement cell = RenderSonarrCell();
+        IElement cell = RenderStatusCell();
 
         // Assert
-        cell.QuerySelector("span[title='Downloaded in Sonarr'] svg.icon--downloaded[aria-label='Downloaded in Sonarr']").ShouldNotBeNull();
+        cell.QuerySelector(".library-status")!.GetAttribute("title").ShouldBe(words);
+        (cell.QuerySelector("svg[aria-label]")?.GetAttribute("aria-label") ?? cell.QuerySelector(".library-status__text")!.TextContent).ShouldBe(words);
     }
 
     [Fact]
-    public void Missing_RendersMissingIcon()
+    public void StatusCell_IsEmpty_ForAnUnmatchedEpisodeWithoutDownloadItems()
     {
         // Arrange
-        GivenEpisode(SonarrEpisodeStatus.Missing);
+        GivenEpisode(sonarr: null);
 
         // Act
-        IElement cell = RenderSonarrCell();
+        IElement cell = RenderStatusCell();
 
         // Assert
-        cell.QuerySelector("span[title='Missing in Sonarr'] svg.icon--missing[aria-label='Missing in Sonarr']").ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void NotTracked_RendersDashWithAccessibleText()
-    {
-        // Arrange
-        GivenEpisode(SonarrEpisodeStatus.NotTracked);
-
-        // Act
-        IElement cell = RenderSonarrCell();
-
-        // Assert
-        IElement dash = cell.QuerySelector("span.unmatched-dash[title='Not tracked by Sonarr']").ShouldNotBeNull();
-        dash.QuerySelector("span[aria-hidden='true']")!.TextContent.ShouldBe("—");
-        dash.QuerySelector("span.visually-hidden")!.TextContent.ShouldBe("Not tracked by Sonarr");
-    }
-
-    [Fact]
-    public void Unmatched_RendersEmptyCell()
-    {
-        // Arrange
-        GivenEpisode(status: null);
-
-        // Act
-        IElement cell = RenderSonarrCell();
-
-        // Assert
-        cell.TextContent.Trim().ShouldBeEmpty();
         cell.Children.ShouldBeEmpty();
+        cell.TextContent.Trim().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void StatusCell_ShowsTheDownloadsStatus_ForAnUnmatchedEpisodeWithADownloadItem()
+    {
+        // Arrange
+        GivenEpisode(sonarr: null, new LibraryStatusView(LibraryStatus.Pending));
+
+        // Act
+        IElement cell = RenderStatusCell();
+
+        // Assert
+        cell.QuerySelector(".library-status")!.GetAttribute("title").ShouldBe("Pending");
     }
 
     [Theory]
-    [InlineData(SonarrEpisodeStatus.Downloaded)]
-    [InlineData(SonarrEpisodeStatus.Missing)]
-    [InlineData(SonarrEpisodeStatus.NotTracked)]
-    public void Download_IsOfferedWhateverTheStatus(SonarrEpisodeStatus status)
+    [InlineData(LibraryStatus.Failed, "Retry")]
+    [InlineData(LibraryStatus.Exhausted, "Retry")]
+    [InlineData(LibraryStatus.Pending, null)]
+    [InlineData(LibraryStatus.Downloading, null)]
+    [InlineData(LibraryStatus.Importing, null)]
+    [InlineData(LibraryStatus.InLibrary, "Download")]
+    [InlineData(LibraryStatus.InLibraryViaRuvarr, "Download")]
+    [InlineData(LibraryStatus.Missing, "Download")]
+    [InlineData(LibraryStatus.NotTracked, "Download")]
+    public void RowButton_FollowsTheLibraryStatus(LibraryStatus status, string? expectedTitle)
     {
         // Arrange
-        GivenEpisode(status);
+        GivenEpisode(SonarrEpisodeStatus.Missing, new LibraryStatusView(status, RetryEpisodeRuvId: status is LibraryStatus.Failed or LibraryStatus.Exhausted ? "ep1" : null));
 
         // Act
-        IRenderedComponent<ProgramDetail> cut = Render<ProgramDetail>(parameters =>
-            parameters.Add(p => p.RuvId, ProgramRuvId));
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".row-actions button[title='Download'], .row-actions button[title='Retry']")
+            .Select(b => b.GetAttribute("title")).ToArray()
+            .ShouldBe(expectedTitle is null ? [] : [expectedTitle]);
+    }
+
+    [Fact]
+    public void RowButton_IsDownload_ForAnEpisodeWithNoStatus()
+    {
+        // Arrange
+        GivenEpisode(sonarr: null);
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
 
         // Assert
         cut.FindAll("button[title='Download']").Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Retry_RetriesTheItemsEpisode_AndReloadsTheStatus()
+    {
+        // Arrange
+        GivenEpisode(SonarrEpisodeStatus.Missing, new LibraryStatusView(LibraryStatus.Failed, RetryEpisodeRuvId: "ep1"));
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+        _episodes.Clear();
+        GivenEpisode(SonarrEpisodeStatus.Missing, new LibraryStatusView(LibraryStatus.Pending));
+
+        // Act
+        cut.Find("button[title='Retry']").Click();
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find(".library-status").GetAttribute("title").ShouldBe("Pending"));
+        _retryHandler.Received(1).Handle(Arg.Is<RetryDownloadQueueItemCommand>(c => c.EpisodeRuvId == "ep1"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Download_ShowsPendingWithNoButton_OnceTheItemExists()
+    {
+        // Arrange
+        GivenEpisode(SonarrEpisodeStatus.Missing, new LibraryStatusView(LibraryStatus.Missing));
+        _downloadHandler.Handle(Arg.Any<DownloadEpisodeCommand>(), Arg.Any<CancellationToken>()).Returns(RuvarrResult.Success);
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+        _episodes.Clear();
+        GivenEpisode(SonarrEpisodeStatus.Missing, new LibraryStatusView(LibraryStatus.Pending));
+
+        // Act
+        cut.Find("button[title='Download']").Click();
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find(".library-status").GetAttribute("title").ShouldBe("Pending"));
+        cut.FindAll(".row-actions button[title='Download']").ShouldBeEmpty();
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

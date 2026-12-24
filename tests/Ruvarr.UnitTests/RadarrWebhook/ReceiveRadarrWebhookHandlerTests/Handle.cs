@@ -62,7 +62,7 @@ public sealed class Handle : IDisposable
     private async Task SeedMovieAsync(RadarrMovieStatus status = RadarrMovieStatus.NotTracked)
     {
         TmdbMovie movie = new TmdbMovieBuilder().WithId(TmdbId).Build();
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
         movie.ClearDomainEvents();
         _dbContext.Add(movie);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -95,6 +95,22 @@ public sealed class Handle : IDisposable
         // Assert
         result.IsSuccess.ShouldBeTrue();
         (await StoredStatusAsync()).ShouldBe(RadarrMovieStatus.Downloaded);
+    }
+
+    [Fact]
+    public async Task StoresThatRadarrNoLongerHoldsTheMovie_AfterMovieDelete()
+    {
+        // Arrange
+        await SeedMovieAsync(RadarrMovieStatus.Downloaded);
+        GivenRadarrHolds();
+
+        // Act
+        await CreateSut().Handle(Delivery("MovieDelete"), TestContext.Current.CancellationToken);
+
+        // Assert
+        _dbContext.ChangeTracker.Clear();
+        TmdbMovie movie = await _dbContext.Set<TmdbMovie>().SingleAsync(m => m.TmdbId == TmdbId, TestContext.Current.CancellationToken);
+        movie.IsInRadarr.ShouldBeFalse();
     }
 
     [Fact]

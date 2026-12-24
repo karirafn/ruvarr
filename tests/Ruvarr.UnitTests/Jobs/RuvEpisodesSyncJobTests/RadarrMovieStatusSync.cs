@@ -96,7 +96,7 @@ public sealed class RadarrMovieStatusSync
     private static TmdbMovie MovieWithStatus(RadarrMovieStatus status)
     {
         TmdbMovie movie = new TmdbMovieBuilder().WithId(TmdbId).Build();
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
         movie.ClearDomainEvents();
         return movie;
     }
@@ -125,6 +125,12 @@ public sealed class RadarrMovieStatusSync
     {
         using RuvarrDbContext assertContext = CreateDbContext();
         return (await assertContext.Set<TmdbMovie>().SingleAsync(cancellationToken)).RadarrStatus;
+    }
+
+    private async Task<bool> StoredIsInRadarrAsync(CancellationToken cancellationToken)
+    {
+        using RuvarrDbContext assertContext = CreateDbContext();
+        return (await assertContext.Set<TmdbMovie>().SingleAsync(cancellationToken)).IsInRadarr;
     }
 
     private async Task<List<DownloadQueueItem>> StoredItemsAsync(CancellationToken cancellationToken)
@@ -192,6 +198,55 @@ public sealed class RadarrMovieStatusSync
 
         // Assert
         (await StoredStatusAsync(cancellationToken)).ShouldBe(RadarrMovieStatus.Downloaded);
+    }
+
+    [Fact]
+    public async Task Sync_StoresThatRadarrHoldsTheMovie_WhenItIsUnmonitored()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        TmdbMovie movie = new TmdbMovieBuilder().WithId(TmdbId).Build();
+        await SeedMatchedProgramAsync(movie, cancellationToken);
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>())
+            .Returns(new Result<IReadOnlyList<RadarrMovie>>([new RadarrMovie(12, TmdbId, HasFile: false, Monitored: false, IsAvailable: true)]));
+
+        // Act
+        await RunSyncAsync(cancellationToken);
+
+        // Assert
+        (await StoredStatusAsync(cancellationToken)).ShouldBe(RadarrMovieStatus.NotTracked);
+        (await StoredIsInRadarrAsync(cancellationToken)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Sync_StoresThatRadarrDoesNotHoldTheMovie_WhenRadarrLacksIt()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SeedMatchedProgramAsync(MovieWithStatus(RadarrMovieStatus.NotTracked), cancellationToken);
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>())
+            .Returns(new Result<IReadOnlyList<RadarrMovie>>([]));
+
+        // Act
+        await RunSyncAsync(cancellationToken);
+
+        // Assert
+        (await StoredIsInRadarrAsync(cancellationToken)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Sync_KeepsWhetherRadarrHoldsTheMovie_WhenTheRadarrReadFails()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SeedMatchedProgramAsync(MovieWithStatus(RadarrMovieStatus.Downloaded), cancellationToken);
+        GivenRadarrReadFails();
+
+        // Act
+        await RunSyncAsync(cancellationToken);
+
+        // Assert
+        (await StoredIsInRadarrAsync(cancellationToken)).ShouldBeTrue();
     }
 
     [Fact]

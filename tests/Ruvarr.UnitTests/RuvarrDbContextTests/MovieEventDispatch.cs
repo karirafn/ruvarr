@@ -26,7 +26,7 @@ public sealed class MovieEventDispatch
         RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
         TmdbMovie movie = new TmdbMovieBuilder().Build();
         dbContext.Set<TmdbMovie>().Add(movie);
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
 
         // Act
         await dbContext.SaveChangesAsync(cancellationToken);

@@ -3,10 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
 
 namespace Ruvarr.Programs.Queries.GetProgram;
 
-internal sealed class GetProgramHandler(RuvarrDbContext dbContext) : IRequestHandler<GetProgramQuery, ProgramSummary?>
+internal sealed class GetProgramHandler(RuvarrDbContext dbContext, ISettingsStore settingsStore) : IRequestHandler<GetProgramQuery, ProgramSummary?>
 {
     public async Task<ProgramSummary?> Handle(GetProgramQuery request, CancellationToken cancellationToken)
     {
@@ -25,6 +26,7 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext) : IRequestHan
                 SeriesName = x.Series!.Name,
                 SeriesSlug = x.Series.Slug,
                 SeriesTvdbId = (int?)x.Series.TvdbId,
+                SeriesSonarrTitleSlug = x.Series.SonarrTitleSlug,
                 HasSeries = x.Series != null,
                 x.ImageUrl,
                 x.Description,
@@ -37,6 +39,7 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext) : IRequestHan
                 TmdbTitle = x.Movie.Name,
                 TmdbYear = (int?)x.Movie.Year,
                 MovieRadarrStatus = (RadarrMovieStatus?)x.Movie.RadarrStatus,
+                MovieIsInRadarr = (bool?)x.Movie.IsInRadarr,
                 x.ManualSeasons,
                 x.IsMovieCandidate,
                 LatestEpisodeDuration = x.Episodes
@@ -54,6 +57,12 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext) : IRequestHan
         ParsedSeason? parsedSeason = RuvProgram.ParseSeason(projected.Name, projected.ForeignName);
         EpisodeMatchStatus matchStatus = DeriveEpisodeMatchStatus(
             projected.HasSeries, projected.HasAnyEpisodes, projected.AllEpisodesMatched, projected.AnyEpisodeMatched);
+
+        RuvarrSettings settings = settingsStore.Current;
+        bool isMovie = projected.HasMovie || projected.IsMovieCandidate;
+        LibraryStatusView? libraryStatus = isMovie && settings.IsRadarrConfigured
+            ? LibraryStatusRule.From(await LoadMovieItemsAsync(request.ProgramRuvId, projected.MovieTmdbId, cancellationToken), projected.MovieRadarrStatus)
+            : null;
 
         return new ProgramSummary(
             projected.Channel,
@@ -79,7 +88,28 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext) : IRequestHan
             projected.MovieTmdbId,
             projected.TmdbTitle,
             projected.TmdbYear,
-            projected.MovieRadarrStatus);
+            projected.MovieRadarrStatus,
+            libraryStatus,
+            !isMovie && settings.IsSonarrConfigured && projected.SeriesSonarrTitleSlug is { } titleSlug
+                ? ArrLinks.SonarrSeries(settings.SonarrBaseAddress, titleSlug)
+                : null,
+            isMovie && settings.IsRadarrConfigured && projected.MovieIsInRadarr == true && projected.MovieTmdbId is { } tmdbId
+                ? ArrLinks.RadarrMovie(settings.RadarrBaseAddress, tmdbId)
+                : null);
+    }
+
+    // The downloads of every program matched to the same movie count (ADR 0019).
+    private async Task<LibraryStatusItem[]> LoadMovieItemsAsync(int programRuvId, int? tmdbId, CancellationToken cancellationToken)
+    {
+        IQueryable<RuvProgram> programs = dbContext.Set<RuvProgram>().IgnoreAutoIncludes();
+        programs = tmdbId is { } id
+            ? programs.Where(x => x.Movie!.TmdbId == id)
+            : programs.Where(x => x.RuvId == programRuvId);
+
+        return await programs
+            .SelectMany(x => x.Episodes.SelectMany(e => e.DownloadQueueItems))
+            .Select(d => new LibraryStatusItem(d.Episode.RuvId, d.Status, d.NextRetryAt, d.AwaitingImportSince, d.Created))
+            .ToArrayAsync(cancellationToken);
     }
 
     private static EpisodeMatchStatus DeriveEpisodeMatchStatus(bool hasSeries, bool hasAnyEpisodes, bool allEpisodesMatched, bool anyEpisodeMatched)

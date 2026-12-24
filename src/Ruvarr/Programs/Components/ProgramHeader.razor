@@ -52,11 +52,13 @@
                     <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
                 </a>
             }
-            @if (IsRadarrConfigured && Program.RadarrStatus is { } radarrStatus)
+            @if (Program.RadarrUrl is not null)
             {
-                (string css, string label) = RadarrPill.Describe(radarrStatus);
-                <span class="status-pill @css">@label</span>
+                <a class="icon-button" data-brand="radarr" href="@Program.RadarrUrl" target="_blank" rel="noopener noreferrer" title="Open in Radarr" aria-label="Open in Radarr">
+                    <BrandIcon Type="BrandIconType.Radarr" Class="icon" />
+                </a>
             }
+            <LibraryStatusBadge Status="Program.LibraryStatus?.WithPercent(DownloadPercent)" ShowWords="true" />
         }
         else
         {
@@ -74,6 +76,12 @@
             {
                 <a class="icon-button" data-brand="ruv" href="@Program.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
                     <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+                </a>
+            }
+            @if (Program.SonarrUrl is not null)
+            {
+                <a class="icon-button" data-brand="sonarr" href="@Program.SonarrUrl" target="_blank" rel="noopener noreferrer" title="Open in Sonarr" aria-label="Open in Sonarr">
+                    <BrandIcon Type="BrandIconType.Sonarr" Class="icon" />
                 </a>
             }
             @if (Program.TvdbSeriesId is null)
@@ -129,6 +137,9 @@
 
     [Parameter]
     public bool IsRadarrConfigured { get; set; }
+
+    [Parameter]
+    public int? DownloadPercent { get; set; }
 
     [Parameter]
     public EventCallback OnRefresh { get; set; }

@@ -21,6 +21,8 @@ internal sealed class TmdbMovie
 
     public RadarrMovieStatus RadarrStatus { get; private set; } = RadarrMovieStatus.NotTracked;
 
+    public bool IsInRadarr { get; private set; }
+
     public IReadOnlyList<RuvProgram> Programs => _programs.AsReadOnly();
 
     public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
@@ -48,10 +50,14 @@ internal sealed class TmdbMovie
 
     // The event is raised on the movie, not on a RÚV episode or program, so programs that share one
     // movie queue one download between them (ADR 0019).
-    public void UpdateRadarrStatus(RadarrMovieStatus status)
+    public void UpdateRadarrStatus(RadarrMovieLookup lookup)
     {
+        ArgumentNullException.ThrowIfNull(lookup);
+
         RadarrMovieStatus previous = RadarrStatus;
+        RadarrMovieStatus status = lookup.Status;
         RadarrStatus = status;
+        IsInRadarr = lookup.IsInRadarr;
 
         if (previous != status)
         {

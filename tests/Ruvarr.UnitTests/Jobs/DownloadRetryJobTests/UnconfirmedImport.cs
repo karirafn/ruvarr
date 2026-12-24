@@ -108,7 +108,7 @@ public sealed class UnconfirmedImport : IDisposable
     private static RuvProgram MovieProgram(int episodeCount = 1)
     {
         TmdbMovie movie = new TmdbMovieBuilder().WithId(771).WithName("Home Alone").WithYear(1990).Build();
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         movie.ClearDomainEvents();
         RuvProgram program = new RuvProgramBuilder().WithRuvId(3).WithMovieCandidate().Build();
         for (int i = 1; i <= episodeCount; i++)

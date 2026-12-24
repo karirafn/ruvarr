@@ -125,7 +125,7 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         // Arrange
         RuvProgram tracked = RuvProgram.Create(30, "RÚV", "Tracked", null, multipleEpisodes: false, movieCandidate: true);
         TmdbMovie missingMovie = TmdbMovie.Create(502, "Riða", 2024);
-        missingMovie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        missingMovie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         tracked.MatchTmdb(missingMovie);
         RuvProgram unmatched = RuvProgram.Create(31, "RÚV", "Unmatched", null, multipleEpisodes: false, movieCandidate: true);
         await SaveAsync(tracked, unmatched);
@@ -157,7 +157,7 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
     private static TmdbMovie Movie(int tmdbId, RadarrMovieStatus status)
     {
         TmdbMovie movie = TmdbMovie.Create(tmdbId, $"Movie {tmdbId}", 2000);
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
         return movie;
     }
 
