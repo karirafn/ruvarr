@@ -1,5 +1,6 @@
 using Ruvarr.Contracts;
 using Ruvarr.Downloads.Domain;
+using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Testing.Builders;
 
@@ -37,7 +38,7 @@ public sealed class MarkDownloading
     {
         // Arrange
         DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().Build());
-        string expectedFileName = sut.Episode.ToFilename();
+        string expectedFileName = sut.Episode.ToFilename(StreamFormat.Unknown);
 
         // Act
         sut.MarkDownloading();
@@ -81,7 +82,7 @@ public sealed class MarkDownloading
         sut.MarkDownloading(recordedFileExists: false);
 
         // Assert
-        sut.FileName.ShouldBe(sut.Episode.ToFilename());
+        sut.FileName.ShouldBe(sut.Episode.ToFilename(StreamFormat.Unknown));
         sut.FileName.ShouldNotBe(recorded);
     }
 
@@ -95,6 +96,35 @@ public sealed class MarkDownloading
         sut.MarkDownloading(recordedFileExists: true);
 
         // Assert
-        sut.FileName.ShouldBe(sut.Episode.ToFilename());
+        sut.FileName.ShouldBe(sut.Episode.ToFilename(StreamFormat.Unknown));
+    }
+
+    [Fact]
+    public void WhenAFormatIsGiven_TagsTheNewFileName()
+    {
+        // Arrange
+        DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().Build());
+
+        // Act
+        sut.MarkDownloading(format: StreamFormat.FromVariant((1280, 720), "avc1.4d401f"));
+
+        // Assert
+        sut.FileName.ShouldNotBeNull().ShouldEndWith(".720p.WEB-DL.H.264-RUV.mp4");
+    }
+
+    [Fact]
+    public void WhenRecordedFileExists_IgnoresTheFormat()
+    {
+        // Arrange
+        DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().Build());
+        sut.MarkDownloading();
+        string recorded = sut.FileName!;
+        sut.MarkFailed("boom");
+
+        // Act
+        sut.MarkDownloading(recordedFileExists: true, format: StreamFormat.FromVariant((1920, 1080), "avc1.640028"));
+
+        // Assert
+        sut.FileName.ShouldBe(recorded);
     }
 }

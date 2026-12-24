@@ -1,6 +1,7 @@
 ﻿using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads.Events;
+using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Programs.Domain;
 
 namespace Ruvarr.Downloads.Domain;
@@ -63,11 +64,11 @@ internal sealed class DownloadQueueItem
 
     // The caller checks the file system: the recorded name locates a finished file even after a re-match
     // changed what ToFilename returns, so it is kept while that file is still in the completed directory.
-    public void MarkDownloading(bool recordedFileExists = false)
+    public void MarkDownloading(bool recordedFileExists = false, StreamFormat? format = null)
     {
         if (!(recordedFileExists && FileName is not null))
         {
-            FileName = Episode.ToFilename();
+            FileName = Episode.ToFilename(format ?? StreamFormat.Unknown);
         }
 
         Status = DownloadQueueStatus.Downloading;

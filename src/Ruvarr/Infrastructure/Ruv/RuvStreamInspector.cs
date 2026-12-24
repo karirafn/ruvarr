@@ -7,6 +7,74 @@ internal sealed partial class RuvStreamInspector(HttpClient httpClient, ILogger<
 {
     private const string MasterPlaylistMarker = "#EXT-X-STREAM-INF";
     private const string ExtInfMarker = "#EXTINF:";
+
+    public async Task<StreamFormat> ReadStreamFormatAsync(Uri m3u8Uri, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await httpClient.GetAsync(m3u8Uri, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return StreamFormat.Unknown;
+            }
+
+            string content = await response.Content.ReadAsStringAsync(cancellationToken);
+            return ReadHighestResolutionFormat(content.Split('\n'));
+        }
+#pragma warning disable CA1031 // An unreadable playlist only leaves the quality tags out of the file name
+        // HttpClient.Timeout surfaces as TaskCanceledException without the caller's token being cancelled, so filter on the token, not the exception type.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(ex, "Could not read stream format from playlist {PlaylistUri}", m3u8Uri);
+            return StreamFormat.Unknown;
+        }
+    }
+
+    // FFmpeg without -map picks the video stream with the most pixels (map_auto_video in fftools/ffmpeg_mux_init.c),
+    // so the highest-resolution variant describes the downloaded file, whatever its BANDWIDTH.
+    private static StreamFormat ReadHighestResolutionFormat(string[] lines)
+    {
+        List<((int Width, int Height)? Resolution, StreamFormat Format)> variants = [];
+
+        foreach (string line in lines)
+        {
+            string trimmed = line.Trim();
+            if (!trimmed.StartsWith(MasterPlaylistMarker, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            (int Width, int Height)? resolution = ParseResolution(trimmed);
+            Match codecs = CodecsPattern().Match(trimmed);
+            variants.Add((resolution, StreamFormat.FromVariant(resolution, codecs.Success ? codecs.Groups[1].Value : null)));
+        }
+
+        List<((int Width, int Height)? Resolution, StreamFormat Format)> sized = [.. variants.Where(v => v.Resolution is not null)];
+        if (sized.Count == 0)
+        {
+            return variants.Select(v => v.Format).FirstOrDefault(f => f.CodecTag is not null) ?? StreamFormat.Unknown;
+        }
+
+        long mostPixels = sized.Max(v => Pixels(v.Resolution!.Value));
+        List<StreamFormat> largest = [.. sized.Where(v => Pixels(v.Resolution!.Value) == mostPixels).Select(v => v.Format)];
+        return largest.FirstOrDefault(f => f.CodecTag is not null) ?? largest[0];
+    }
+
+    private static long Pixels((int Width, int Height) resolution) => (long)resolution.Width * resolution.Height;
+
+    private static (int Width, int Height)? ParseResolution(string streamInfLine)
+    {
+        Match match = ResolutionPattern().Match(streamInfLine);
+        return match.Success
+            && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int width)
+            && int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int height)
+            && width > 0
+            && height > 0
+                ? (width, height)
+                : null;
+    }
+
     public async Task<StreamSizeEstimate?> EstimateStreamSizeAsync(Uri m3u8Uri, CancellationToken cancellationToken)
     {
         try
@@ -191,6 +259,13 @@ internal sealed partial class RuvStreamInspector(HttpClient httpClient, ILogger<
 
         return bestVariantUrl;
     }
+
+    // RFC 8216 section 4.3.4.2: RESOLUTION is a decimal-resolution, CODECS a quoted comma-separated list.
+    [GeneratedRegex(@"[:,]RESOLUTION=(\d+)x(\d+)(?=,|$)")]
+    private static partial Regex ResolutionPattern();
+
+    [GeneratedRegex(@"[:,]CODECS=""([^""]*)""")]
+    private static partial Regex CodecsPattern();
 
     [GeneratedRegex(@"BANDWIDTH=(\d+)")]
     private static partial Regex BandwidthPattern();
