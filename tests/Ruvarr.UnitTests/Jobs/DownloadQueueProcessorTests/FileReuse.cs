@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 using Quartz;
 
@@ -108,8 +109,8 @@ public sealed class FileReuse : IDisposable
         DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
 
         // Pre-compute the file name the episode will get when MarkDownloading() is called.
-        // MarkDownloading sets FileName = Episode.ToFilename(); replicate that here.
-        string expectedFileName = item.Episode.ToFilename();
+        // MarkDownloading sets FileName = Episode.ToFilename(StreamFormat.Unknown); replicate that here.
+        string expectedFileName = item.Episode.ToFilename(StreamFormat.Unknown);
         string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
         Directory.CreateDirectory(completedDir);
         string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, expectedFileName);
@@ -221,7 +222,7 @@ public sealed class FileReuse : IDisposable
         DownloadQueueItem item = await SeedMatchedEpisodeAsync(dbContext);
 
         // Pre-create the completed file so the reuse branch is taken.
-        string fileName = item.Episode.ToFilename();
+        string fileName = item.Episode.ToFilename(StreamFormat.Unknown);
         string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
         Directory.CreateDirectory(completedDir);
         string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);
@@ -272,6 +273,128 @@ public sealed class FileReuse : IDisposable
             Arg.Any<IProgress<FfmpegProgressData>>(),
             Arg.Any<CancellationToken>());
         await _streamInspector.DidNotReceive().EstimateStreamSizeAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
+        await _streamInspector.DidNotReceive().ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
+    }
+
+    private void ArrangeFfmpegWritesTheFile() =>
+        _ffmpeg
+            .DownloadAsync(
+                Arg.Any<Uri>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IProgress<FfmpegProgressData>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async callInfo =>
+            {
+                string targetPath = callInfo.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                await File.WriteAllTextAsync(targetPath, "downloaded-content", CancellationToken.None);
+            });
+
+    [Fact]
+    public async Task WhenANewNameIsBuilt_TagsItWithTheStreamFormat_AndDownloadsToIt()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
+        _streamInspector.ReadStreamFormatAsync(item.Episode.Uri, Arg.Any<CancellationToken>())
+            .Returns(StreamFormat.FromVariant((1920, 1080), "avc1.640028,mp4a.40.2"));
+        ArrangeFfmpegWritesTheFile();
+
+        DownloadQueueProcessor sut = CreateJob(dbContext);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.FileName.ShouldNotBeNull().ShouldEndWith(".Episode.1.1080p.WEB-DL.H.264-RUV.mp4");
+        await _ffmpeg.Received(1).DownloadAsync(
+            Arg.Any<Uri>(),
+            Arg.Is<string>(path => Path.GetFileName(path) == item.FileName),
+            Arg.Any<string>(),
+            Arg.Any<IProgress<FfmpegProgressData>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WhenTheFormatIsUnknown_NamesTheFileWithTheSourceOnly_AndDownloads()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
+        _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
+            .Returns(StreamFormat.Unknown);
+        ArrangeFfmpegWritesTheFile();
+
+        DownloadQueueProcessor sut = CreateJob(dbContext);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.FileName.ShouldNotBeNull().ShouldEndWith(".Episode.1.WEB-DL-RUV.mp4");
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+    }
+
+    [Fact]
+    public async Task WhenCancelledWhileReadingTheFormat_PropagatesAndLeavesTheStoredItemPending()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await SeedPendingItemAsync(dbContext);
+        _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new OperationCanceledException("Scheduler shutting down"));
+
+        DownloadQueueProcessor sut = CreateJob(dbContext);
+
+        // Act
+        Func<Task> act = async () => await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        await Should.ThrowAsync<OperationCanceledException>(act);
+        dbContext.ChangeTracker.Clear();
+        DownloadQueueItem stored = await dbContext.Set<DownloadQueueItem>()
+            .AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        stored.Status.ShouldBe(DownloadQueueStatus.Pending);
+        await AssertFfmpegNotCalledAsync();
+    }
+
+    private async Task AssertFfmpegNotCalledAsync() =>
+        await _ffmpeg.DidNotReceive().DownloadAsync(
+            Arg.Any<Uri>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<IProgress<FfmpegProgressData>>(),
+            Arg.Any<CancellationToken>());
+
+    [Fact]
+    public async Task WhenAnUntaggedRecordedFileIsInTheCompletedDirectory_KeepsItsName_AndDoesNotReadTheFormat()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
+        // A row written before names carried quality tags: only an earlier version could record such a name.
+        const string untagged = "Test.Program.Episode.1-RUV.mp4";
+        dbContext.Entry(item).Property(x => x.FileName).CurrentValue = untagged;
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Directory.CreateDirectory(_settings.ResolvedEpisodeDownloadDirectory);
+        await File.WriteAllTextAsync(
+            DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, untagged),
+            "existing-episode-data",
+            TestContext.Current.CancellationToken);
+        _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<Series>());
+
+        DownloadQueueProcessor sut = CreateJob(dbContext);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.FileName.ShouldBe(untagged);
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        await AssertNoDownloadAsync();
     }
 
     [Fact]
@@ -286,7 +409,7 @@ public sealed class FileReuse : IDisposable
         item.RetryNow();
         item.Episode.Program.MatchTvdb(new TvdbSeriesBuilder().WithId(5000).WithName("Another Show").Build());
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        item.Episode.ToFilename().ShouldNotBe(recorded);
+        item.Episode.ToFilename(StreamFormat.Unknown).ShouldNotBe(recorded);
 
         Directory.CreateDirectory(_settings.ResolvedEpisodeDownloadDirectory);
         await File.WriteAllTextAsync(
@@ -339,7 +462,7 @@ public sealed class FileReuse : IDisposable
         await sut.Execute(_context, TestContext.Current.CancellationToken);
 
         // Assert
-        item.FileName.ShouldBe(item.Episode.ToFilename());
+        item.FileName.ShouldBe(item.Episode.ToFilename(StreamFormat.Unknown));
         item.FileName.ShouldNotBe(recorded);
         await _ffmpeg.Received(1).DownloadAsync(
             Arg.Any<Uri>(),

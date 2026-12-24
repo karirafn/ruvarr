@@ -69,7 +69,12 @@ internal sealed class DownloadQueueProcessor(
 
         bool recordedFileExists = item.FileName is { } recorded
             && DownloadFileStore.CompletedFileExists(settings, item.Kind, recorded);
-        item.MarkDownloading(recordedFileExists);
+
+        // Read while the item is still Pending, so a cancelled job leaves it Pending. A kept name needs no format.
+        StreamFormat? format = recordedFileExists
+            ? null
+            : await streamInspector.ReadStreamFormatAsync(item.Episode.Uri, cancellationToken);
+        item.MarkDownloading(recordedFileExists, format);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         string fileName = item.FileName!;

@@ -42,7 +42,7 @@ public sealed class ImportOrder : IDisposable
     private const int SonarrEpisodeId = 201;
     private const int TmdbId = 771;
     private const int RadarrMovieId = 12;
-    private const string MovieFileName = "Home.Alone.1990-RUV.mp4";
+    private const string MovieFileName = "Home.Alone.1990.WEB-DL-RUV.mp4";
 
     private readonly ISonarrClient _sonarr = Substitute.For<ISonarrClient>();
     private readonly IRadarrClient _radarr = Substitute.For<IRadarrClient>();
@@ -165,7 +165,7 @@ public sealed class ImportOrder : IDisposable
         RuvEpisode episode = program.Episodes[0];
         episode.Match(tvdbId: TvdbEpisodeId, season: 1, episode: 1, sonarrStatuses: SonarrStatuses.Missing(TvdbEpisodeId), origin: MatchOrigin.Automatic);
         await SeedAsync(program);
-        return DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, episode.ToFilename());
+        return DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, episode.ToFilename(StreamFormat.Unknown));
     }
 
     private async Task SeedUnmatchedEpisodeAsync()

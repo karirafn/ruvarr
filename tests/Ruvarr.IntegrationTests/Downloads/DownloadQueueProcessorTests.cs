@@ -256,7 +256,7 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         // Matching the episode as missing in Sonarr queues it: EpisodeMissingEventHandler adds the pending item.
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return episode.ToFilename();
+        return episode.ToFilename(StreamFormat.Unknown);
     }
 
     private void ArrangeSonarr(string scannedPath, HttpStatusCode commandStatus = HttpStatusCode.Created)

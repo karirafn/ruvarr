@@ -6,6 +6,7 @@ using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Extensions;
+using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Programs.Events;
 
 namespace Ruvarr.Programs.Domain;
@@ -129,24 +130,32 @@ internal sealed partial class RuvEpisode
         string.IsNullOrWhiteSpace(episodePart)
         || string.Equals(episodePart.Trim(), Program.Name.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    public string ToFilename()
+    // Sonarr and Radarr read the quality from the resolution, source and codec tags; without them they guess a TV
+    // source from the .mp4 extension. The source is WEB-DL and the codec H.264 rather than x264 because FFmpeg copies
+    // the RÚV stream without re-encoding it. The tags follow Sanitized(), which would strip their dots and hyphens.
+    public string ToFilename(StreamFormat format)
     {
-        if (Program.Movie is { } movie)
-        {
-            string movieName = $"{movie.Name} {movie.Year}"
-                .Sanitized()
-                .Replace(' ', '.');
+        ArgumentNullException.ThrowIfNull(format);
 
-            return $"{movieName}-RUV.mp4";
-        }
+        string name = Program.Movie is { } movie
+            ? $"{movie.Name} {movie.Year}"
+            : EpisodeFilenamePart();
 
+        return $"{name.Sanitized().Replace(' ', '.')}{QualityTags(format)}-RUV.mp4";
+    }
+
+    private string EpisodeFilenamePart()
+    {
         string namePart = string.IsNullOrWhiteSpace(Program.Series?.Name) ? Program.Name : Program.Series.Name;
         string episodePart = SeasonEpisodeLabel ?? Title;
-        string filename = (RepeatsName(episodePart, namePart) ? namePart : $"{namePart} {episodePart}")
-            .Sanitized()
-            .Replace(' ', '.');
+        return RepeatsName(episodePart, namePart) ? namePart : $"{namePart} {episodePart}";
+    }
 
-        return $"{filename}-RUV.mp4";
+    private static string QualityTags(StreamFormat format)
+    {
+        string resolution = format.ResolutionTag is { } r ? $".{r}" : string.Empty;
+        string codec = format.CodecTag is { } c ? $".{c}" : string.Empty;
+        return $"{resolution}.WEB-DL{codec}";
     }
 
     private static bool RepeatsName(string episodePart, string namePart) =>

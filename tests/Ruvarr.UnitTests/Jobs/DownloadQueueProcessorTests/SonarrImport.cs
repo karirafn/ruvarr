@@ -370,7 +370,7 @@ public sealed class SonarrImport : IDisposable
         ManualImportFile file = CreateManualImportFile(
             seriesId: null,
             episodeIds: [],
-            filename: "Test.series.S01E01E02-RUV.mp4");
+            filename: "Test.series.S01E01E02.WEB-DL-RUV.mp4");
 
         Series sonarrSeries = CreateSonarrSeries(id: 42, tvdbId: 5000);
         _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>())
@@ -613,7 +613,7 @@ public sealed class SonarrImport : IDisposable
     private ManualImportFile CreateManualImportFile(
         int? seriesId,
         IReadOnlyList<int> episodeIds,
-        string filename = "Test.series.S01E01-RUV.mp4")
+        string filename = "Test.series.S01E01.WEB-DL-RUV.mp4")
     {
         Series? series = seriesId is not null
             ? new Series(

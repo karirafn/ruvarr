@@ -5,6 +5,7 @@ using NSubstitute;
 using Ruvarr.Downloads;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Events;
+using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
@@ -120,7 +121,7 @@ public sealed class Handle : IDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        string episodeFileName = item.Episode.ToFilename();
+        string episodeFileName = item.Episode.ToFilename(StreamFormat.Unknown);
         string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, episodeFileName);
         string incompletePath = DownloadFileStore.IncompletePath(_settings, episodeFileName);
         await File.WriteAllTextAsync(completedPath, "data", TestContext.Current.CancellationToken);
