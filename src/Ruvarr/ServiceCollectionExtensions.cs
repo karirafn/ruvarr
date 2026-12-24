@@ -121,6 +121,14 @@ public static class ServiceCollectionExtensions
                     .WithSimpleSchedule(x => x.WithInterval(TimeSpan.FromMinutes(10))
                     .RepeatForever()));
 
+            JobKey tvdbEpisodeNumberCheck = new(nameof(TvdbEpisodeNumberCheckJob));
+            options.AddJob<TvdbEpisodeNumberCheckJob>(x => x.WithIdentity(tvdbEpisodeNumberCheck))
+                .AddTrigger(trigger => trigger
+                    .ForJob(tvdbEpisodeNumberCheck)
+                    .StartNow()
+                    .WithSimpleSchedule(x => x.WithInterval(TimeSpan.FromHours(24))
+                    .RepeatForever()));
+
             JobKey downloadQueue = new(nameof(DownloadQueueProcessor));
             options.AddJob<DownloadQueueProcessor>(x => x.WithIdentity(downloadQueue))
                 .AddTrigger(trigger => trigger
