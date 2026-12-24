@@ -362,6 +362,34 @@ public sealed class DownloadsTests : BunitContext
         });
     }
 
+    [Fact]
+    public async Task TriesCell_CarriesTriesLabel_ForCardLayout()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find("td.downloads-tries").GetAttribute("data-label").ShouldBe("Tries"));
+    }
+
+    [Fact]
+    public async Task NextRetryCell_CarriesNextRetryLabel_ForCardLayout()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find("td.downloads-next-retry").GetAttribute("data-label").ShouldBe("Next retry"));
+    }
+
     private void ReturnsQueue(params DownloadQueueItemSummary[] items) =>
         _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>())
             .Returns(items);
