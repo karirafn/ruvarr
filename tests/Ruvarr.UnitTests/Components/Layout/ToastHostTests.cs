@@ -233,6 +233,7 @@ public sealed class ToastHostTests : BunitContext
     public void DownloadFailed_ShowsRedToastWithRetryTimeAndLinkToDownloads()
     {
         // Arrange
+        NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
         _h.Monitor.OnDownloadStarted(item);
@@ -256,6 +257,7 @@ public sealed class ToastHostTests : BunitContext
     public void DownloadExhausted_ShowsTriesUsed()
     {
         // Arrange
+        NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(Episode("Kraftaflan", "S01E16")).Exhausted().Build();
 
@@ -271,6 +273,7 @@ public sealed class ToastHostTests : BunitContext
     public void FailedToast_StaysUntilTheRetryStartsThenRunsAgain()
     {
         // Arrange
+        NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
         _h.Monitor.OnDownloadStarted(item);
@@ -294,6 +297,7 @@ public sealed class ToastHostTests : BunitContext
     public void SyncFailing_ShowsRunsInARowAndLinksToDashboard()
     {
         // Arrange
+        NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         _h.JobOutcomes.RecordFailure(nameof(RuvEpisodesSyncJob), "boom");
         _h.JobOutcomes.RecordFailure(nameof(RuvEpisodesSyncJob), "boom");
@@ -316,6 +320,7 @@ public sealed class ToastHostTests : BunitContext
     public void SyncStalled_ShowsTimeSinceTheLastFinishedSync()
     {
         // Arrange
+        NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
 
         // Act
@@ -334,6 +339,7 @@ public sealed class ToastHostTests : BunitContext
     public void SyncStalledWhileProgramRefreshFails_NamesTheUpstreamFailure()
     {
         // Arrange
+        NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         _h.JobOutcomes.RecordFailure(nameof(RuvProgramRefreshJob), "boom");
         _h.JobOutcomes.RecordFailure(nameof(RuvProgramRefreshJob), "boom");
@@ -350,6 +356,7 @@ public sealed class ToastHostTests : BunitContext
     public async Task HidingARunningToast_HidesThatRunButNotItsFailure()
     {
         // Arrange
+        NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
         _h.StartDownload(item, totalSize: null);
@@ -460,6 +467,90 @@ public sealed class ToastHostTests : BunitContext
             cut.FindAll(".toast").ShouldBeEmpty();
             cut.Find("[role=status]").TextContent.ShouldBeEmpty();
         });
+    }
+
+    private void NavigateTo(string path) => Services.GetRequiredService<NavigationManager>().NavigateTo(path);
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/?x=1")]
+    [InlineData("/#top")]
+    public void FailureToast_IsNotRenderedOnTheDashboard(string path)
+    {
+        // Arrange
+        NavigateTo(path);
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(Episode("Kraftaflan", "S01E16")).Exhausted().Build();
+
+        // Act
+        _h.Monitor.OnDownloadFailed(item);
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent.ShouldNotBeEmpty());
+        cut.FindAll(".toast--failed").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void FailureToast_AppearsOnAnotherPageAndHidesAgainOnReturningToTheDashboard()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.Monitor.OnDownloadFailed(new DownloadQueueItemBuilder().WithEpisode(Episode("Kraftaflan", "S01E16")).Exhausted().Build());
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent.ShouldNotBeEmpty());
+
+        // Act & Assert
+        NavigateTo("/downloads");
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.FindAll(".toast--failed").Count.ShouldBe(1));
+        NavigateTo("/");
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.FindAll(".toast--failed").ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void RunningToast_IsRenderedOnTheDashboard()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+
+        // Act
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.FindAll(".toast--running").Count.ShouldBe(1));
+    }
+
+    [Fact]
+    public void FailureAnnouncedOnTheDashboard_IsNotAnnouncedAgainOnAnotherPage()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.Monitor.OnDownloadFailed(new DownloadQueueItemBuilder().WithEpisode(Episode("Kraftaflan", "S01E16")).Exhausted().Build());
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent.ShouldNotBeEmpty());
+        string announcement = cut.Find("[role=status]").TextContent;
+
+        // Act
+        NavigateTo("/downloads");
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.FindAll(".toast--failed").Count.ShouldBe(1));
+        cut.Find("[role=status]").TextContent.ShouldBe(announcement);
+    }
+
+    [Fact]
+    public void FailureLeftOutOnTheDashboard_IsNotDismissed()
+    {
+        // Arrange
+        NavigateTo("/");
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.Monitor.OnDownloadFailed(new DownloadQueueItemBuilder().WithEpisode(Episode("Kraftaflan", "S01E16")).Exhausted().Build());
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent.ShouldNotBeEmpty());
+
+        // Act
+        cut.FindAll(".toast--failed").ShouldBeEmpty();
+        NavigateTo("/downloads");
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () => cut.FindAll(".toast--failed").Count.ShouldBe(1));
     }
 
     // The host re-arms its timer from the renderer's thread, so the clock keeps moving until the fade ends.
