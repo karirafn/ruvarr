@@ -54,6 +54,15 @@
     background: var(--color-status-failing);
 }
 
-.track--downloadfailed .track__label {
+.track--failed .track__label,
+.track--exhausted .track__label {
     color: var(--color-status-failing);
+}
+
+.track__label {
+    display: inline-block;
+    inline-size: 23ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }

@@ -68,10 +68,11 @@ internal sealed class GetShowsFeedHandler(RuvarrDbContext dbContext, TimeProvide
                     e.RuvId,
                     EpisodeLabel(e),
                     e.Title,
-                    EpisodeProgressRule.From(
-                        e.TvdbEpisodes.Count > 0,
-                        [.. e.DownloadQueueItems.Select(d => d.Status)],
-                        e.SonarrStatus)))]);
+                    e.TvdbEpisodes.Count == 0
+                        ? null
+                        : LibraryStatusRule.From(
+                            [.. e.DownloadQueueItems.Select(d => new LibraryStatusItem(e.RuvId, d.Status, d.NextRetryAt, d.AwaitingImportSince, d.Created))],
+                            e.SonarrStatus)))]);
 
     // One feed line per RÚV episode: a multi-episode match in one season reads as a range (S01E29–30).
     internal static string? EpisodeLabel(RuvEpisode episode)

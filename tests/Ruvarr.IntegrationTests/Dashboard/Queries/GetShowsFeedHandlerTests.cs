@@ -72,7 +72,7 @@ public sealed class GetShowsFeedHandlerTests(IntegrationTestFactory factory) : I
     }
 
     [Fact]
-    public async Task ReportsEachEpisodesProgressFromItsMatchDownloadAndSonarrStatus()
+    public async Task ReportsEachEpisodesLibraryStatusFromItsMatchDownloadAndSonarrStatus()
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -106,13 +106,13 @@ public sealed class GetShowsFeedHandlerTests(IntegrationTestFactory factory) : I
 
         // Assert
         Dictionary<string, FeedEpisode> episodes = feed.YourShows.Single().Programs.Single().Episodes.ToDictionary(e => e.RuvId);
-        episodes["unmatched"].Progress.ShouldBe(EpisodeProgress.NotMatched);
+        episodes["unmatched"].Status.ShouldBeNull();
         episodes["unmatched"].SeasonEpisodeLabel.ShouldBeNull();
-        episodes["in-sonarr"].Progress.ShouldBe(EpisodeProgress.AlreadyInSonarr);
-        episodes["waiting"].Progress.ShouldBe(EpisodeProgress.WaitingForSonarr);
-        episodes["via-ruvarr"].Progress.ShouldBe(EpisodeProgress.ViaRuvarr);
-        episodes["failed"].Progress.ShouldBe(EpisodeProgress.DownloadFailed);
-        episodes["downloading"].Progress.ShouldBe(EpisodeProgress.Downloading);
+        episodes["in-sonarr"].Status!.Status.ShouldBe(LibraryStatus.InLibrary);
+        episodes["waiting"].Status!.Status.ShouldBe(LibraryStatus.Pending);
+        episodes["via-ruvarr"].Status!.Status.ShouldBe(LibraryStatus.InLibraryViaRuvarr);
+        episodes["failed"].Status!.Status.ShouldBe(LibraryStatus.Exhausted);
+        episodes["downloading"].Status!.Status.ShouldBe(LibraryStatus.Downloading);
         episodes["downloading"].SeasonEpisodeLabel.ShouldBe("S01E05–06");
     }
 

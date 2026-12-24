@@ -1,7 +1,7 @@
 @namespace Ruvarr.Dashboard.Components
 @using Ruvarr.Abstractions
 @using Ruvarr.Activity
-@using Ruvarr.Dashboard.Queries.GetShowsFeed
+@using Ruvarr.Contracts
 @implements IDisposable
 @inject ActivityMonitor Activity
 @inject IDomainEventBroadcaster Broadcaster
@@ -12,19 +12,19 @@
 <span class="track track--@Kind" role="img" aria-label="@text">
     <span class="track__steps" aria-hidden="true">
         <span class="track__dot track__dot--done"></span>
-        <span class="track__seg @(Progress == EpisodeProgress.NotMatched ? "track__seg--todo" : "")"></span>
-        <span class="track__dot @(Progress == EpisodeProgress.NotMatched ? "track__dot--todo" : "track__dot--done")"></span>
-        @switch (Progress)
+        <span class="track__seg @(Status is null ? "track__seg--todo" : "")"></span>
+        <span class="track__dot @(Status is null ? "track__dot--todo" : "track__dot--done")"></span>
+        @switch (Status?.Status)
         {
-            case EpisodeProgress.ViaRuvarr or EpisodeProgress.AlreadyInSonarr:
+            case LibraryStatus.InLibrary or LibraryStatus.InLibraryViaRuvarr:
                 <span class="track__seg"></span>
                 <span class="track__dot track__dot--in"></span>
                 break;
-            case EpisodeProgress.Downloading:
+            case LibraryStatus.Downloading:
                 <span class="track__seg track__seg--fill" style="--track-fill: @(_percent ?? 0)%"></span>
                 <span class="track__dot track__dot--todo"></span>
                 break;
-            case EpisodeProgress.DownloadFailed:
+            case LibraryStatus.Failed or LibraryStatus.Exhausted:
                 <span class="track__seg track__seg--failed"></span>
                 <span class="track__dot track__dot--todo"></span>
                 break;
@@ -41,24 +41,17 @@
     private CancellationTokenSource? _watching;
     private int? _percent;
 
+    // Null means the episode is not matched to TVDB.
     [Parameter, EditorRequired]
-    public EpisodeProgress Progress { get; set; }
+    public LibraryStatusView? Status { get; set; }
 
-    private string Kind => Progress.ToString().ToLowerInvariant();
+    private string Kind => Status is null ? "notmatched" : Status.Status.ToString().ToLowerInvariant();
 
-    private string Text => Progress switch
-    {
-        EpisodeProgress.NotMatched => "not matched",
-        EpisodeProgress.Downloading => _percent is { } percent ? $"downloading {percent}%" : "downloading",
-        EpisodeProgress.DownloadFailed => "download failed",
-        EpisodeProgress.ViaRuvarr => "via Ruvarr",
-        EpisodeProgress.AlreadyInSonarr => "already in Sonarr",
-        _ => "waiting for Sonarr",
-    };
+    private string Text => Status is null ? "Not matched" : (Status with { Percent = _percent }).Words;
 
     protected override void OnParametersSet()
     {
-        if (Progress != EpisodeProgress.Downloading)
+        if (Status?.Status != LibraryStatus.Downloading)
         {
             StopWatching();
             _percent = null;

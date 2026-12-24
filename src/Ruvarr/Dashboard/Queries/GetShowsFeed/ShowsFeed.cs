@@ -17,17 +17,7 @@ public sealed record FeedDay(DateOnly Date, IReadOnlyList<FeedProgram> Programs)
 
 public sealed record FeedProgram(int RuvId, string Name, Uri? ImageUrl, IReadOnlyList<FeedEpisode> Episodes);
 
-public sealed record FeedEpisode(string RuvId, string? SeasonEpisodeLabel, string Title, EpisodeProgress Progress);
-
-public enum EpisodeProgress
-{
-    NotMatched,
-    Downloading,
-    DownloadFailed,
-    ViaRuvarr,
-    AlreadyInSonarr,
-    WaitingForSonarr,
-}
+public sealed record FeedEpisode(string RuvId, string? SeasonEpisodeLabel, string Title, LibraryStatusView? Status);
 
 public enum NewProgramAction
 {
@@ -93,39 +83,5 @@ public sealed record NewProgram(
         }
 
         return isMonitored ? NewProgramAction.None : NewProgramAction.Match;
-    }
-}
-
-internal static class EpisodeProgressRule
-{
-    // First match wins: a live or failed download says more than the Sonarr status it will change.
-    internal static EpisodeProgress From(
-        bool isMatched,
-        IReadOnlyCollection<DownloadQueueStatus> downloadStatuses,
-        SonarrEpisodeStatus? sonarrStatus)
-    {
-        if (!isMatched)
-        {
-            return EpisodeProgress.NotMatched;
-        }
-
-        if (downloadStatuses.Contains(DownloadQueueStatus.Downloading))
-        {
-            return EpisodeProgress.Downloading;
-        }
-
-        if (downloadStatuses.Contains(DownloadQueueStatus.Failed) || downloadStatuses.Contains(DownloadQueueStatus.Exhausted))
-        {
-            return EpisodeProgress.DownloadFailed;
-        }
-
-        if (downloadStatuses.Contains(DownloadQueueStatus.Complete))
-        {
-            return EpisodeProgress.ViaRuvarr;
-        }
-
-        return sonarrStatus == SonarrEpisodeStatus.Downloaded
-            ? EpisodeProgress.AlreadyInSonarr
-            : EpisodeProgress.WaitingForSonarr;
     }
 }

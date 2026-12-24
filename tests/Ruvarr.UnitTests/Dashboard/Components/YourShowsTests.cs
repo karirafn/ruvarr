@@ -5,6 +5,7 @@ using Bunit;
 using NSubstitute;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
 using Ruvarr.Dashboard.Components;
 using Ruvarr.Dashboard.Queries.GetShowsFeed;
 using Ruvarr.Programs.Events;
@@ -70,7 +71,7 @@ public sealed class YourShowsTests : DashboardSectionTestBase
     public void RendersAProgramRow_WithLazyArtworkLinkAndEpisodeLine()
     {
         // Arrange
-        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(Day(Today, Program(7, "Kóngulóarstrákurinn", Episode("S01E29–30", "Spindill snýst", EpisodeProgress.ViaRuvarr)))));
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(Day(Today, Program(7, "Kóngulóarstrákurinn", Episode("S01E29–30", "Spindill snýst", new LibraryStatusView(LibraryStatus.InLibraryViaRuvarr))))));
 
         // Act
         IRenderedComponent<YourShows> cut = Render<YourShows>();
@@ -85,7 +86,7 @@ public sealed class YourShowsTests : DashboardSectionTestBase
         show.QuerySelector("a.show__name")!.GetAttribute("href").ShouldBe("/program/7");
         show.QuerySelector(".ep__se")!.TextContent.ShouldBe("S01E29–30");
         show.QuerySelector(".ep__title")!.TextContent.ShouldBe("Spindill snýst");
-        show.QuerySelector(".track")!.GetAttribute("aria-label").ShouldBe("via Ruvarr");
+        show.QuerySelector(".track")!.GetAttribute("aria-label").ShouldBe("In library · via Ruvarr");
     }
 
     [Fact]
@@ -147,14 +148,14 @@ public sealed class YourShowsTests : DashboardSectionTestBase
     public void LeavesTheEpisodeCellEmpty_ForAnUnmatchedEpisode()
     {
         // Arrange
-        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(Day(Today, Program(1, "Sögur úr Andabæ", Episode(null, "Hús Hábeins", EpisodeProgress.NotMatched)))));
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(Day(Today, Program(1, "Sögur úr Andabæ", Episode(null, "Hús Hábeins", null)))));
 
         // Act
         IRenderedComponent<YourShows> cut = Render<YourShows>();
 
         // Assert
         cut.WaitForElement(".ep__se", Wait).TextContent.ShouldBeEmpty();
-        cut.Find(".track").GetAttribute("aria-label").ShouldBe("not matched");
+        cut.Find(".track").GetAttribute("aria-label").ShouldBe("Not matched");
     }
 
     [Fact]
@@ -209,6 +210,6 @@ public sealed class YourShowsTests : DashboardSectionTestBase
     private static FeedProgram Program(int ruvId, string name, params FeedEpisode[] episodes) =>
         new(ruvId, name, new Uri($"https://myndir.ruv.is/{ruvId}"), episodes);
 
-    private static FeedEpisode Episode(string? label, string title, EpisodeProgress progress = EpisodeProgress.AlreadyInSonarr) =>
-        new(Guid.NewGuid().ToString(), label, title, progress);
+    private static FeedEpisode Episode(string? label, string title, LibraryStatusView? status = null) =>
+        new(Guid.NewGuid().ToString(), label, title, status);
 }
