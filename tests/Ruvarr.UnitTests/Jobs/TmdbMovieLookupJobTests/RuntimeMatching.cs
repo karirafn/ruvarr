@@ -48,12 +48,15 @@ public sealed class RuntimeMatching : IDisposable
     private TmdbMovieLookupJob CreateJob() => new(
         NullLogger<TmdbMovieLookupJob>.Instance, _dbContext, _tmdb, _settingsStore, Substitute.For<IRadarrClient>());
 
-    private async Task<RuvProgram> AddCandidateAsync(params (DateTime FirstRun, int Minutes)[] episodes)
+    private Task<RuvProgram> AddCandidateAsync(params (DateTime FirstRun, int Minutes)[] episodes) =>
+        AddCandidateAsync(Title, episodes);
+
+    private async Task<RuvProgram> AddCandidateAsync(string foreignName, params (DateTime FirstRun, int Minutes)[] episodes)
     {
         RuvProgram program = new RuvProgramBuilder()
             .WithRuvId(37530)
             .WithName("Skógarlíf")
-            .WithForeignName(Title)
+            .WithForeignName(foreignName)
             .WithMovieCandidate()
             .Build();
 
@@ -298,6 +301,30 @@ public sealed class RuntimeMatching : IDisposable
         program.Movie!.TmdbId.ShouldBe(9325);
     }
 
+    [Theory]
+    [InlineData("L\u2019apparition", "L'Apparition")]
+    [InlineData("Mr. Bates", "Mr Bates")]
+    [InlineData("En Corps", "En corps")]
+    public async Task MatchesAnOriginalTitleThatDiffersFromTheForeignNameOnlyInCaseOrPunctuation(
+        string foreignName, string originalTitle)
+    {
+        // Arrange
+        await AddCandidateAsync(foreignName, (new DateTime(2025, 12, 20, 20, 0, 0, DateTimeKind.Utc), 75));
+        _tmdb.SearchMovieAsync(foreignName, Arg.Any<CancellationToken>())
+            .Returns(new SearchContainer<SearchMovie>
+            {
+                Results = [new SearchMovie { Id = 9325, Title = "Something Else", OriginalTitle = originalTitle }],
+            });
+        DetailsReturn(9325, 78, new DateTime(1967, 10, 18, 0, 0, 0, DateTimeKind.Utc), originalTitle);
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        RuvProgram program = await ReloadAsync(37530);
+        program.Movie!.TmdbId.ShouldBe(9325);
+    }
+
     [Fact]
     public async Task DoesNotMatch_AndReschedules_WhenTheTitleHasAnExtraNumber()
     {
@@ -320,7 +347,8 @@ public sealed class RuntimeMatching : IDisposable
     {
         // Arrange
         await AddCandidateAsync(75);
-        SearchReturns(new SearchMovie { Id = 9325, Title = null!, OriginalTitle = null! }, new SearchMovie { Id = 1, Title = "x", OriginalTitle = "x" });
+        SearchMovie secondResultSoTheTranslationPathIsSkipped = Result(1, "Something Else");
+        SearchReturns(new SearchMovie { Id = 9325, Title = null!, OriginalTitle = null! }, secondResultSoTheTranslationPathIsSkipped);
         DetailsReturn(9325, 78, new DateTime(1967, 10, 18, 0, 0, 0, DateTimeKind.Utc));
 
         // Act
