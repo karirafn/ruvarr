@@ -10,7 +10,7 @@ The single source of truth for Ruvarr's ubiquitous language. Use these terms exa
 - **RuvEpisode** — A single episode of a `RuvProgram`, sourced from the RÚV API. Optionally linked to one or more TVDB episodes once matched.
 - **TmdbMovie** — TMDB movie metadata (TMDB id, title and release `Year`) a matched `RuvProgram` refers to. Several programs (re-broadcasts under new RÚV program ids) can share one `TmdbMovie`, found by its TMDB id.
 - **TvdbSeries** — TVDB series metadata (value object owned by a matched `RuvProgram`).
-- **TvdbEpisode** — A link row recording that a `RuvEpisode` corresponds to a specific TVDB season/episode number. Its presence is what makes an episode "matched." The TVDB id is the link's identity. Season and episode number are a copy of TVDB's, updated on every TVDB episode lookup. A link whose id is missing from a non-empty TVDB episode list is kept, and a warning is logged.
+- **TvdbEpisode** — A link row recording that a `RuvEpisode` corresponds to a specific TVDB season/episode number. Its presence is what makes an episode "matched." The TVDB id is the link's identity. Season and episode number are a copy of TVDB's, updated on every TVDB episode lookup. A link whose id is missing from a non-empty TVDB episode list is kept, and a warning is logged. A daily check reads every matched TVDB series once and updates the stored season and number of every program of the series. When an Automatic link's id is missing from a non-empty list, the check requests a refresh of the program; missing Manual links are only logged.
 
 ## Episode Matching
 
