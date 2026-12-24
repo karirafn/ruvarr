@@ -209,6 +209,20 @@ public sealed class Handle : IDisposable
     }
 
     [Fact]
+    public async Task StoresThatRadarrHoldsTheMovie_AfterASuccessfulAdd()
+    {
+        // Arrange
+        await AddMatchedProgramAsync();
+
+        // Act
+        await CreateSut().Handle(Command(), TestContext.Current.CancellationToken);
+
+        // Assert
+        TmdbMovie movie = await _dbContext.Set<TmdbMovie>().AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        movie.IsInRadarr.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ReturnsSuccess_AndKeepsTheStoredStatus_WhenTheStatusReadFailsAfterTheAdd()
     {
         // Arrange
