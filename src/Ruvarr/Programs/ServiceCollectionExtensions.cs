@@ -40,6 +40,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IDomainEventHandler<EpisodeMatchedEvent>, BroadcastEventHandler<EpisodeMatchedEvent>>();
         services.AddTransient<IDomainEventHandler<MovieRadarrStatusChangedEvent>, BroadcastEventHandler<MovieRadarrStatusChangedEvent>>();
         services.AddTransient<IDomainEventHandler<EpisodeSonarrStatusChangedEvent>, BroadcastEventHandler<EpisodeSonarrStatusChangedEvent>>();
+        services.AddTransient<IDomainEventHandler<EpisodeNumbersChangedEvent>, BroadcastEventHandler<EpisodeNumbersChangedEvent>>();
         services.AddTransient<IRequestHandler<GetProgramQuery, ProgramSummary?>, GetProgramHandler>();
         services.AddTransient<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>, GetProgramsHandler>();
         services.AddTransient<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>, GetProgramEpisodesHandler>();

@@ -203,6 +203,25 @@ public sealed class YourShowsTests : DashboardSectionTestBase
         cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("After"), Wait);
     }
 
+    [Fact]
+    public void ReloadsWhenEpisodeNumbersChange()
+    {
+        // Arrange
+        IRequestHandler<GetShowsFeedQuery, ShowsFeed> handler = Substitute.For<IRequestHandler<GetShowsFeedQuery, ShowsFeed>>();
+        handler.Handle(Arg.Any<GetShowsFeedQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult(Feed(Day(Today, Program(1, "Before", Episode("S01E01", "a"))))),
+            Task.FromResult(Feed(Day(Today, Program(2, "After", Episode("S01E01", "b"))))));
+        Services.AddSingleton(handler);
+        IRenderedComponent<YourShows> cut = Render<YourShows>();
+        cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("Before"), Wait);
+
+        // Act
+        Publish(new EpisodeNumbersChangedEvent(new RuvEpisodeBuilder().Build()));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("After"), Wait);
+    }
+
     private static ShowsFeed Feed(params FeedDay[] days) => new(Today, days, []);
 
     private static FeedDay Day(DateOnly date, params FeedProgram[] programs) => new(date, programs);
