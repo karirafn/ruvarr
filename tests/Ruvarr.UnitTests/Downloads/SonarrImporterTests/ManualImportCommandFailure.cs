@@ -99,7 +99,6 @@ public sealed class ManualImportCommandFailure : IDisposable
         DownloadQueueItem item = await SeedMatchedEpisodeAsync(dbContext);
 
         item.MarkDownloading();
-        item.MarkDownloaded();
         await dbContext.SaveChangesAsync(cancellationToken);
 
         string fileName = item.FileName!;

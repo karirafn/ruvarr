@@ -101,7 +101,6 @@ public sealed class SonarrImport : IDisposable
         RuvarrDbContext dbContext)
     {
         item.MarkDownloading();
-        item.MarkDownloaded();
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         string fileName = item.FileName!;
@@ -159,7 +158,7 @@ public sealed class SonarrImport : IDisposable
                 reqs.First().Path == completedPath),
             Arg.Any<CancellationToken>());
 
-        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        item.Status.ShouldBe(DownloadQueueStatus.Downloading);
     }
 
     [Fact]
@@ -573,7 +572,7 @@ public sealed class SonarrImport : IDisposable
             Arg.Any<IEnumerable<ManualImportRequest>>(),
             Arg.Any<CancellationToken>());
 
-        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        item.Status.ShouldBe(DownloadQueueStatus.Downloading);
     }
 
     private static Series CreateSonarrSeries(int id, int tvdbId) => new(
