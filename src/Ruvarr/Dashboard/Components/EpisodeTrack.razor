@@ -73,14 +73,9 @@
         // The feed knows which episode downloads; ActivityMonitor knows how far, at most once a second.
         _watching = new CancellationTokenSource();
         IAsyncEnumerable<ActivityChangedEvent> changes = Broadcaster.Subscribe<ActivityChangedEvent>(_watching.Token);
-        _percent = PercentOf(Activity.Current);
+        _percent = Activity.Current.DownloadPercent;
         _ = WatchAsync(changes, _watching.Token);
     }
-
-    internal static int? PercentOf(ActivitySnapshot snapshot) =>
-        snapshot.Download is DownloadRunning { TotalSize: > 0 } running
-            ? (int)Math.Clamp(running.BytesDownloaded * 100 / running.TotalSize.Value, 0, 100)
-            : null;
 
     private async Task WatchAsync(IAsyncEnumerable<ActivityChangedEvent> changes, CancellationToken cancellationToken)
     {
@@ -88,7 +83,7 @@
         {
             await foreach (ActivityChangedEvent change in changes.WithCancellation(cancellationToken))
             {
-                int? percent = PercentOf(change.Snapshot);
+                int? percent = change.Snapshot.DownloadPercent;
                 if (percent != _percent)
                 {
                     await InvokeAsync(() =>

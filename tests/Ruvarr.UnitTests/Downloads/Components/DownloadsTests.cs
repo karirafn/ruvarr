@@ -7,12 +7,17 @@ using Microsoft.AspNetCore.Components.Web;
 using NSubstitute;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Activity;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads;
 using Ruvarr.Downloads.Commands.DismissDownloadQueueItem;
 using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
 using Ruvarr.Downloads.Events;
 using Ruvarr.Downloads.Queries.GetDownloadQueue;
+using Ruvarr.Testing.Builders;
+using Ruvarr.UnitTests.Activity;
+using Ruvarr.Downloads.Domain;
+using Ruvarr.Infrastructure.FFmpeg;
 
 using Shouldly;
 
@@ -29,7 +34,7 @@ public sealed class DownloadsTests : BunitContext
     private readonly IRequestHandler<RetryDownloadQueueItemCommand> _retryHandler =
         Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>();
 
-    private readonly DomainEventBroadcaster _broadcaster = new();
+    private readonly ActivityHarness _h = new();
 
     public DownloadsTests()
     {
@@ -37,7 +42,8 @@ public sealed class DownloadsTests : BunitContext
         Services.AddSingleton(_queryHandler);
         Services.AddSingleton(_dismissHandler);
         Services.AddSingleton(_retryHandler);
-        Services.AddSingleton<IDomainEventBroadcaster>(_broadcaster);
+        Services.AddSingleton(_h.Monitor);
+        Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
         _dismissHandler.Handle(Arg.Any<DismissDownloadQueueItemCommand>(), Arg.Any<CancellationToken>())
             .Returns(RuvarrResult.Success);
         _retryHandler.Handle(Arg.Any<RetryDownloadQueueItemCommand>(), Arg.Any<CancellationToken>())
@@ -258,7 +264,7 @@ public sealed class DownloadsTests : BunitContext
         ReturnsQueue();
 
         // Act
-        _broadcaster.Publish(new DownloadDismissedEvent(null!));
+        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
 
         // Assert
         await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").ShouldBeEmpty());
@@ -388,6 +394,84 @@ public sealed class DownloadsTests : BunitContext
         // Assert
         await cut.WaitForAssertionAsync(() =>
             cut.Find("td.downloads-next-retry").GetAttribute("data-label").ShouldBe("Next retry"));
+    }
+
+    [Fact]
+    public async Task DownloadingPill_ShowsThePercent_WhenTheTotalSizeIsKnown()
+    {
+        // Arrange
+        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading 42%"));
+    }
+
+    [Fact]
+    public async Task DownloadingPill_ShowsNoPercent_WhenTheTotalSizeIsUnknown()
+    {
+        // Arrange
+        await StartRunningDownloadAsync(totalSize: null, bytes: 420);
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading"));
+    }
+
+    [Fact]
+    public async Task DownloadingPill_UpdatesFromActivityChangedEvent()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading"));
+
+        // Act
+        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading 42%"));
+    }
+
+    [Fact]
+    public async Task OtherStatuses_NeverShowAPercent()
+    {
+        // Arrange
+        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".status-pill").TextContent.ShouldNotContain("%"));
+    }
+
+    private async Task StartRunningDownloadAsync(long? totalSize, long bytes)
+    {
+        DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(item, totalSize);
+        _h.Downloads.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.Zero));
+        _h.Monitor.OnDownloadProgress();
+        _h.Time.Advance(ActivityMonitor.VisibleAfter);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadRunning);
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _h.DisposeAsync();
     }
 
     private void ReturnsQueue(params DownloadQueueItemSummary[] items) =>

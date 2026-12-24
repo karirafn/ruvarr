@@ -3,6 +3,7 @@
 @namespace Ruvarr.Downloads
 @implements IAsyncDisposable
 @using Ruvarr.Abstractions
+@using Ruvarr.Activity
 @using Ruvarr.Components
 @using Ruvarr.Contracts
 @using Ruvarr.Downloads.Commands.DismissDownloadQueueItem
@@ -12,6 +13,7 @@
 @using Ruvarr.Downloads.Queries.GetDownloadQueue
 @inject IServiceScopeFactory ScopeFactory
 @inject IDomainEventBroadcaster Broadcaster
+@inject ActivityMonitor Activity
 
 <PageTitle>Downloads · Ruvarr</PageTitle>
 
@@ -77,7 +79,7 @@ else
                                 break;
                             case DownloadQueueStatus.Downloading:
                                 <span class="status-pill status-pill--downloading">
-                                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" /> Downloading
+                                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" /> @(_percent is { } percent ? $"Downloading {percent}%" : "Downloading")
                                 </span>
                                 break;
                             case DownloadQueueStatus.Pending:
@@ -202,9 +204,12 @@ else
     private ActionFeedback _feedback = new ActionFeedback.None();
     private DownloadsFocusTarget? _pendingFocus;
     private readonly CancellationTokenSource _cts = new();
+    private int? _percent;
 
     protected override Task OnInitializedAsync()
     {
+        _percent = Activity.Current.DownloadPercent;
+        _ = WatchActivityAsync();
         _ = LoadAsync();
         _ = WatchAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadCompletedEvent>(_cts.Token));
@@ -229,6 +234,30 @@ else
     {
         _items = await QueryAsync();
         await InvokeAsync(StateHasChanged);
+    }
+
+    // The queue knows which episode downloads; ActivityMonitor knows how far. Ruvarr runs one download at a time.
+    private async Task WatchActivityAsync()
+    {
+        try
+        {
+            await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
+            {
+                int? percent = change.Snapshot.DownloadPercent;
+                if (percent != _percent)
+                {
+                    await InvokeAsync(() =>
+                    {
+                        _percent = percent;
+                        StateHasChanged();
+                    });
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left
+        }
     }
 
     private async Task WatchAsync<T>(IAsyncEnumerable<T> events) where T : class

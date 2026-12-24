@@ -8,6 +8,11 @@ internal readonly record struct ActivityRunId(string Value);
 internal sealed record ActivitySnapshot(DownloadActivity? Download, SyncActivity? Sync)
 {
     public static ActivitySnapshot Idle { get; } = new(null, null);
+
+    public int? DownloadPercent =>
+        Download is DownloadRunning { TotalSize: > 0 } running
+            ? (int)Math.Clamp(running.BytesDownloaded * 100 / running.TotalSize.Value, 0, 100)
+            : null;
 }
 
 internal abstract record DownloadActivity(ActivityRunId RunId, string Title);
