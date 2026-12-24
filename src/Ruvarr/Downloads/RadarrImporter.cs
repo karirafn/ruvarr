@@ -26,7 +26,8 @@ internal sealed class RadarrImporter(
         // writes succeed even when the scheduler is concurrently shutting down — a cancelled save
         // would leave the failure unrecorded. Interruption (cancellation with no failure) takes a
         // different path: the OCE propagates out of ImportAsync unhandled and the catch-all carries
-        // when (ex is not OperationCanceledException) and does not match.
+        // when (ex is not OperationCanceledException) and does not match. The item is left Downloading,
+        // so the processor does not complete it and the startup sweep returns it to Pending.
         CancellationToken outcomeWrite = CancellationToken.None;
 
         try

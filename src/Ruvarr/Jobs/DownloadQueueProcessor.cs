@@ -43,7 +43,9 @@ internal sealed class DownloadQueueProcessor(
         // would leave the failure unrecorded. Interruption (cancellation with no failure) takes a
         // different path: the OCE propagates out of Execute() unhandled, the catch-alls carry
         // when (ex is not OperationCanceledException) and do not match, and the item is left
-        // Downloading. IncompleteDownloadCleanupService reclaims it as Pending on next startup.
+        // Downloading. That holds during the import too, because the item is marked Complete only
+        // after the importer returns. IncompleteDownloadCleanupService reclaims it as Pending on next
+        // startup, and the next run re-imports a file already in the completed directory.
         CancellationToken outcomeWrite = CancellationToken.None;
 
         DownloadQueueItem? item = await dbContext.Set<DownloadQueueItem>()
@@ -72,8 +74,8 @@ internal sealed class DownloadQueueProcessor(
         DownloadKind kind = item.Kind;
         string completedPath = DownloadFileStore.CompletedPath(settings, kind, fileName);
 
-        // A file in the completed directory is whole (ADR 0002), so a retry after a failed import
-        // goes straight to the import instead of downloading again.
+        // A file in the completed directory is whole (ADR 0002), so a retry after a failed or
+        // interrupted import goes straight to the import instead of downloading again.
         bool reuseExisting = DownloadFileStore.CompletedFileExists(settings, kind, fileName);
 
         if (!reuseExisting)
@@ -149,17 +151,24 @@ internal sealed class DownloadQueueProcessor(
             logger.LogInformation("Reusing existing completed file for {Episode}", item.Episode.ToString());
         }
 
-        item.MarkDownloaded();
         progressNotifier.CompleteDownload();
-
-        await dbContext.SaveChangesAsync(outcomeWrite);
 
         if (item.Episode.Program.Movie is { } movie)
         {
             await radarrImporter.ImportAsync(item, movie, settings, fileName, completedPath, cancellationToken);
+        }
+        else
+        {
+            await sonarrImporter.ImportAsync(item, settings, fileName, completedPath, cancellationToken);
+        }
+
+        // An importer that failed the item has already saved it as Failed or Exhausted.
+        if (item.Status is not DownloadQueueStatus.Downloading)
+        {
             return;
         }
 
-        await sonarrImporter.ImportAsync(item, settings, fileName, completedPath, cancellationToken);
+        item.MarkDownloaded();
+        await dbContext.SaveChangesAsync(outcomeWrite);
     }
 }

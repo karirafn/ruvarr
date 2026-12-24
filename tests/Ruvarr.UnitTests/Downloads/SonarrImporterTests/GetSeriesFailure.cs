@@ -73,7 +73,6 @@ public sealed class GetSeriesFailure
         DownloadQueueItem item = await SeedMatchedEpisodeAsync(dbContext);
 
         item.MarkDownloading();
-        item.MarkDownloaded();
         await dbContext.SaveChangesAsync(cancellationToken);
 
         string fileName = item.FileName!;

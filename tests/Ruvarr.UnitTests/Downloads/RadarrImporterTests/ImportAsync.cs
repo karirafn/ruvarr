@@ -71,7 +71,7 @@ public sealed class ImportAsync : IDisposable
             .Options,
         _serviceProvider);
 
-    private static async Task<(DownloadQueueItem Item, TmdbMovie Movie)> SeedDownloadedMovieAsync(RuvarrDbContext dbContext)
+    private static async Task<(DownloadQueueItem Item, TmdbMovie Movie)> SeedDownloadingMovieAsync(RuvarrDbContext dbContext)
     {
         TmdbMovie movie = new TmdbMovieBuilder().WithId(TmdbId).WithName("Home Alone").WithYear(1990).Build();
         RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
@@ -81,7 +81,6 @@ public sealed class ImportAsync : IDisposable
         DownloadQueueItem item = DownloadQueueItem.Create(program.Episodes[0]);
         dbContext.Set<DownloadQueueItem>().Add(item);
         item.MarkDownloading();
-        item.MarkDownloaded();
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         return (item, movie);
     }
@@ -99,7 +98,7 @@ public sealed class ImportAsync : IDisposable
     private async Task<DownloadQueueItem> RunImportAsync()
     {
         using RuvarrDbContext dbContext = CreateDbContext();
-        (DownloadQueueItem item, TmdbMovie movie) = await SeedDownloadedMovieAsync(dbContext);
+        (DownloadQueueItem item, TmdbMovie movie) = await SeedDownloadingMovieAsync(dbContext);
         RadarrImporter sut = new(_radarr, dbContext, _folderCheck, NullLogger<RadarrImporter>.Instance);
         await sut.ImportAsync(item, movie, _settings, FileName, CompletedPath, TestContext.Current.CancellationToken);
         return item;
@@ -119,7 +118,7 @@ public sealed class ImportAsync : IDisposable
         DownloadQueueItem item = await RunImportAsync();
 
         // Assert
-        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        item.Status.ShouldBe(DownloadQueueStatus.Downloading);
         await _radarr.Received(1).GetManualImportsAsync(_settings.ResolvedMovieDownloadDirectory, Arg.Any<CancellationToken>());
         RadarrManualImportRequest request = sent.ShouldHaveSingleItem();
         request.ShouldSatisfyAllConditions(
@@ -150,7 +149,7 @@ public sealed class ImportAsync : IDisposable
     }
 
     [Fact]
-    public async Task WhenRadarrDoesNotHoldTheMovie_SkipsTheImport_AndItemStaysComplete()
+    public async Task WhenRadarrDoesNotHoldTheMovie_SkipsTheImport_AndLeavesTheItemDownloading()
     {
         // Arrange
         _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>()).Returns(Array.Empty<RadarrMovie>());
@@ -159,7 +158,7 @@ public sealed class ImportAsync : IDisposable
         DownloadQueueItem item = await RunImportAsync();
 
         // Assert
-        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        item.Status.ShouldBe(DownloadQueueStatus.Downloading);
         item.RetryCount.ShouldBe(0);
         await _radarr.DidNotReceive().GetManualImportsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _radarr.DidNotReceive().ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
