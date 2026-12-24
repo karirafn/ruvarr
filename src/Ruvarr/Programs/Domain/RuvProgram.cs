@@ -324,6 +324,8 @@ internal sealed partial class RuvProgram
         NextLookup = LookupSchedule.ComputeNextLookup(LookupCount);
     }
 
+    public void PostponeLookup() => NextLookup = DateTime.UtcNow.AddHours(1);
+
     /// <summary>
     /// Adds a new episode or, when an episode with the same RuvId already exists, updates its title
     /// if it differs. A blank title never overwrites a stored title. A new episode with a blank title takes
