@@ -1,0 +1,30 @@
+@typeparam TValue where TValue : struct, Enum
+
+<label class="filter-chip filter-chip--select @(IsActive ? "filter-chip--active" : "")">
+    <span aria-hidden="true">@Label <b>@SelectedText</b></span>
+    <select aria-label="@($"{Label} filter")" @bind:get="Value" @bind:set="ValueChanged.InvokeAsync">
+        @foreach ((TValue value, string text) in Options)
+        {
+            <option value="@value">@text</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public TValue Value { get; set; }
+
+    [Parameter]
+    public EventCallback<TValue> ValueChanged { get; set; }
+
+    /// <summary>The first option is the default; any other value marks the chip active.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(TValue Value, string Text)> Options { get; set; } = [];
+
+    private bool IsActive => Options.Count > 0 && !Value.Equals(Options[0].Value);
+
+    private string SelectedText => Options.FirstOrDefault(o => o.Value.Equals(Value)).Text ?? string.Empty;
+}
