@@ -15,7 +15,7 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224041312_AddSonarrTitleSlugAndMovieIsInRadarr";
+    public override string LastMigrationId => "20261224164521_AddImportedEpisodes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -88,6 +88,38 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                     .HasFilter("\"status\" <> 'Complete'");
 
                 b.ToTable("download_queue");
+            });
+
+        modelBuilder.Entity("Ruvarr.Downloads.Domain.ImportedEpisode", b =>
+            {
+                b.Property<int>("id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("id");
+
+                b.Property<int>("EpisodeNumber")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("episode_number");
+
+                b.Property<int>("SeasonNumber")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("season_number");
+
+                b.Property<int>("TvdbId")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("tvdb_id");
+
+                b.Property<int>("download_queue_id")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("download_queue_id");
+
+                b.HasKey("id")
+                    .HasName("pk_imported_episodes");
+
+                b.HasIndex("download_queue_id")
+                    .HasDatabaseName("ix_imported_episodes_download_queue_id");
+
+                b.ToTable("imported_episodes");
             });
 
         modelBuilder.Entity("Ruvarr.Programs.Domain.RuvEpisode", b =>
@@ -432,6 +464,16 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Episode");
             });
 
+        modelBuilder.Entity("Ruvarr.Downloads.Domain.ImportedEpisode", b =>
+            {
+                b.HasOne("Ruvarr.Downloads.Domain.DownloadQueueItem", null)
+                    .WithMany("ImportedEpisodes")
+                    .HasForeignKey("download_queue_id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_imported_episodes_download_queue_download_queue_id");
+            });
+
         modelBuilder.Entity("Ruvarr.Programs.Domain.RuvEpisode", b =>
             {
                 b.HasOne("Ruvarr.Programs.Domain.RuvProgram", "Program")
@@ -469,6 +511,11 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_tvdb_episodes_episodes_episode_id");
+            });
+
+        modelBuilder.Entity("Ruvarr.Downloads.Domain.DownloadQueueItem", b =>
+            {
+                b.Navigation("ImportedEpisodes");
             });
 
         modelBuilder.Entity("Ruvarr.Programs.Domain.RuvEpisode", b =>

@@ -206,6 +206,109 @@ public sealed class DownloadQueueItemPersistenceTests(IntegrationTestFactory fac
         (await dbContext.Set<DownloadQueueItem>().CountAsync(cancellationToken)).ShouldBe(3);
     }
 
+    [Fact]
+    public async Task WhenAcceptedImportSaved_ImportedEpisodesRoundTrip()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SaveImportedItemAsync("PERSIST07", [new ImportedEpisode(5002, 1, 2), new ImportedEpisode(5001, 0, 1)], cancellationToken);
+
+        // Act
+        await using AsyncServiceScope verifyScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext verifyContext = verifyScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        DownloadQueueItem saved = await verifyContext.Set<DownloadQueueItem>().SingleAsync(cancellationToken);
+
+        // Assert
+        saved.ImportedEpisodes.ShouldBe([new ImportedEpisode(5002, 1, 2), new ImportedEpisode(5001, 0, 1)], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task WhenAnInterruptedItemImportsAgain_ImportedEpisodesAreReplaced()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SaveImportedItemAsync("PERSIST08", [new ImportedEpisode(5001, 1, 1), new ImportedEpisode(5002, 1, 2)], cancellationToken);
+
+        await using (AsyncServiceScope actScope = factory.Services.CreateAsyncScope())
+        {
+            RuvarrDbContext actContext = actScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+            DownloadQueueItem loaded = await actContext.Set<DownloadQueueItem>()
+                .Include(x => x.Episode)
+                    .ThenInclude(x => x.Program)
+                .SingleAsync(cancellationToken);
+
+            // Act
+            loaded.MarkInterrupted();
+            loaded.MarkDownloading();
+            loaded.MarkImportRequested([new ImportedEpisode(5003, 2, 1)]);
+            await actContext.SaveChangesAsync(cancellationToken);
+        }
+
+        // Assert
+        (await StoredImportedEpisodesAsync(cancellationToken)).ShouldBe([new ImportedEpisode(5003, 2, 1)]);
+    }
+
+    [Fact]
+    public async Task WhenAnImportedItemFails_ImportedEpisodesAreDeleted()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SaveImportedItemAsync("PERSIST09", [new ImportedEpisode(5001, 1, 1)], cancellationToken);
+
+        await using (AsyncServiceScope actScope = factory.Services.CreateAsyncScope())
+        {
+            RuvarrDbContext actContext = actScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+            DownloadQueueItem loaded = await actContext.Set<DownloadQueueItem>().SingleAsync(cancellationToken);
+
+            // Act
+            loaded.MarkFailed("Sonarr did not import the file");
+            await actContext.SaveChangesAsync(cancellationToken);
+        }
+
+        // Assert
+        (await StoredImportedEpisodesAsync(cancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhenAnItemIsDeleted_ItsImportedEpisodesAreDeleted()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SaveImportedItemAsync("PERSIST10", [new ImportedEpisode(5001, 1, 1)], cancellationToken);
+
+        await using (AsyncServiceScope actScope = factory.Services.CreateAsyncScope())
+        {
+            RuvarrDbContext actContext = actScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+            // Act
+            await actContext.Set<DownloadQueueItem>().ExecuteDeleteAsync(cancellationToken);
+        }
+
+        // Assert
+        (await StoredImportedEpisodesAsync(cancellationToken)).ShouldBeEmpty();
+    }
+
+    private async Task SaveImportedItemAsync(
+        string episodeRuvId, IReadOnlyList<ImportedEpisode> importedEpisodes, CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope arrangeScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext arrangeContext = arrangeScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        RuvEpisode episode = await AddEpisodeAsync(arrangeContext, episodeRuvId, cancellationToken);
+
+        DownloadQueueItem item = DownloadQueueItem.Create(episode);
+        item.MarkDownloading();
+        item.MarkImportRequested(importedEpisodes);
+        arrangeContext.Set<DownloadQueueItem>().Add(item);
+        await arrangeContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<List<ImportedEpisode>> StoredImportedEpisodesAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope verifyScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext verifyContext = verifyScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        return await verifyContext.Set<ImportedEpisode>().ToListAsync(cancellationToken);
+    }
+
     private const int SqliteUniqueConstraintErrorCode = 2067;
 
     private static async Task<RuvEpisode> AddEpisodeAsync(RuvarrDbContext dbContext, string episodeRuvId, CancellationToken cancellationToken)

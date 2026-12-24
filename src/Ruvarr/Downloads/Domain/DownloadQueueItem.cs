@@ -9,6 +9,7 @@ namespace Ruvarr.Downloads.Domain;
 internal sealed class DownloadQueueItem
 {
     private readonly List<IDomainEvent> _domainEvents = [];
+    private readonly List<ImportedEpisode> _importedEpisodes = [];
 
     private DownloadQueueItem()
     {
@@ -38,6 +39,8 @@ internal sealed class DownloadQueueItem
 
     // Sonarr and Radarr run an accepted ManualImport command later, so it is not yet an import (ADR 0018).
     public DateTime? AwaitingImportSince { get; private set; }
+
+    public IReadOnlyList<ImportedEpisode> ImportedEpisodes => _importedEpisodes.AsReadOnly();
 
     // A program that holds a TMDB match is in the movie pipeline whatever its candidacy (ADR 0019).
     public DownloadKind Kind => Episode.Program.Movie is null ? DownloadKind.Episode : DownloadKind.Movie;
@@ -75,14 +78,20 @@ internal sealed class DownloadQueueItem
         _domainEvents.Add(new DownloadStartedEvent(this));
     }
 
-    public void MarkImportRequested()
+    public void MarkImportRequested() => MarkImportRequested([]);
+
+    public void MarkImportRequested(IReadOnlyList<ImportedEpisode> importedEpisodes)
     {
+        ArgumentNullException.ThrowIfNull(importedEpisodes);
+
         if (Status is not DownloadQueueStatus.Downloading)
         {
             throw new InvalidOperationException("Only Downloading items can have their import requested.");
         }
 
         AwaitingImportSince = DateTime.UtcNow;
+        _importedEpisodes.Clear();
+        _importedEpisodes.AddRange(importedEpisodes);
     }
 
     public void ClearAwaitingImport() => AwaitingImportSince = null;
@@ -99,6 +108,7 @@ internal sealed class DownloadQueueItem
         FailureReason = reason;
         FailureKind = kind;
         AwaitingImportSince = null;
+        _importedEpisodes.Clear();
         RetryCount++;
 
         if (RetryCount <= RetrySchedule.MaxRetries)

@@ -106,14 +106,17 @@ internal sealed class SonarrImporter(
                 return;
             }
 
-            Dictionary<int, int> tvdbIdToSonarrEpisodeId = [];
+            Dictionary<int, SonarrEpisode> sonarrEpisodesByTvdbId = [];
             foreach (SonarrEpisode sonarrEpisode in episodesResult.FromResult())
             {
                 if (sonarrEpisode.TvdbId != 0)
                 {
-                    tvdbIdToSonarrEpisodeId.TryAdd(sonarrEpisode.TvdbId, sonarrEpisode.Id);
+                    sonarrEpisodesByTvdbId.TryAdd(sonarrEpisode.TvdbId, sonarrEpisode);
                 }
             }
+
+            Dictionary<int, int> tvdbIdToSonarrEpisodeId = sonarrEpisodesByTvdbId
+                .ToDictionary(pair => pair.Key, pair => pair.Value.Id);
 
             if (!item.Episode.TryResolveSonarrEpisodeIds(tvdbIdToSonarrEpisodeId, out IReadOnlyList<int> episodeIds))
             {
@@ -150,7 +153,10 @@ internal sealed class SonarrImporter(
                 return;
             }
 
-            item.MarkImportRequested();
+            List<ImportedEpisode> importedEpisodes = [.. item.Episode.TvdbEpisodes
+                .Select(link => sonarrEpisodesByTvdbId[link.TvdbId])
+                .Select(e => new ImportedEpisode(e.TvdbId, e.SeasonNumber, e.EpisodeNumber))];
+            item.MarkImportRequested(importedEpisodes);
         }
 #pragma warning disable CA1031 // Catch all exceptions to prevent download items from getting stuck in Downloading state
         catch (Exception ex) when (ex is not OperationCanceledException)
