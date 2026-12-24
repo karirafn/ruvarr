@@ -454,6 +454,8 @@
     .icon-button[data-brand="tvdb"] .icon { color: var(--color-tvdb-text); }
     .icon-button[data-brand="tmdb"] .icon { color: var(--color-tmdb-text); }
     .icon-button[data-brand="ruv"] .icon { color: var(--color-ruv-text); }
+    .icon-button[data-brand="sonarr"] .icon { color: var(--color-accent); }
+    .icon-button[data-brand="radarr"] .icon { color: var(--color-radarr-text); }
 
     .series-meta .icon-button[data-brand] .icon {
         width: 1.4rem;

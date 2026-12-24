@@ -16,6 +16,8 @@ internal sealed partial class TvdbSeries
 
     public string? Slug { get; private set; }
 
+    public string? SonarrTitleSlug { get; private set; }
+
     public IReadOnlyList<RuvProgram> Programs => _programs.AsReadOnly();
 
     [GeneratedRegex(@"^[a-z0-9\-]{1,128}$")]
@@ -27,6 +29,9 @@ internal sealed partial class TvdbSeries
             return;
         Slug = slug;
     }
+
+    internal void UpdateSonarrTitleSlug(string? titleSlug) =>
+        SonarrTitleSlug = string.IsNullOrWhiteSpace(titleSlug) ? null : titleSlug;
 
     internal static TvdbSeries Create(int id, string name, string? slug = null)
     {

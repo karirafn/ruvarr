@@ -55,7 +55,7 @@ internal sealed class ReceiveRadarrWebhookHandler(
         // Cleared before reading so the refresh cannot see a missing list from before the event.
         missingMoviesCache.InvalidateMissingMovies();
 
-        Result<RadarrMovieStatus> status = await radarr.GetMovieStatusAsync(tmdbId, cancellationToken);
+        Result<RadarrMovieLookup> status = await radarr.GetMovieStatusAsync(tmdbId, cancellationToken);
 
         if (status.IsFailure)
         {

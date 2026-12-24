@@ -30,6 +30,9 @@ internal sealed class TmdbMovieConfiguration : IEntityTypeConfiguration<TmdbMovi
             .HasConversion<string>()
             .IsRequired();
 
+        builder.Property(x => x.IsInRadarr)
+            .IsRequired();
+
         builder.HasMany(x => x.Programs)
             .WithOne(x => x.Movie);
 
