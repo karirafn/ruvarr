@@ -54,5 +54,19 @@ internal sealed class DownloadQueueItemConfiguration : IEntityTypeConfiguration<
             .HasConversion<string>()
             .HasDefaultValue(DownloadFailureKind.Unclassified)
             .IsRequired();
+
+        builder.HasMany(x => x.ImportedEpisodes)
+            .WithOne()
+            .HasForeignKey("download_queue_id")
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Loaded with every item, so replacing or clearing the records deletes the stored rows.
+        builder.Navigation(x => x.ImportedEpisodes)
+            .AutoInclude();
+
+        builder.Metadata
+            .FindNavigation(nameof(DownloadQueueItem.ImportedEpisodes))?
+            .SetPropertyAccessMode(PropertyAccessMode.Field);
     }
 }
