@@ -2,8 +2,13 @@ using AngleSharp.Dom;
 
 using Bunit;
 
+using NSubstitute;
+
+using Ruvarr.Abstractions;
 using Ruvarr.Dashboard.Components;
 using Ruvarr.Dashboard.Queries.GetShowsFeed;
+using Ruvarr.Programs.Events;
+using Ruvarr.Testing.Logging;
 
 using Shouldly;
 
@@ -149,6 +154,32 @@ public sealed class YourShowsTests : DashboardSectionTestBase
         // Assert
         cut.WaitForElement(".ep__se", Wait).TextContent.ShouldBeEmpty();
         cut.Find(".track").GetAttribute("aria-label").ShouldBe("not matched");
+    }
+
+    [Fact]
+    public void ReloadsOnTheNextEvent_AndLogsOneWarning_AfterAReloadFails()
+    {
+        // Arrange
+        RecordingLogger<YourShows> logger = new();
+        ILoggerFactory loggers = Substitute.For<ILoggerFactory>();
+        loggers.CreateLogger(typeof(YourShows).FullName!).Returns(logger);
+        Services.AddSingleton(loggers);
+        IRequestHandler<GetShowsFeedQuery, ShowsFeed> handler = Substitute.For<IRequestHandler<GetShowsFeedQuery, ShowsFeed>>();
+        handler.Handle(Arg.Any<GetShowsFeedQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult(Feed(Day(Today, Program(1, "Before", Episode("S01E01", "a"))))),
+            Task.FromException<ShowsFeed>(new InvalidOperationException("database down")),
+            Task.FromResult(Feed(Day(Today, Program(2, "After", Episode("S01E01", "b"))))));
+        Services.AddSingleton(handler);
+        IRenderedComponent<YourShows> cut = Render<YourShows>();
+        cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("Before"), Wait);
+
+        // Act
+        Publish(new ProgramMatchedTvdbEvent(1, "Before"));
+        Publish(new ProgramMatchedTvdbEvent(1, "Before"));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("After"), Wait);
+        logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to handle ProgramMatchedTvdbEvent")]);
     }
 
     private static ShowsFeed Feed(params FeedDay[] days) => new(Today, days, []);

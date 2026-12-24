@@ -17,6 +17,7 @@
 @inject ProgramRefreshNotifier RefreshNotifier
 @inject IDomainEventBroadcaster Broadcaster
 @inject Ruvarr.Settings.ISettingsStore SettingsStore
+@inject ILogger<ProgramDetail> Logger
 
 <PageTitle>@TabTitle</PageTitle>
 
@@ -152,7 +153,7 @@ else
 
     private async Task WatchEpisodeMatchesAsync()
     {
-        await ReloadOnEventAsync(Broadcaster.Subscribe<EpisodeMatchedEvent>(_cts.Token), e => e.Episode.Program.RuvId == RuvId, _episodeReload, ReloadEpisodesAsync);
+        await ReloadOnEventAsync(Broadcaster.Subscribe<EpisodeMatchedEvent>(_cts.Token), e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync);
     }
 
     private async Task WatchProgramMatchesAsync()
@@ -163,25 +164,27 @@ else
         await Task.WhenAll(tvdbTask, tmdbTask);
     }
 
-    private async Task ReloadOnEventAsync<TEvent>(IAsyncEnumerable<TEvent> events, Func<TEvent, bool> isForThisProgram, ReloadThrottle throttle, Func<Task> reload)
-    {
-        await foreach (TEvent @event in events)
-        {
-            if (!isForThisProgram(@event) || throttle.IsRecent)
+    private Task ReloadOnEventAsync<TEvent>(IAsyncEnumerable<TEvent> events, Func<TEvent, bool> isForThisProgram, ReloadThrottle throttle, Func<Task> reload)
+        where TEvent : class =>
+        events.HandleEachAsync(
+            async @event =>
             {
-                continue;
-            }
+                if (!isForThisProgram(@event) || throttle.IsRecent)
+                {
+                    return;
+                }
 
-            await Task.Delay(200, _cts.Token);
-            if (throttle.IsRecent)
-            {
-                continue;
-            }
+                await Task.Delay(200, _cts.Token);
+                if (throttle.IsRecent)
+                {
+                    return;
+                }
 
-            throttle.Mark();
-            await reload();
-        }
-    }
+                throttle.Mark();
+                await reload();
+            },
+            Logger,
+            _cts.Token);
 
     private sealed class ReloadThrottle
     {
@@ -210,6 +213,12 @@ else
     {
         _episodes = null;
         await InvokeAsync(StateHasChanged);
+        await LoadEpisodesAsync();
+    }
+
+    // Keeps the current episodes on screen until the new ones arrive, so a failed load leaves them in place.
+    private async Task LoadEpisodesAsync()
+    {
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         _episodes = await scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>>()
             .Handle(new GetProgramEpisodesQuery(RuvId), _cts.Token);

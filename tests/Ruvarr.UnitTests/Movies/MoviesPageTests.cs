@@ -17,6 +17,7 @@ using Ruvarr.Movies.Filters;
 using Ruvarr.Movies.Queries.GetMovies;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
+using Ruvarr.Testing.Logging;
 using Ruvarr.UnitTests.Activity;
 
 using Shouldly;
@@ -33,9 +34,11 @@ public sealed class MoviesPageTests : BunitContext
     private readonly ISettingsStore _settings = Substitute.For<ISettingsStore>();
     private readonly IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>> _moviesHandler =
         Substitute.For<IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>>>();
+    private readonly RecordingLogger<MoviesPage> _logger = new();
 
     public MoviesPageTests()
     {
+        Services.AddSingleton<ILogger<MoviesPage>>(_logger);
         Services.AddSingleton(_h.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
         Services.AddSingleton(new MoviesFilterState());
@@ -234,6 +237,25 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("Imported"), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void ReloadsOnTheNextEvent_AndLogsOneWarning_AfterAReloadFails()
+    {
+        // Arrange
+        _moviesHandler.Handle(Arg.Any<GetMoviesQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<MovieSummary>>([Movie(download: Download(DownloadQueueStatus.Downloading))]),
+            Task.FromException<IReadOnlyList<MovieSummary>>(new InvalidOperationException("database down")),
+            Task.FromResult<IReadOnlyList<MovieSummary>>([Movie(download: Download(DownloadQueueStatus.Complete))]));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadCompletedEvent(new DownloadQueueItemBuilder().Build()));
+        _h.Broadcaster.Publish(new DownloadCompletedEvent(new DownloadQueueItemBuilder().Build()));
+
+        // Assert
+        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("Imported"), TimeSpan.FromSeconds(10));
+        _logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to handle DownloadCompletedEvent")]);
     }
 
     [Fact]
