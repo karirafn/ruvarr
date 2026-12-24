@@ -88,7 +88,7 @@ internal sealed class RuvEpisodeBuilder
     public RuvEpisode BuildMovieWithRadarrStatus(RadarrMovieStatus status)
     {
         TmdbMovie movie = new TmdbMovieBuilder().Build();
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
         movie.ClearDomainEvents();
         RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
         program.MatchTmdb(movie);

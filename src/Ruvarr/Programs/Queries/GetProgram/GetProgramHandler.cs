@@ -26,6 +26,7 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext, ISettingsStor
                 SeriesName = x.Series!.Name,
                 SeriesSlug = x.Series.Slug,
                 SeriesTvdbId = (int?)x.Series.TvdbId,
+                SeriesSonarrTitleSlug = x.Series.SonarrTitleSlug,
                 HasSeries = x.Series != null,
                 x.ImageUrl,
                 x.Description,
@@ -38,6 +39,7 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext, ISettingsStor
                 TmdbTitle = x.Movie.Name,
                 TmdbYear = (int?)x.Movie.Year,
                 MovieRadarrStatus = (RadarrMovieStatus?)x.Movie.RadarrStatus,
+                MovieIsInRadarr = (bool?)x.Movie.IsInRadarr,
                 x.ManualSeasons,
                 x.IsMovieCandidate,
                 LatestEpisodeDuration = x.Episodes
@@ -56,8 +58,9 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext, ISettingsStor
         EpisodeMatchStatus matchStatus = DeriveEpisodeMatchStatus(
             projected.HasSeries, projected.HasAnyEpisodes, projected.AllEpisodesMatched, projected.AnyEpisodeMatched);
 
+        RuvarrSettings settings = settingsStore.Current;
         bool isMovie = projected.HasMovie || projected.IsMovieCandidate;
-        LibraryStatusView? libraryStatus = isMovie && settingsStore.Current.IsRadarrConfigured
+        LibraryStatusView? libraryStatus = isMovie && settings.IsRadarrConfigured
             ? LibraryStatusRule.From(await LoadMovieItemsAsync(request.ProgramRuvId, projected.MovieTmdbId, cancellationToken), projected.MovieRadarrStatus)
             : null;
 
@@ -86,7 +89,13 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext, ISettingsStor
             projected.TmdbTitle,
             projected.TmdbYear,
             projected.MovieRadarrStatus,
-            libraryStatus);
+            libraryStatus,
+            !isMovie && settings.IsSonarrConfigured && projected.SeriesSonarrTitleSlug is { } titleSlug
+                ? ArrLinks.SonarrSeries(settings.SonarrBaseAddress, titleSlug)
+                : null,
+            isMovie && settings.IsRadarrConfigured && projected.MovieIsInRadarr == true && projected.MovieTmdbId is { } tmdbId
+                ? ArrLinks.RadarrMovie(settings.RadarrBaseAddress, tmdbId)
+                : null);
     }
 
     // The downloads of every program matched to the same movie count (ADR 0019).

@@ -25,6 +25,11 @@ internal sealed class TvdbSeriesConfiguration : IEntityTypeConfiguration<TvdbSer
             .IsUnicode(false)
             .IsFixedLength(false);
 
+        builder.Property(x => x.SonarrTitleSlug)
+            .HasMaxLength(256)
+            .IsUnicode(false)
+            .IsFixedLength(false);
+
         builder.Metadata
             .FindNavigation(nameof(TvdbSeries.Programs))?
             .SetPropertyAccessMode(PropertyAccessMode.Field);

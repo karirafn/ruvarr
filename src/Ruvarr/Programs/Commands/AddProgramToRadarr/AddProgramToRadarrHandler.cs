@@ -75,7 +75,7 @@ internal sealed class AddProgramToRadarrHandler(
         // The cached missing list predates the add, so without this the new movie would read as not tracked.
         missingMoviesCache.InvalidateMissingMovies();
 
-        Result<RadarrMovieStatus> status = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
+        Result<RadarrMovieLookup> status = await radarr.GetMovieStatusAsync(movie.TmdbId, cancellationToken);
 
         if (status.IsFailure)
         {

@@ -25,7 +25,9 @@ public sealed record ProgramSummary(
     string? TmdbTitle = null,
     int? TmdbYear = null,
     RadarrMovieStatus? RadarrStatus = null,
-    LibraryStatusView? LibraryStatus = null)
+    LibraryStatusView? LibraryStatus = null,
+    Uri? SonarrUrl = null,
+    Uri? RadarrUrl = null)
 {
     public bool IsMovie => IsMovieMatch || IsMovieCandidate;
 }

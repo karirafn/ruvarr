@@ -29,10 +29,48 @@ public sealed class UpdateRadarrStatus
         TmdbMovie movie = new TmdbMovieBuilder().Build();
 
         // Act
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
 
         // Assert
         movie.RadarrStatus.ShouldBe(status);
+    }
+
+    [Fact]
+    public void NewMovie_IsNotInRadarr()
+    {
+        // Act
+        TmdbMovie movie = new TmdbMovieBuilder().Build();
+
+        // Assert
+        movie.IsInRadarr.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void StoresThatRadarrHoldsTheMovie()
+    {
+        // Arrange
+        TmdbMovie movie = new TmdbMovieBuilder().Build();
+
+        // Act
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.NotTracked));
+
+        // Assert
+        movie.IsInRadarr.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void StoresThatRadarrNoLongerHoldsTheMovie()
+    {
+        // Arrange
+        TmdbMovie movie = new TmdbMovieBuilder().Build();
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Downloaded));
+
+        // Act
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Absent);
+
+        // Assert
+        movie.IsInRadarr.ShouldBeFalse();
+        movie.RadarrStatus.ShouldBe(RadarrMovieStatus.NotTracked);
     }
 
     [Theory]
@@ -42,10 +80,10 @@ public sealed class UpdateRadarrStatus
     {
         // Arrange
         TmdbMovie movie = new TmdbMovieBuilder().Build();
-        movie.UpdateRadarrStatus(previous);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(previous));
 
         // Act
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
 
         // Assert
         movie.DomainEvents.OfType<MovieMissingEvent>().ShouldHaveSingleItem()
@@ -57,11 +95,11 @@ public sealed class UpdateRadarrStatus
     {
         // Arrange
         TmdbMovie movie = new TmdbMovieBuilder().Build();
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         movie.ClearDomainEvents();
 
         // Act
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
 
         // Assert
         movie.DomainEvents.ShouldBeEmpty();
@@ -76,7 +114,7 @@ public sealed class UpdateRadarrStatus
         TmdbMovie movie = new TmdbMovieBuilder().Build();
 
         // Act
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
 
         // Assert
         movie.DomainEvents.OfType<MovieMissingEvent>().ShouldBeEmpty();
@@ -91,11 +129,11 @@ public sealed class UpdateRadarrStatus
     {
         // Arrange
         TmdbMovie movie = new TmdbMovieBuilder().Build();
-        movie.UpdateRadarrStatus(previous);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(previous));
         movie.ClearDomainEvents();
 
         // Act
-        movie.UpdateRadarrStatus(next);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(next));
 
         // Assert
         movie.DomainEvents.OfType<MovieRadarrStatusChangedEvent>().ShouldHaveSingleItem()
@@ -110,11 +148,11 @@ public sealed class UpdateRadarrStatus
     {
         // Arrange
         TmdbMovie movie = new TmdbMovieBuilder().Build();
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
         movie.ClearDomainEvents();
 
         // Act
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
 
         // Assert
         movie.DomainEvents.ShouldBeEmpty();
@@ -125,7 +163,7 @@ public sealed class UpdateRadarrStatus
     {
         // Arrange
         TmdbMovie movie = new TmdbMovieBuilder().Build();
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
 
         // Act
         movie.ClearDomainEvents();

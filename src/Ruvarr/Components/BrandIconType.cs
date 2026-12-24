@@ -6,4 +6,5 @@ public enum BrandIconType
     Tvdb,
     Tmdb,
     Radarr,
+    Sonarr,
 }

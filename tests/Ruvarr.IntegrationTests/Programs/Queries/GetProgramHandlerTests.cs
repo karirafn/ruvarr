@@ -403,7 +403,7 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
             .WithRuvId(40102)
             .Build();
         TmdbMovie movie = new TmdbMovieBuilder().WithId(9325).WithName("The Jungle Book").WithYear(1967).Build();
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Downloaded);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Downloaded));
         program.MatchTmdb(movie);
         dbContext.Set<RuvProgram>().Add(program);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -428,6 +428,115 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         await store.SaveAsync(
             store.Current with { RadarrBaseAddress = configured ? "http://radarr:7878" : "", RadarrApiKey = configured ? "key" : "" },
             TestContext.Current.CancellationToken);
+    }
+
+    private async Task SetSonarrConfiguredAsync(bool configured, string baseAddress = "http://sonarr:8989/")
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISettingsStore store = scope.ServiceProvider.GetRequiredService<ISettingsStore>();
+        await store.SaveAsync(
+            store.Current with { SonarrBaseAddress = configured ? baseAddress : "", SonarrApiKey = configured ? "key" : "" },
+            TestContext.Current.CancellationToken);
+    }
+
+    private static RuvProgram SeriesProgram(int ruvId, string? sonarrTitleSlug)
+    {
+        RuvProgram program = RuvProgram.Create(ruvId, "RÚV", $"Series {ruvId}", null, multipleEpisodes: true);
+        TvdbSeries series = new TvdbSeriesBuilder().WithId(ruvId).Build();
+        series.UpdateSonarrTitleSlug(sonarrTitleSlug);
+        program.MatchTvdb(series);
+        return program;
+    }
+
+    [Fact]
+    public async Task ReturnsTheSonarrUrl_WhenSonarrHoldsTheSeries()
+    {
+        // Arrange
+        await SetSonarrConfiguredAsync(true, "http://h/sonarr/");
+        await SaveAsync(SeriesProgram(84001, "radherrann"));
+
+        // Act
+        ProgramSummary? result = await GetAsync(84001);
+
+        // Assert
+        result!.SonarrUrl.ShouldBe(new Uri("http://h/sonarr/series/radherrann"));
+    }
+
+    [Fact]
+    public async Task ReturnsNoSonarrUrl_WhenSonarrDoesNotHoldTheSeries()
+    {
+        // Arrange
+        await SetSonarrConfiguredAsync(true);
+        await SaveAsync(SeriesProgram(84002, null));
+
+        // Act
+        ProgramSummary? result = await GetAsync(84002);
+
+        // Assert
+        result!.SonarrUrl.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ReturnsNoSonarrUrl_WhenSonarrIsNotConfigured()
+    {
+        // Arrange
+        await SetSonarrConfiguredAsync(false);
+        await SaveAsync(SeriesProgram(84003, "radherrann"));
+
+        // Act
+        ProgramSummary? result = await GetAsync(84003);
+
+        // Assert
+        result!.SonarrUrl.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ReturnsTheRadarrUrl_WhenRadarrHoldsTheMovie()
+    {
+        // Arrange
+        await SetRadarrConfiguredAsync(true);
+        TmdbMovie movie = TmdbMovie.Create(8500, "Home Alone", 1990);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.NotTracked));
+        await SaveAsync(MatchedMovieProgram(85001, movie));
+
+        // Act
+        ProgramSummary? result = await GetAsync(85001);
+
+        // Assert
+        result!.RadarrUrl.ShouldBe(new Uri("http://radarr:7878/movie/8500"));
+        result.SonarrUrl.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ReturnsNoRadarrUrl_WhenRadarrDoesNotHoldTheMovie()
+    {
+        // Arrange
+        await SetRadarrConfiguredAsync(true);
+        TmdbMovie movie = TmdbMovie.Create(8501, "Rams", 2015);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Absent);
+        await SaveAsync(MatchedMovieProgram(85002, movie));
+
+        // Act
+        ProgramSummary? result = await GetAsync(85002);
+
+        // Assert
+        result!.RadarrUrl.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ReturnsNoRadarrUrl_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        await SetRadarrConfiguredAsync(false);
+        TmdbMovie movie = TmdbMovie.Create(8502, "Paddington", 2014);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Downloaded));
+        await SaveAsync(MatchedMovieProgram(85003, movie));
+
+        // Act
+        ProgramSummary? result = await GetAsync(85003);
+
+        // Assert
+        result!.RadarrUrl.ShouldBeNull();
     }
 
     private async Task<ProgramSummary?> GetAsync(int ruvId)
@@ -459,7 +568,7 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         // Arrange
         await SetRadarrConfiguredAsync(true);
         TmdbMovie movie = TmdbMovie.Create(8100, "Home Alone", 1990);
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         RuvProgram first = MatchedMovieProgram(81001, movie);
         RuvProgram rerun = MatchedMovieProgram(81002, movie);
         await SaveAsync(first, rerun, new DownloadQueueItemBuilder().WithEpisode(rerun.Episodes.Single()).Failed("boom").Build());
@@ -478,7 +587,7 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         // Arrange
         await SetRadarrConfiguredAsync(false);
         TmdbMovie movie = TmdbMovie.Create(8200, "Rams", 2015);
-        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
         await SaveAsync(MatchedMovieProgram(82001, movie));
 
         // Act

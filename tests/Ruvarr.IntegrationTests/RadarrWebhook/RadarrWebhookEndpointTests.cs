@@ -82,7 +82,7 @@ public sealed class RadarrWebhookEndpointTests : IClassFixture<IntegrationTestFa
         await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
         RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
         TmdbMovie movie = new TmdbMovieBuilder().WithId(TmdbId).Build();
-        movie.UpdateRadarrStatus(status);
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
         movie.ClearDomainEvents();
         RuvProgram program = new RuvProgramBuilder().WithRuvId(77101).WithMovieCandidate().Build();
         program.TryAddEpisode("77101-1", new Uri("https://example.com/77101.m3u8"), "Aleinn heima", "", new DateTime(2025, 12, 24, 21, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(98));
