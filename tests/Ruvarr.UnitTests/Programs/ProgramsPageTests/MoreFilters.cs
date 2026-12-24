@@ -136,6 +136,19 @@ public sealed class MoreFilters : BunitContext
     }
 
     [Fact]
+    public void ClearFilters_ResetsGroupFilters_AndKeepsTheGroupClosed()
+    {
+        _filterState.FilterMonitored = MonitoredFilter.Monitored;
+        IRenderedComponent<ProgramsPage> cut = Render<ProgramsPage>();
+
+        cut.Find("button.filter-clear").Click();
+
+        _filterState.ActiveMoreFilterCount.ShouldBe(0);
+        cut.Find("#programs-more-filters").HasAttribute("hidden").ShouldBeTrue();
+        cut.Find("button.filter-toggle").GetAttribute("aria-expanded").ShouldBe("false");
+    }
+
+    [Fact]
     public void TheTableHasHeadingsForTheIconColumnsAndTheActionsColumn()
     {
         IRenderedComponent<ProgramsPage> cut = Render<ProgramsPage>();
