@@ -171,8 +171,8 @@ else
                                 @if (episode.TvdbMatches.FirstOrDefault()?.TvdbUrl is { } tvdbUrl)
                                 {
                                     <a class="icon-button" data-brand="tvdb" href="@tvdbUrl" target="_blank" rel="noopener noreferrer" title="View on TVDB" aria-label="View on TVDB">
-    <BrandIcon Type="BrandIconType.Tvdb" Class="icon" />
-</a>
+                                        <BrandIcon Type="BrandIconType.Tvdb" Class="icon" />
+                                    </a>
                                 }
                                 else
                                 {
@@ -181,8 +181,8 @@ else
                                 @if (episode.RuvUrl is not null)
                                 {
                                     <a class="icon-button" data-brand="ruv" href="@episode.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
-    <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
-</a>
+                                        <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+                                    </a>
                                 }
                                 else
                                 {
