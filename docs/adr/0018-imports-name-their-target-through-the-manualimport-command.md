@@ -24,9 +24,14 @@ items follow the bounded retry (ADR 0004) and the automatic exits (ADR 0015).
 
 Ruvarr never relies on the *arr's own name parsing to identify what a file is.
 
+An accepted command is not yet an import: Sonarr and Radarr run it later, and can report it as successful without importing the file. Because the import mode is `Move`, Ruvarr takes the file leaving the completed directory as the confirmation. An item whose file is still there 30 minutes after the command was accepted is marked failed and follows the bounded retry (ADR 0004), unless Sonarr or Radarr already reports it downloaded or a newer item has replaced it.
+
 ## Consequences
 
 - An Icelandic or ambiguous title can't be imported as the wrong item.
 - Ruvarr must resolve the *arr's internal ids (series and episode ids, movie id) on each import.
 - The completed directory must be visible to the *arr at the same path, which the folder checks
   verify.
+
+## Revisions
+- 2026-12-24 — An accepted import is confirmed by its file leaving the completed directory (#558)
