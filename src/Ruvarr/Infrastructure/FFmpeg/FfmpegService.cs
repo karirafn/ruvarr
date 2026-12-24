@@ -11,6 +11,9 @@ internal sealed class FfmpegService(IConfiguration configuration, TimeProvider t
     private static readonly TimeSpan StallLimit = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan StallCheckInterval = TimeSpan.FromSeconds(30);
 
+    // Copying streams takes seconds; a subtitle server that stops answering must not hold up the queue.
+    private static readonly TimeSpan EmbedSubtitlesLimit = TimeSpan.FromMinutes(10);
+
     private readonly string _ffmpegPath = configuration.GetValue("Ruvarr:FfmpegPath", "ffmpeg");
 
     public async Task DownloadAsync(Uri uri, string filepath, string title, IProgress<FfmpegProgressData>? progress = null, CancellationToken cancellationToken = default)
@@ -92,6 +95,44 @@ internal sealed class FfmpegService(IConfiguration configuration, TimeProvider t
         }
     }
 
+    public async Task EmbedSubtitlesAsync(string filepath, Uri subtitles, CancellationToken cancellationToken = default)
+    {
+        string tempFilePath = Path.ChangeExtension(filepath, ".tmp" + Path.GetExtension(filepath));
+
+        // FFmpeg applies an option to the next -i that follows it, so both inputs come before every output option.
+        List<string> embedArgs = new FfmpegArgumentsBuilder()
+            .WithInput(filepath)
+            .WithInput(subtitles)
+            .WithMap("0")
+            .WithMap("1:s:0")
+            .WithCodec("copy")
+            .WithSubtitleCodec("mov_text")
+            .WithStreamMetadata("s:s:0", "language", "isl")
+            .OverwriteOutputFiles()
+            .HideCopyrightBanner()
+            .WithOutput(tempFilePath)
+            .Build();
+
+        using CancellationTokenSource limitCts = new(EmbedSubtitlesLimit, timeProvider);
+        using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limitCts.Token);
+
+        try
+        {
+            await FfmpegProcessRunner.RunAsync(_ffmpegPath, embedArgs, onStderrLine: null, onStdoutLine: null, linkedCts.Token);
+            File.Move(tempFilePath, filepath, overwrite: true);
+        }
+        catch (OperationCanceledException) when (limitCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            DeleteIfExists(tempFilePath);
+            throw new TimeoutException($"Embedding subtitles took longer than {EmbedSubtitlesLimit.TotalMinutes} minutes; stopped.");
+        }
+        catch
+        {
+            DeleteIfExists(tempFilePath);
+            throw;
+        }
+    }
+
     public async Task<TimeSpan?> DetectTrimPointAsync(string filepath, CancellationToken cancellationToken = default)
     {
         List<string> silenceArgs = new FfmpegArgumentsBuilder()
@@ -168,6 +209,8 @@ internal sealed class FfmpegService(IConfiguration configuration, TimeProvider t
 
         List<string> trimArgs = new FfmpegArgumentsBuilder()
             .WithInput(filepath)
+            // Without it FFmpeg keeps one video and one audio stream and drops the subtitle track.
+            .WithMap("0")
             .WithCodec("copy")
             .WithSeekOutput(trimPoint.TotalSeconds)
             .OverwriteOutputFiles()
@@ -182,12 +225,16 @@ internal sealed class FfmpegService(IConfiguration configuration, TimeProvider t
         }
         catch
         {
-            if (File.Exists(tempFilePath))
-            {
-                File.Delete(tempFilePath);
-            }
-
+            DeleteIfExists(tempFilePath);
             throw;
+        }
+    }
+
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
         }
     }
 

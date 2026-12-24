@@ -71,6 +71,20 @@ internal sealed class FfmpegArgumentsBuilder
         return this;
     }
 
+    public FfmpegArgumentsBuilder WithMap(string streamSpecifier)
+    {
+        _arguments.Add("-map");
+        _arguments.Add(streamSpecifier);
+        return this;
+    }
+
+    public FfmpegArgumentsBuilder WithSubtitleCodec(string codec)
+    {
+        _arguments.Add("-c:s");
+        _arguments.Add(codec);
+        return this;
+    }
+
     public FfmpegArgumentsBuilder WithLogLevel(string loglevel)
     {
         _arguments.Add("-loglevel");
@@ -118,6 +132,13 @@ internal sealed class FfmpegArgumentsBuilder
     public FfmpegArgumentsBuilder WithMetadata(string key, string value)
     {
         _arguments.Add("-metadata");
+        _arguments.Add($"{key}={value}");
+        return this;
+    }
+
+    public FfmpegArgumentsBuilder WithStreamMetadata(string specifier, string key, string value)
+    {
+        _arguments.Add($"-metadata:{specifier}");
         _arguments.Add($"{key}={value}");
         return this;
     }
