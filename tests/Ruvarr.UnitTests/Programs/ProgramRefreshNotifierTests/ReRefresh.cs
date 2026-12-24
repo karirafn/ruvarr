@@ -11,8 +11,7 @@ public sealed class ReRefresh
     [Fact]
     public void WhenPriorityEnqueuedMidDrainAllPass_ProducesExactlyOneFollowUpAfterCompletion()
     {
-        // Arrange — mirror the exact call order RuvEpisodesSyncJob uses:
-        //   drain all leases, then MarkProcessing per item, then Dispose (MarkComplete) per item
+        // Arrange — drain all leases, then MarkProcessing per item, then Dispose (MarkComplete) per item
         ProgramRefreshNotifier sut = new(TimeProvider.System);
         sut.Enqueue(1, "Program A");
         sut.Enqueue(2, "Program B");

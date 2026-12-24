@@ -4,7 +4,7 @@ namespace Ruvarr.Abstractions;
 
 public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSummary
 {
-    private readonly record struct QueueEntry(TItem Item, LinkedListNode<int> Node, bool RefreshAgain);
+    private readonly record struct QueueEntry(TItem Item, LinkedListNode<int> Node, bool RefreshAgain, bool IsPriority);
 
     private readonly Lock _lock = new();
     private readonly Dictionary<int, QueueEntry> _items = [];
@@ -21,7 +21,7 @@ public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSumm
             }
 
             LinkedListNode<int> node = _order.AddLast(ruvId);
-            _items[ruvId] = new QueueEntry(CreatePending(ruvId, programName), node, false);
+            _items[ruvId] = new QueueEntry(CreatePending(ruvId, programName), node, false, false);
         }
     }
 
@@ -35,19 +35,19 @@ public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSumm
                 {
                     // Record a pending re-refresh; do not disturb the in-flight pass.
                     // The flag is a bool so N calls record exactly one follow-up.
-                    _items[ruvId] = new QueueEntry(entry.Item, entry.Node, true);
+                    _items[ruvId] = entry with { RefreshAgain = true };
                     return;
                 }
 
                 _order.Remove(entry.Node);
                 LinkedListNode<int> node = _order.AddFirst(ruvId);
-                _items[ruvId] = new QueueEntry(entry.Item, node, false);
+                _items[ruvId] = new QueueEntry(entry.Item, node, false, true);
                 _read.Remove(ruvId);
                 return;
             }
 
             LinkedListNode<int> newNode = _order.AddFirst(ruvId);
-            _items[ruvId] = new QueueEntry(CreatePending(ruvId, programName), newNode, false);
+            _items[ruvId] = new QueueEntry(CreatePending(ruvId, programName), newNode, false, true);
         }
     }
 
@@ -57,7 +57,7 @@ public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSumm
         {
             if (_items.TryGetValue(ruvId, out QueueEntry entry))
             {
-                _items[ruvId] = new QueueEntry(WithProcessingStatus(entry.Item), entry.Node, entry.RefreshAgain);
+                _items[ruvId] = entry with { Item = WithProcessingStatus(entry.Item) };
             }
         }
     }
@@ -73,7 +73,7 @@ public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSumm
                 if (entry.RefreshAgain)
                 {
                     LinkedListNode<int> newNode = _order.AddFirst(ruvId);
-                    _items[ruvId] = new QueueEntry(CreatePending(ruvId, entry.Item.ProgramName), newNode, false);
+                    _items[ruvId] = new QueueEntry(CreatePending(ruvId, entry.Item.ProgramName), newNode, false, true);
                     _read.Remove(ruvId);
                     return;
                 }
@@ -124,24 +124,27 @@ public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSumm
     {
         ArgumentNullException.ThrowIfNull(markComplete);
 
-        if (!TryReadNext(out int ruvId))
+        if (!TryReadNext(out int ruvId, out bool isPriority))
         {
             return null;
         }
 
-        return new QueueLease(ruvId, markComplete);
+        return new QueueLease(ruvId, isPriority, markComplete);
     }
 
-    protected bool TryReadNext(out int ruvId)
+    protected bool TryReadNext(out int ruvId) => TryReadNext(out ruvId, out _);
+
+    private bool TryReadNext(out int ruvId, out bool isPriority)
     {
         lock (_lock)
         {
             LinkedListNode<int>? current = _order.First;
             while (current is not null)
             {
-                if (_items.ContainsKey(current.Value) && _read.Add(current.Value))
+                if (_items.TryGetValue(current.Value, out QueueEntry entry) && _read.Add(current.Value))
                 {
                     ruvId = current.Value;
+                    isPriority = entry.IsPriority;
                     return true;
                 }
 
@@ -149,15 +152,18 @@ public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSumm
             }
 
             ruvId = default;
+            isPriority = false;
             return false;
         }
     }
 
-    private sealed class QueueLease(int ruvId, Action<int> markComplete) : IQueueLease
+    private sealed class QueueLease(int ruvId, bool isPriority, Action<int> markComplete) : IQueueLease
     {
         private bool _disposed;
 
         public int RuvId { get; } = ruvId;
+
+        public bool IsPriority { get; } = isPriority;
 
         public void Dispose()
         {

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using Microsoft.EntityFrameworkCore;
 
 using Quartz;
@@ -39,94 +37,93 @@ internal sealed class RuvEpisodesSyncJob(
 
         logger.LogDebug("Starting RÚV episode sync job");
 
-        List<IQueueLease> leases = [];
-#pragma warning disable CA2000 // Loaded-item leases dispose via their using scope in the per-item foreach. Unloaded-id leases dispose via an explicit loop.
-        while (syncQueue.TryLeaseNext() is IQueueLease lease)
-        {
-            leases.Add(lease);
-        }
-#pragma warning restore CA2000
+        SonarrSeriesSnapshot? sonarrSnapshot = null;
 
-        if (leases is [])
+        // One lease at a time, so a program PriorityEnqueue moves to the front is the next one leased.
+        while (true)
+        {
+            using IQueueLease? lease = syncQueue.TryLeaseNext();
+
+            if (lease is null)
+            {
+                break;
+            }
+
+            // Marked before anything slow, so a PriorityEnqueue meanwhile records a follow-up
+            // instead of making the program leasable a second time.
+            syncQueue.MarkProcessing(lease.RuvId);
+
+            // A priority program was queued because Sonarr changed (a webhook or an added series),
+            // so a series list read earlier in the run may not know about it yet.
+            if (sonarrSnapshot is null || lease.IsPriority)
+            {
+                sonarrSnapshot = await ReadSonarrSeriesAsync(cancellationToken);
+            }
+
+            await SyncProgramAsync(lease.RuvId, sonarrSnapshot, cancellationToken);
+
+            broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+        }
+
+        if (sonarrSnapshot is null)
         {
             logger.LogDebug("No programs in refresh queue");
             return;
         }
 
-        List<int> ruvIds = [.. leases.Select(l => l.RuvId)];
-
-        // Untracked projection only: each program is loaded tracked inside its own iteration so
-        // ChangeTracker.Clear() after a failure discards that program's state and nothing else.
-        var programs = await dbContext.Set<RuvProgram>()
-            .AsNoTracking()
-            .Where(x => ruvIds.Contains(x.RuvId))
-            .Where(RuvProgram.IsEpisodeSynced)
-            .Select(x => new { x.RuvId, x.Name })
-            .ToListAsync(cancellationToken);
-
-        SonarrSeriesSnapshot sonarrSnapshot = await ReadSonarrSeriesAsync(cancellationToken);
-
-#pragma warning disable CA1309 // Culture-sensitive comparison is intentional for Icelandic alphabetical ordering
-        programs.Sort((a, b) => string.Compare(a.Name, b.Name, new CultureInfo("is-IS"), CompareOptions.None));
-#pragma warning restore CA1309
-        logger.LogDebug("Found {Count} episode-synced RÚV programs in refresh queue", programs.Count);
-
-        HashSet<int> loadedIds = [.. programs.Select(p => p.RuvId)];
-
-        Dictionary<int, IQueueLease> leaseByRuvId = leases.ToDictionary(l => l.RuvId);
-
-        foreach (var projection in programs)
-        {
-            int ruvId = projection.RuvId;
-            string programName = projection.Name;
-
-            syncQueue.MarkProcessing(ruvId);
-
-            using IQueueLease programLease = leaseByRuvId[ruvId];
-
-            try
-            {
-                await ProcessProgramAsync(
-                    ruvId,
-                    programName,
-                    sonarrSnapshot,
-                    cancellationToken);
-            }
-            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                // Defence-in-depth: GetProgramAsync no longer throws (ApiClient absorbs timeouts
-                // into a Result), but this catch covers any future code path in the item body that
-                // could throw a timeout. The lease guarantees completion regardless.
-                logger.LogError(
-                    ex,
-                    "Transient timeout processing RÚV program '{ProgramName}' (RuvId: {RuvId}); skipping to next",
-                    programName,
-                    ruvId);
-
-                dbContext.ChangeTracker.Clear();
-            }
-#pragma warning disable CA1031 // Catch all non-cancellation exceptions to prevent queue items from getting stuck in Processing state
-            catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
-            {
-                logger.LogError(
-                    ex,
-                    "Failed to process RÚV program '{ProgramName}' (RuvId: {RuvId}); skipping to next",
-                    programName,
-                    ruvId);
-
-                dbContext.ChangeTracker.Clear();
-            }
-
-            broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
-        }
-
-        foreach (IQueueLease unloadedLease in leases.Where(l => !loadedIds.Contains(l.RuvId)))
-        {
-            unloadedLease.Dispose();
-        }
-
         broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+    }
+
+    private async Task SyncProgramAsync(int ruvId, SonarrSeriesSnapshot sonarrSnapshot, CancellationToken cancellationToken)
+    {
+        string? programName = null;
+
+        try
+        {
+            // Untracked projection only: the program is loaded tracked inside ProcessProgramAsync so
+            // ChangeTracker.Clear() after a failure discards that program's state and nothing else.
+            var projection = await dbContext.Set<RuvProgram>()
+                .AsNoTracking()
+                .Where(x => x.RuvId == ruvId)
+                .Where(RuvProgram.IsEpisodeSynced)
+                .Select(x => new { x.RuvId, x.Name })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (projection is null)
+            {
+                logger.LogDebug("RÚV program {RuvId} in refresh queue is not an episode-synced program; skipping", ruvId);
+                return;
+            }
+
+            programName = projection.Name;
+
+            await ProcessProgramAsync(ruvId, programName, sonarrSnapshot, cancellationToken);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Defence-in-depth: GetProgramAsync no longer throws (ApiClient absorbs timeouts
+            // into a Result), but this catch covers any future code path in the item body that
+            // could throw a timeout. The lease guarantees completion regardless.
+            logger.LogError(
+                ex,
+                "Transient timeout processing RÚV program '{ProgramName}' (RuvId: {RuvId}); skipping to next",
+                programName,
+                ruvId);
+
+            dbContext.ChangeTracker.Clear();
+        }
+#pragma warning disable CA1031 // Catch all non-cancellation exceptions to prevent queue items from getting stuck in Processing state
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogError(
+                ex,
+                "Failed to process RÚV program '{ProgramName}' (RuvId: {RuvId}); skipping to next",
+                programName,
+                ruvId);
+
+            dbContext.ChangeTracker.Clear();
+        }
     }
 
     private async Task<SonarrSeriesSnapshot> ReadSonarrSeriesAsync(CancellationToken cancellationToken)
