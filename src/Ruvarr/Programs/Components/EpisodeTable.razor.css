@@ -7,8 +7,65 @@
 }
 
 @media (max-width: 640px) {
-    /* The movie table has four short columns and fits a phone without scrolling. */
-    .episodes-table:not(.episodes-table--movie) {
-        min-inline-size: 40rem;
+    /* The movie table has four short columns and fits a phone, so only the episode table becomes cards:
+       title, then season, episode, Sonarr status, date and length, then description, then actions. */
+    .episodes-table:not(.episodes-table--movie),
+    .episodes-table:not(.episodes-table--movie) tbody {
+        display: block;
+    }
+
+    .episodes-table:not(.episodes-table--movie) thead {
+        display: none;
+    }
+
+    .episodes-table:not(.episodes-table--movie) tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-1) var(--space-3);
+        padding-block: var(--space-3);
+        border-bottom: 1px solid var(--color-line);
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:nth-child(n) {
+        inline-size: auto;
+        padding: 0;
+        border: none;
+        color: var(--color-text-muted);
+        font-size: var(--text-sm);
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:empty,
+    .episodes-table:not(.episodes-table--movie) td:has(> .unmatched-dash) {
+        display: none;
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:nth-child(1)::before {
+        content: "Season ";
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:nth-child(2)::before {
+        content: "Episode ";
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:nth-child(6) {
+        order: -1;
+        flex: 1 0 100%;
+        color: var(--color-text);
+        font-size: var(--text-md);
+        font-weight: 600;
+    }
+
+    .episodes-table:not(.episodes-table--movie) td:nth-child(7),
+    .episodes-table:not(.episodes-table--movie) td:nth-child(8) {
+        flex: 1 0 100%;
+    }
+
+    .episodes-table:not(.episodes-table--movie) .copy-button {
+        display: none;
+    }
+
+    .episodes-table:not(.episodes-table--movie) .row-actions {
+        gap: var(--space-3);
     }
 }
