@@ -7,68 +7,72 @@ namespace Ruvarr.UnitTests.Dashboard.Queries.GetShowsFeedHandlerTests;
 
 public sealed class EpisodeProgressRuleTests
 {
-    [Fact]
-    public void IsNotMatched_WhenUnmatched_EvenWithADownload()
-    {
-        // Act
-        EpisodeProgress progress = EpisodeProgressRule.From(false, [DownloadQueueStatus.Downloading], null);
-
-        // Assert
-        progress.ShouldBe(EpisodeProgress.NotMatched);
-    }
+    private static LibraryStatusItem Item(DownloadQueueStatus status) => new("ep", status, null, null, DateTime.UtcNow);
 
     [Fact]
     public void IsDownloading_BeforeAnyEarlierFailureOrSonarrStatus()
     {
         // Act
-        EpisodeProgress progress = EpisodeProgressRule.From(true, [DownloadQueueStatus.Failed, DownloadQueueStatus.Downloading], SonarrEpisodeStatus.Downloaded);
+        LibraryStatusView? view = LibraryStatusRule.From([Item(DownloadQueueStatus.Failed), Item(DownloadQueueStatus.Downloading)], SonarrEpisodeStatus.Downloaded);
 
         // Assert
-        progress.ShouldBe(EpisodeProgress.Downloading);
+        view!.Status.ShouldBe(LibraryStatus.Downloading);
     }
 
     [Theory]
-    [InlineData(DownloadQueueStatus.Failed)]
-    [InlineData(DownloadQueueStatus.Exhausted)]
-    public void IsDownloadFailed_WhenADownloadFailed_BeforeAComplete(DownloadQueueStatus failed)
+    [InlineData(DownloadQueueStatus.Failed, LibraryStatus.Failed)]
+    [InlineData(DownloadQueueStatus.Exhausted, LibraryStatus.Exhausted)]
+    public void IsFailed_WhenADownloadFailed_BeforeAComplete(DownloadQueueStatus failed, LibraryStatus expected)
     {
         // Act
-        EpisodeProgress progress = EpisodeProgressRule.From(true, [DownloadQueueStatus.Complete, failed], SonarrEpisodeStatus.Downloaded);
+        LibraryStatusView? view = LibraryStatusRule.From([Item(DownloadQueueStatus.Complete), Item(failed)], SonarrEpisodeStatus.Downloaded);
 
         // Assert
-        progress.ShouldBe(EpisodeProgress.DownloadFailed);
+        view!.Status.ShouldBe(expected);
     }
 
     [Fact]
-    public void IsViaRuvarr_WhenADownloadCompleted_EvenIfSonarrHasIt()
+    public void IsViaRuvarr_WhenADownloadCompleted_AndSonarrHasIt()
     {
         // Act
-        EpisodeProgress progress = EpisodeProgressRule.From(true, [DownloadQueueStatus.Complete], SonarrEpisodeStatus.Downloaded);
+        LibraryStatusView? view = LibraryStatusRule.From([Item(DownloadQueueStatus.Complete)], SonarrEpisodeStatus.Downloaded);
 
         // Assert
-        progress.ShouldBe(EpisodeProgress.ViaRuvarr);
+        view!.Words.ShouldBe("In library · via Ruvarr");
     }
 
     [Fact]
-    public void IsAlreadyInSonarr_WhenSonarrHasItWithoutARuvarrDownload()
+    public void IsInLibrary_WhenSonarrHasItWithoutARuvarrDownload()
     {
         // Act
-        EpisodeProgress progress = EpisodeProgressRule.From(true, [], SonarrEpisodeStatus.Downloaded);
+        LibraryStatusView? view = LibraryStatusRule.From([], SonarrEpisodeStatus.Downloaded);
 
         // Assert
-        progress.ShouldBe(EpisodeProgress.AlreadyInSonarr);
+        view!.Words.ShouldBe("In library");
+    }
+
+    [Theory]
+    [InlineData(SonarrEpisodeStatus.Missing, "Missing")]
+    [InlineData(SonarrEpisodeStatus.NotTracked, "Not tracked")]
+    public void DoesNotSayViaRuvarr_WhenCompleteButSonarrHasNoFile(SonarrEpisodeStatus status, string words)
+    {
+        // Act
+        LibraryStatusView? view = LibraryStatusRule.From([Item(DownloadQueueStatus.Complete)], status);
+
+        // Assert
+        view!.Words.ShouldBe(words);
     }
 
     [Theory]
     [InlineData(SonarrEpisodeStatus.Missing)]
     [InlineData(SonarrEpisodeStatus.NotTracked)]
-    public void IsWaitingForSonarr_WhenMatchedAndNotDownloaded(SonarrEpisodeStatus status)
+    public void IsPending_WhenMatchedAndNotDownloaded(SonarrEpisodeStatus status)
     {
         // Act
-        EpisodeProgress progress = EpisodeProgressRule.From(true, [DownloadQueueStatus.Pending], status);
+        LibraryStatusView? view = LibraryStatusRule.From([Item(DownloadQueueStatus.Pending)], status);
 
         // Assert
-        progress.ShouldBe(EpisodeProgress.WaitingForSonarr);
+        view!.Status.ShouldBe(LibraryStatus.Pending);
     }
 
     [Theory]
