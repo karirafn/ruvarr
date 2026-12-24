@@ -350,6 +350,6 @@ internal sealed class RuvEpisodesSyncJob(
         public static SonarrSeriesSnapshot From(IReadOnlyList<Series> series) => new(new AvailableSonarrSeries(
             series,
             [.. series.Where(x => x.Monitored).Select(x => x.TvdbId)],
-            [.. series.Where(x => x.Seasons.Where(s => s.SeasonNumber > 0).Any(s => s.Statistics.PercentOfEpisodes < 1)).Select(x => x.TvdbId)]));
+            [.. series.Where(x => x.Seasons.Where(s => s.SeasonNumber > 0).Any(s => s.Statistics.EpisodeFileCount < s.Statistics.EpisodeCount)).Select(x => x.TvdbId)]));
     }
 }
