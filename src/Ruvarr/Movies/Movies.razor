@@ -89,20 +89,20 @@ else
                 <tbody>
                     <Virtualize Items="visible" Context="movie" ItemSize="64" OverscanCount="5">
                         <tr @key="movie.ProgramRuvId">
-                            <td>
+                            <td class="movies-poster-cell">
                                 @if (movie.ImageUrl is not null)
                                 {
                                     <img class="movies-poster" src="@movie.ImageUrl" alt="" width="36" height="52" loading="lazy" decoding="async" />
                                 }
                             </td>
-                            <td>
+                            <td class="movies-title">
                                 <a class="program-link" href="/program/@movie.ProgramRuvId">@movie.ProgramName</a>
                                 @if (FormatSecondaryLine(movie) is { } secondary)
                                 {
                                     <div class="movies-secondary">@secondary</div>
                                 }
                             </td>
-                            <td>
+                            <td class="movies-tmdb" data-label="TMDB">
                                 @if (movie.TmdbTitle is not null)
                                 {
                                     @FormatTmdb(movie)
@@ -117,7 +117,7 @@ else
                                     <span class="movies-muted">Unmatched</span>
                                 }
                             </td>
-                            <td>
+                            <td class="movies-radarr" data-label="Radarr">
                                 @if (radarrConfigured && movie.RadarrStatus is { } radarrStatus)
                                 {
                                     (string css, string label) = RadarrPill.Describe(radarrStatus);
@@ -128,7 +128,7 @@ else
                                     <span class="unmatched-dash">—</span>
                                 }
                             </td>
-                            <td>
+                            <td class="movies-download" data-label="Download">
                                 @if (radarrConfigured && movie.Download is { } download)
                                 {
                                     (string css, string label) = DescribeDownload(download, PercentFor(movie));
