@@ -20,7 +20,9 @@ using TMDbLib.Objects.Search;
 namespace Ruvarr.Jobs;
 
 /// <summary>
-/// Matches a movie candidate to TMDB without guessing: of the results whose title equals the search text (ignoring letter case, punctuation and extra spaces), exactly one
+/// Matches a movie candidate to TMDB without guessing. It searches RÚV's foreign name first, because that is not always a title (it can be a programming strand);
+/// when that finds no match it searches the RÚV name and accepts only results with Icelandic evidence: original language <c>is</c> with an equal original title, or a single
+/// result whose Icelandic translation is equal. Of the results whose title equals the search text (ignoring letter case, punctuation and extra spaces), exactly one
 /// may have a runtime within ±10 % of the RÚV broadcast (see <see cref="RuvEpisode.IsWithinRuntimeWindow"/>), and it
 /// must have a release date. Anything else waits for the next lookup or a manual match.
 /// </summary>
@@ -59,50 +61,23 @@ internal sealed class TmdbMovieLookupJob(
             return;
         }
 
-        string searchText = string.IsNullOrWhiteSpace(program.ForeignName)
-            ? program.Name
-            : program.ForeignName;
-
         RuvEpisode episode = program.Episodes.MaxBy(x => x.FirstRun)!;
 
-        logger.LogDebug("Searching TMDB for '{Name}'", searchText);
-        SearchContainer<SearchMovie>? result = await tmdb.SearchMovieAsync(searchText, cancellationToken);
+        string? foreignName = program.ForeignName?.Trim();
+        bool searchForeignFirst = !string.IsNullOrEmpty(foreignName)
+            && !string.Equals(foreignName, program.Name.Trim(), StringComparison.Ordinal);
 
-        if (result?.Results is null)
+        SearchOutcome outcome = searchForeignFirst
+            ? await SearchAsync(foreignName!, episode, requireIcelandicEvidence: false, cancellationToken)
+            : await SearchAsync(program.Name, episode, requireIcelandicEvidence: false, cancellationToken);
+
+        if (searchForeignFirst && outcome.Status == SearchStatus.NoMatch)
         {
-            await ScheduleLookupAsync(program, cancellationToken);
-            return;
+            outcome = await SearchAsync(program.Name, episode, requireIcelandicEvidence: true, cancellationToken);
         }
 
-        List<int> sameTitleIds = await FindSameTitleIdsAsync(result.Results, searchText, cancellationToken);
-
-        List<Movie> inWindow = [];
-        foreach (int id in sameTitleIds)
+        if (outcome.Match is not { ReleaseDate: DateTime releaseDate } match)
         {
-            Movie? details;
-            try
-            {
-                details = await tmdb.GetMovieAsync(id, MovieMethods.Undefined, cancellationToken);
-            }
-            catch (Exception ex) when (ex is APIException or HttpRequestException)
-            {
-                // Dropping the failed result could leave a single survivor and match it by elimination, which is a guess.
-                logger.LogWarning(ex, "TMDB details for movie {TmdbId} failed; rescheduling the lookup for '{Name}'", id, searchText);
-                await ScheduleLookupAsync(program, cancellationToken);
-                return;
-            }
-
-            if (details is not null && episode.IsWithinRuntimeWindow(details.Runtime))
-            {
-                inWindow.Add(details);
-            }
-        }
-
-        if (inWindow is not [{ ReleaseDate: DateTime releaseDate } match])
-        {
-            logger.LogDebug(
-                "{Count} same-title TMDB result(s) for '{Name}' are within the runtime window of {Minutes} min",
-                inWindow.Count, searchText, episode.Duration.TotalMinutes);
             await ScheduleLookupAsync(program, cancellationToken);
             return;
         }
@@ -121,6 +96,60 @@ internal sealed class TmdbMovieLookupJob(
         {
             logger.LogInformation("Matched RÚV program '{Program}' with movie '{Movie}' ({Year})", program.Name, entity.Name, entity.Year);
         }
+    }
+
+    private enum SearchStatus
+    {
+        Failed,
+        NoMatch,
+        Matched,
+    }
+
+    private readonly record struct SearchOutcome(SearchStatus Status, Movie? Match = null);
+
+    private async Task<SearchOutcome> SearchAsync(
+        string searchText, RuvEpisode episode, bool requireIcelandicEvidence, CancellationToken cancellationToken)
+    {
+        logger.LogDebug("Searching TMDB for '{Name}'", searchText);
+        SearchContainer<SearchMovie>? result = await tmdb.SearchMovieAsync(searchText, cancellationToken);
+
+        if (result?.Results is null)
+        {
+            return new SearchOutcome(SearchStatus.Failed);
+        }
+
+        List<int> sameTitleIds = await FindSameTitleIdsAsync(result.Results, searchText, requireIcelandicEvidence, cancellationToken);
+
+        List<Movie> inWindow = [];
+        foreach (int id in sameTitleIds)
+        {
+            Movie? details;
+            try
+            {
+                details = await tmdb.GetMovieAsync(id, MovieMethods.Undefined, cancellationToken);
+            }
+            catch (Exception ex) when (ex is APIException or HttpRequestException)
+            {
+                // Dropping the failed result could leave a single survivor and match it by elimination, which is a guess.
+                logger.LogWarning(ex, "TMDB details for movie {TmdbId} failed; rescheduling the lookup for '{Name}'", id, searchText);
+                return new SearchOutcome(SearchStatus.Failed);
+            }
+
+            if (details is not null && episode.IsWithinRuntimeWindow(details.Runtime))
+            {
+                inWindow.Add(details);
+            }
+        }
+
+        if (inWindow is not [{ ReleaseDate: not null } match])
+        {
+            logger.LogDebug(
+                "{Count} same-title TMDB result(s) for '{Name}' are within the runtime window of {Minutes} min",
+                inWindow.Count, searchText, episode.Duration.TotalMinutes);
+            return new SearchOutcome(SearchStatus.NoMatch);
+        }
+
+        return new SearchOutcome(SearchStatus.Matched, match);
     }
 
     private async Task RefreshRadarrStatusAsync(TmdbMovie movie, CancellationToken cancellationToken)
@@ -144,12 +173,14 @@ internal sealed class TmdbMovieLookupJob(
         movie.UpdateRadarrStatus(status.FromResult());
     }
 
-    private async Task<List<int>> FindSameTitleIdsAsync(List<SearchMovie> results, string searchText, CancellationToken cancellationToken)
+    private async Task<List<int>> FindSameTitleIdsAsync(List<SearchMovie> results, string searchText, bool requireIcelandicEvidence, CancellationToken cancellationToken)
     {
         List<int> ids = [.. results
             .Where(x => x.MediaType == MediaType.Movie)
-            .Where(x => (x.Title is not null && x.Title.EqualsSanitized(searchText))
-                || (x.OriginalTitle is not null && x.OriginalTitle.EqualsSanitized(searchText)))
+            .Where(x => requireIcelandicEvidence
+                ? x.OriginalLanguage == "is" && x.OriginalTitle is not null && x.OriginalTitle.EqualsSanitized(searchText)
+                : (x.Title is not null && x.Title.EqualsSanitized(searchText))
+                    || (x.OriginalTitle is not null && x.OriginalTitle.EqualsSanitized(searchText)))
             .Select(x => x.Id)];
 
         if (ids is not [] || results.Count != 1)
