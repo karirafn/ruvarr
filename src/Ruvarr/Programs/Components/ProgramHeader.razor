@@ -42,11 +42,15 @@
             }
             @if (Program.TmdbMovieId is int tmdbMovieId)
             {
-                <a class="badge--tmdb" href="https://www.themoviedb.org/movie/@tmdbMovieId" target="_blank" rel="noopener noreferrer">TMDB</a>
+                <a class="icon-button" data-brand="tmdb" href="https://www.themoviedb.org/movie/@tmdbMovieId" target="_blank" rel="noopener noreferrer" title="View on TMDB" aria-label="View on TMDB">
+    <BrandIcon Type="BrandIconType.Tmdb" Class="icon" />
+</a>
             }
             @if (Program.RuvUrl is not null)
             {
-                <a class="badge--ruv" href="@Program.RuvUrl" target="_blank" rel="noopener noreferrer">RÚV</a>
+                <a class="icon-button" data-brand="ruv" href="@Program.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
+    <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+</a>
             }
             @if (IsRadarrConfigured && Program.RadarrStatus is { } radarrStatus)
             {
@@ -62,11 +66,15 @@
             }
             @if (Program.TvdbUrl is not null)
             {
-                <a class="badge--tvdb" href="@Program.TvdbUrl" target="_blank" rel="noopener noreferrer">TVDB</a>
+                <a class="icon-button" data-brand="tvdb" href="@Program.TvdbUrl" target="_blank" rel="noopener noreferrer" title="View on TVDB" aria-label="View on TVDB">
+    <BrandIcon Type="BrandIconType.Tvdb" Class="icon" />
+</a>
             }
             @if (Program.RuvUrl is not null)
             {
-                <a class="badge--ruv" href="@Program.RuvUrl" target="_blank" rel="noopener noreferrer">RÚV</a>
+                <a class="icon-button" data-brand="ruv" href="@Program.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
+    <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+</a>
             }
             @if (Program.TvdbSeriesId is null)
             {

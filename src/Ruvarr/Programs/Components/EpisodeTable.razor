@@ -17,11 +17,11 @@ else
     RenderFragment<EpisodeSummary> DownloadAction = episode => @<text>
         @if (Downloading.Contains(episode.EpisodeRuvId))
         {
-            <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Queuing" />
+            <span class="icon-button"><Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Queuing" /></span>
         }
         else if (Queued.Contains(episode.EpisodeRuvId))
         {
-            <Icon Type="IconType.Checkmark" Class="icon" AriaLabel="Queued" />
+            <span class="icon-button"><Icon Type="IconType.Checkmark" Class="icon" AriaLabel="Queued" /></span>
         }
         else if (Failed.Contains(episode.EpisodeRuvId))
         {
@@ -170,11 +170,23 @@ else
                                 </span>
                                 @if (episode.TvdbMatches.FirstOrDefault()?.TvdbUrl is { } tvdbUrl)
                                 {
-                                    <a class="badge--tvdb" href="@tvdbUrl" target="_blank" rel="noopener noreferrer">TVDB</a>
+                                    <a class="icon-button" data-brand="tvdb" href="@tvdbUrl" target="_blank" rel="noopener noreferrer" title="View on TVDB" aria-label="View on TVDB">
+    <BrandIcon Type="BrandIconType.Tvdb" Class="icon" />
+</a>
+                                }
+                                else
+                                {
+                                    <span class="icon-button row-action-slot--empty" aria-hidden="true"><BrandIcon Type="BrandIconType.Tvdb" Class="icon" /></span>
                                 }
                                 @if (episode.RuvUrl is not null)
                                 {
-                                    <a class="badge--ruv" href="@episode.RuvUrl" target="_blank" rel="noopener noreferrer">RÚV</a>
+                                    <a class="icon-button" data-brand="ruv" href="@episode.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
+    <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+</a>
+                                }
+                                else
+                                {
+                                    <span class="icon-button row-action-slot--empty" aria-hidden="true"><BrandIcon Type="BrandIconType.Ruv" Class="icon" /></span>
                                 }
                                 @if (CanMatch)
                                 {

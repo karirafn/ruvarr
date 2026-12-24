@@ -143,8 +143,8 @@ else
                                 </button>
                                 @if (program.RuvUrl is not null)
                                 {
-                                    <a class="icon-button" href="@program.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV">
-                                        <Icon Type="IconType.ExternalLink" Class="icon" AriaLabel="View on RÚV" />
+                                    <a class="icon-button" data-brand="ruv" href="@program.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
+                                        <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
                                     </a>
                                 }
                                 @if (_refreshQueue.TryGetValue(program.ProgramRuvId, out ProgramRefreshStatus status) && status == ProgramRefreshStatus.Processing)
