@@ -24,6 +24,10 @@ namespace Ruvarr.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<DateTime?>("AwaitingImportSince")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("awaiting_import_since");
+
                     b.Property<DateTime>("Created")
                         .HasColumnType("TEXT")
                         .HasColumnName("created");

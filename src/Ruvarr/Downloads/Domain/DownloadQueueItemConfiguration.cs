@@ -42,6 +42,9 @@ internal sealed class DownloadQueueItemConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.NextRetryAt)
             .HasColumnName("next_retry_at");
 
+        builder.Property(x => x.AwaitingImportSince)
+            .HasColumnName("awaiting_import_since");
+
         builder.Property(x => x.FailureReason)
             .HasColumnName("failure_reason")
             .HasMaxLength(512);

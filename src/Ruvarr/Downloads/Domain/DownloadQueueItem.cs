@@ -35,6 +35,9 @@ internal sealed class DownloadQueueItem
 
     public DownloadFailureKind FailureKind { get; private set; } = DownloadFailureKind.Unclassified;
 
+    // Sonarr and Radarr run an accepted ManualImport command later, so it is not yet an import (ADR 0018).
+    public DateTime? AwaitingImportSince { get; private set; }
+
     // A program that holds a TMDB match is in the movie pipeline whatever its candidacy (ADR 0019).
     public DownloadKind Kind => Episode.Program.Movie is null ? DownloadKind.Episode : DownloadKind.Movie;
 
@@ -63,6 +66,18 @@ internal sealed class DownloadQueueItem
         _domainEvents.Add(new DownloadStartedEvent(this));
     }
 
+    public void MarkImportRequested()
+    {
+        if (Status is not DownloadQueueStatus.Downloading)
+        {
+            throw new InvalidOperationException("Only Downloading items can have their import requested.");
+        }
+
+        AwaitingImportSince = DateTime.UtcNow;
+    }
+
+    public void ClearAwaitingImport() => AwaitingImportSince = null;
+
     public void MarkDownloaded()
     {
         Downloaded = DateTime.UtcNow;
@@ -74,6 +89,7 @@ internal sealed class DownloadQueueItem
     {
         FailureReason = reason;
         FailureKind = kind;
+        AwaitingImportSince = null;
         RetryCount++;
 
         if (RetryCount <= RetrySchedule.MaxRetries)
