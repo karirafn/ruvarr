@@ -3,6 +3,7 @@ namespace Ruvarr.Downloads.Domain;
 internal static class RetrySchedule
 {
     internal const int MaxRetries = 5;
+    internal const int MaxTries = MaxRetries + 1;
 
     internal static DateTime ComputeNextRetry(int retryCount) => DateTime.UtcNow.Add(retryCount switch
     {
