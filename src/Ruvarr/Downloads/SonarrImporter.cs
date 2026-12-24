@@ -147,7 +147,10 @@ internal sealed class SonarrImporter(
                     importResult.Error.Code);
                 item.MarkFailed("Sonarr manual import command failed");
                 await dbContext.SaveChangesAsync(outcomeWrite);
+                return;
             }
+
+            item.MarkImportRequested();
         }
 #pragma warning disable CA1031 // Catch all exceptions to prevent download items from getting stuck in Downloading state
         catch (Exception ex) when (ex is not OperationCanceledException)

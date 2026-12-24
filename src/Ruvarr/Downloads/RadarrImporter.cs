@@ -98,7 +98,10 @@ internal sealed class RadarrImporter(
                     importResult.Error.Code);
                 item.MarkFailed("Radarr manual import command failed");
                 await dbContext.SaveChangesAsync(outcomeWrite);
+                return;
             }
+
+            item.MarkImportRequested();
         }
 #pragma warning disable CA1031 // Catch all exceptions to prevent download items from getting stuck in Downloading state
         catch (Exception ex) when (ex is not OperationCanceledException)

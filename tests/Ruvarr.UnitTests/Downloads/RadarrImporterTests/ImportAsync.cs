@@ -130,6 +130,24 @@ public sealed class ImportAsync : IDisposable
     }
 
     [Fact]
+    public async Task WhenRadarrAcceptsTheCommand_RecordsTheImportAsAwaited()
+    {
+        // Arrange
+        ArrangeRadarrHoldsTheMovie();
+        ArrangeScanFinds(CompletedPath);
+        _radarr.ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Success);
+        DateTime before = DateTime.UtcNow;
+
+        // Act
+        DownloadQueueItem item = await RunImportAsync();
+
+        // Assert
+        item.AwaitingImportSince.ShouldNotBeNull();
+        item.AwaitingImportSince.Value.ShouldBeInRange(before, DateTime.UtcNow);
+    }
+
+    [Fact]
     public async Task TakesTheMovieIdOfTheMovieWithTheTmdbId_NotAnotherMovieRadarrReturns()
     {
         // Arrange
@@ -160,6 +178,7 @@ public sealed class ImportAsync : IDisposable
         // Assert
         item.Status.ShouldBe(DownloadQueueStatus.Downloading);
         item.RetryCount.ShouldBe(0);
+        item.AwaitingImportSince.ShouldBeNull();
         await _radarr.DidNotReceive().GetManualImportsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         await _radarr.DidNotReceive().ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
     }
@@ -314,6 +333,7 @@ public sealed class ImportAsync : IDisposable
         // Assert
         item.Status.ShouldBe(DownloadQueueStatus.Failed);
         item.FailureReason.ShouldBe("Radarr manual import command failed");
+        item.AwaitingImportSince.ShouldBeNull();
     }
 
     [Fact]
