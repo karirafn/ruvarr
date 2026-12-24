@@ -20,6 +20,17 @@
             document.documentElement.dataset.theme = value;
             document.cookie = 'ruvarr-theme=' + value + '; Path=/; SameSite=Lax; Max-Age=31536000';
         };
+        // data-enhance-nav="false" on <body> makes every link inside it do a full page load
+        // instead of an enhanced navigation, so the beforeunload prompt also covers link clicks.
+        window._warnUnsaved = (e) => e.preventDefault();
+        window.setUnsavedGuard = (on) => {
+            window.removeEventListener('beforeunload', window._warnUnsaved);
+            document.body.removeAttribute('data-enhance-nav');
+            if (on) {
+                window.addEventListener('beforeunload', window._warnUnsaved);
+                document.body.setAttribute('data-enhance-nav', 'false');
+            }
+        };
         window.showDialog = (el) => el.showModal();
         window.closeDialog = (el) => el.close();
         window.copyToClipboard = async (text) => {

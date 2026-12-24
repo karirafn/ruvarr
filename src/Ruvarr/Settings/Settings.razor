@@ -12,7 +12,8 @@
 @inject IDomainEventBroadcaster Broadcaster
 @inject SonarrFolderCheckHealth FolderCheckHealth
 @inject RadarrFolderCheckHealth RadarrFolderCheckHealth
-@implements IDisposable
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 
 <PageTitle>Settings · Ruvarr</PageTitle>
 
@@ -46,6 +47,10 @@ else
         <IgnoredProgramsSection @bind-IgnoredPrograms="_ignoredProgramsList" />
 
         <div class="settings-actions">
+            @if (HasUnsavedChanges && !_confirmingSave)
+            {
+                <span class="settings-unsaved" role="status">Unsaved changes</span>
+            }
             @if (_confirmingSave)
             {
                 <span class="save-warning" role="alert">@_saveWarningMessage</span>
@@ -97,11 +102,65 @@ else
     private string _episodeDownloadDirectory = string.Empty;
     private string _movieDownloadDirectory = string.Empty;
     private List<string> _ignoredChannelsList = [];
-    private HashSet<string> _originalIgnoredChannels = new(StringComparer.OrdinalIgnoreCase);
     private List<string> _ignoredProgramsList = [];
-    private HashSet<string> _originalIgnoredPrograms = new(StringComparer.OrdinalIgnoreCase);
+    private SettingsValues _baseline = SettingsValues.Empty;
+    private bool _guardOn;
     private SonarrFolderCheckResult? _folderCheck;
     private RadarrFolderCheckResult? _radarrFolderCheck;
+
+    private sealed record SettingsValues(
+        string SonarrBaseAddress, string SonarrApiKey, string RadarrBaseAddress, string RadarrApiKey,
+        string TvdbApiKey, string TmdbApiKey, string EpisodeDownloadDirectory, string MovieDownloadDirectory,
+        HashSet<string> IgnoredChannels, HashSet<string> IgnoredPrograms)
+    {
+        public static SettingsValues Empty { get; } = new(
+            string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        public bool Matches(SettingsValues other) =>
+            SonarrBaseAddress == other.SonarrBaseAddress
+            && SonarrApiKey == other.SonarrApiKey
+            && RadarrBaseAddress == other.RadarrBaseAddress
+            && RadarrApiKey == other.RadarrApiKey
+            && TvdbApiKey == other.TvdbApiKey
+            && TmdbApiKey == other.TmdbApiKey
+            && EpisodeDownloadDirectory == other.EpisodeDownloadDirectory
+            && MovieDownloadDirectory == other.MovieDownloadDirectory
+            && IgnoredChannels.SetEquals(other.IgnoredChannels)
+            && IgnoredPrograms.SetEquals(other.IgnoredPrograms);
+    }
+
+    private SettingsValues CurrentValues() => new(
+        _sonarrBaseAddress, _sonarrApiKey, _radarrBaseAddress, _radarrApiKey, _tvdbApiKey, _tmdbApiKey,
+        _episodeDownloadDirectory, _movieDownloadDirectory,
+        new HashSet<string>(_ignoredChannelsList, StringComparer.OrdinalIgnoreCase),
+        new HashSet<string>(_ignoredProgramsList, StringComparer.OrdinalIgnoreCase));
+
+    private bool HasUnsavedChanges => !_loading && !CurrentValues().Matches(_baseline);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        bool unsaved = HasUnsavedChanges;
+        if (unsaved == _guardOn)
+        {
+            return;
+        }
+
+        _guardOn = unsaved;
+        try
+        {
+            await JS.InvokeVoidAsync("setUnsavedGuard", unsaved);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Expected when the circuit is disconnected
+        }
+        catch (ObjectDisposedException)
+        {
+            // Expected when the JS runtime is disposed
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _folderCheck = FolderCheckHealth.LastResult;
@@ -127,9 +186,8 @@ else
             _episodeDownloadDirectory = settings.EpisodeDownloadDirectory;
             _movieDownloadDirectory = settings.MovieDownloadDirectory;
             _ignoredChannelsList = [.. settings.IgnoredChannels];
-            _originalIgnoredChannels = new HashSet<string>(settings.IgnoredChannels, StringComparer.OrdinalIgnoreCase);
             _ignoredProgramsList = [.. settings.IgnoredPrograms];
-            _originalIgnoredPrograms = new HashSet<string>(settings.IgnoredPrograms, StringComparer.OrdinalIgnoreCase);
+            _baseline = CurrentValues();
         }
 
         IRequestHandler<GetDistinctChannelsQuery, List<string>> channelsHandler =
@@ -148,9 +206,9 @@ else
         }
 
         bool hasNewlyIgnoredChannels = _ignoredChannelsList.Exists(
-            c => !_originalIgnoredChannels.Contains(c));
+            c => !_baseline.IgnoredChannels.Contains(c));
         bool hasNewlyIgnoredPrograms = _ignoredProgramsList.Exists(
-            p => !_originalIgnoredPrograms.Contains(p));
+            p => !_baseline.IgnoredPrograms.Contains(p));
 
         if (hasNewlyIgnoredChannels || hasNewlyIgnoredPrograms)
         {
@@ -205,6 +263,8 @@ else
             _ignoredChannelsList, _ignoredProgramsList,
             radarrUri, _radarrApiKey);
 
+        SettingsValues sent = CurrentValues();
+
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         IRequestHandler<SaveSettingsCommand> handler =
             scope.ServiceProvider.GetRequiredService<IRequestHandler<SaveSettingsCommand>>();
@@ -218,8 +278,7 @@ else
             return;
         }
 
-        _originalIgnoredChannels = new HashSet<string>(_ignoredChannelsList, StringComparer.OrdinalIgnoreCase);
-        _originalIgnoredPrograms = new HashSet<string>(_ignoredProgramsList, StringComparer.OrdinalIgnoreCase);
+        _baseline = sent;
         _showSaveConfirmation = true;
         StateHasChanged();
 
@@ -267,18 +326,27 @@ else
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
-    }
+        await _cts.CancelAsync();
+        _cts.Dispose();
 
-    protected virtual void Dispose(bool disposing)
-    {
-        if (disposing)
+        if (!_guardOn)
         {
-            _cts.Cancel();
-            _cts.Dispose();
+            return;
+        }
+
+        try
+        {
+            await JS.InvokeVoidAsync("setUnsavedGuard", false);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Expected when the circuit is disconnected during disposal
+        }
+        catch (ObjectDisposedException)
+        {
+            // Expected when the JS runtime is disposed during disposal
         }
     }
 }

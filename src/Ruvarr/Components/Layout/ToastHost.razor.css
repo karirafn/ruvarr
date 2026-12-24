@@ -166,3 +166,10 @@
         opacity: 0.5;
     }
 }
+
+@media (max-width: 640px) {
+    /* The Settings save bar docks at the bottom too; the toast sits above it. */
+    body:has(.settings-actions) .toast-host {
+        inset-block-end: 4.5rem;
+    }
+}
