@@ -210,9 +210,10 @@ else
     private async Task WatchStatusChangesAsync()
     {
         Task sonarrTask = Task.Run(() => ReloadOnEventAsync(Broadcaster.Subscribe<EpisodeSonarrStatusChangedEvent>(_cts.Token), e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync), _cts.Token);
+        Task numbersTask = Task.Run(() => ReloadOnEventAsync(Broadcaster.Subscribe<EpisodeNumbersChangedEvent>(_cts.Token), e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync), _cts.Token);
         Task radarrTask = Task.Run(() => ReloadOnEventAsync(Broadcaster.Subscribe<MovieRadarrStatusChangedEvent>(_cts.Token), e => e.Movie.TmdbId == _program?.TmdbMovieId, _programReload, ReloadProgramDetailsAsync), _cts.Token);
 
-        await Task.WhenAll(sonarrTask, radarrTask);
+        await Task.WhenAll(sonarrTask, numbersTask, radarrTask);
     }
 
     private Task ReloadOnEventAsync<TEvent>(IAsyncEnumerable<TEvent> events, Func<TEvent, bool> isForThisProgram, ReloadThrottle throttle, Func<Task> reload)

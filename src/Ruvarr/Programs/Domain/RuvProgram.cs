@@ -220,6 +220,47 @@ internal sealed partial class RuvProgram
         _domainEvents.Add(new ProgramMatchedTvdbEvent(RuvId, Name));
     }
 
+    public IReadOnlyList<AbsentTvdbLink> UpdateTvdbEpisodeNumbers(IReadOnlyCollection<Episode> tvdbEpisodes)
+    {
+        ArgumentNullException.ThrowIfNull(tvdbEpisodes);
+
+        if (tvdbEpisodes.Count == 0)
+        {
+            return [];
+        }
+
+        // A repeated id would make ToDictionary throw; the last one wins.
+        Dictionary<int, Episode> byId = [];
+        foreach (Episode tvdbEpisode in tvdbEpisodes)
+        {
+            byId[tvdbEpisode.Id] = tvdbEpisode;
+        }
+
+        List<AbsentTvdbLink> absent = [];
+        foreach (RuvEpisode episode in Episodes)
+        {
+            bool changed = false;
+            foreach (TvdbEpisode link in episode.TvdbEpisodes)
+            {
+                if (byId.TryGetValue(link.TvdbId, out Episode? current))
+                {
+                    changed |= link.UpdateNumbers(current.SeasonNumber, current.Number);
+                }
+                else
+                {
+                    absent.Add(new AbsentTvdbLink(episode, link.TvdbId));
+                }
+            }
+
+            if (changed)
+            {
+                _domainEvents.Add(new EpisodeNumbersChangedEvent(episode));
+            }
+        }
+
+        return absent;
+    }
+
     public RuvarrResult SetManualSeasons(IEnumerable<int> seasons, IEnumerable<int> seriesSeasonNumbers)
     {
         ArgumentNullException.ThrowIfNull(seasons);

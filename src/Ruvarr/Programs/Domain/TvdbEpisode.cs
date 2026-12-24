@@ -10,13 +10,25 @@ internal sealed class TvdbEpisode
 
     public required int TvdbId { get; init; }
 
-    public required int SeasonNumber { get; init; }
+    public int SeasonNumber { get; private set; }
 
-    public required int EpisodeNumber { get; init; }
+    public int EpisodeNumber { get; private set; }
 
     public SonarrEpisodeStatus SonarrStatus { get; internal set; }
 
     public bool HasIslTranslation { get; internal set; }
+
+    internal bool UpdateNumbers(int seasonNumber, int episodeNumber)
+    {
+        if (SeasonNumber == seasonNumber && EpisodeNumber == episodeNumber)
+        {
+            return false;
+        }
+
+        SeasonNumber = seasonNumber;
+        EpisodeNumber = episodeNumber;
+        return true;
+    }
 
     internal static TvdbEpisode Create(int tvdbId, int seasonNumber, int episodeNumber, bool hasIslTranslation = false)
     {

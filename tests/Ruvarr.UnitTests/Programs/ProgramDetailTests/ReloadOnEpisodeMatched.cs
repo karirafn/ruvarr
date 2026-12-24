@@ -92,6 +92,21 @@ public sealed class ReloadOnEpisodeMatched : BunitContext
     }
 
     [Fact]
+    public async Task ReloadsTheEpisodes_WhenAnEpisodeOfThisProgramChangesNumbers()
+    {
+        // Arrange
+        _episodesHandler.Handle(Arg.Any<GetProgramEpisodesQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Episodes("Before"), Episodes("After"));
+        IRenderedComponent<ProgramDetail> cut = await RenderWithAsync("Before");
+
+        // Act
+        _broadcaster.Publish(new EpisodeNumbersChangedEvent(EpisodeOf(ProgramRuvId)));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => EpisodeRow(cut).ShouldContain("After"));
+    }
+
+    [Fact]
     public async Task IgnoresASonarrStatusChange_OfAnotherProgram()
     {
         // Arrange

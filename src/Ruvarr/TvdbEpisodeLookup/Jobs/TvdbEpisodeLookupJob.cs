@@ -69,6 +69,16 @@ internal sealed class TvdbEpisodeLookupJob(
                 return;
             }
 
+            // Before the re-check and matching, which judge the stored numbers.
+            foreach (AbsentTvdbLink absent in program.UpdateTvdbEpisodeNumbers(seriesData.Episodes))
+            {
+                // Absence can mean deleted, moved to another series or beyond the client's page cap, so the link stays.
+                logger.LogWarning(
+                    "TVDB episode {TvdbId} linked to RÚV episode {Episode} is absent from the TVDB series data; keeping the link",
+                    absent.TvdbId,
+                    absent.Episode.ToString());
+            }
+
             Result<IReadOnlyDictionary<int, SonarrEpisodeStatus>> statusResult =
                 await sonarr.GetEpisodeStatusesAsync(program.Series.TvdbId, cancellationToken);
             // Linking to TVDB does not depend on Sonarr; the next healthy RÚV episode sync sets the Sonarr status.

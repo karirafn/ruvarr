@@ -416,4 +416,71 @@ public sealed class MatchRecheck : IDisposable
         // Assert
         program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(101);
     }
+
+    [Fact]
+    public async Task StrictSeasonLink_WithAStaleStoredSeasonButACorrectTvdbSeason_IsKept()
+    {
+        // Arrange
+        SeasonsWithoutTheTitles(GettuBeturSeasons);
+        TvdbEpisode(1988_01, 1988, 1, "MR - MH");
+        RuvProgram program = Program("Gettu betur 1988", "MR - MH");
+        Link(program.Episodes[0], 1988_01, 2024, 1);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        TvdbEpisode link = program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem();
+        link.SeasonNumber.ShouldBe(1988);
+        link.TvdbId.ShouldBe(1988_01);
+    }
+
+    [Fact]
+    public async Task ManualLink_GetsTvdbsNumbers_AndKeepsItsOrigin()
+    {
+        // Arrange
+        TvdbEpisode(501, 2, 7, "Á ferð");
+        RuvProgram program = Program("Þættir", "Á ferð");
+        Link(program.Episodes[0], 501, 1, 3, MatchOrigin.Manual);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        TvdbEpisode link = program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem();
+        (link.SeasonNumber, link.EpisodeNumber).ShouldBe((2, 7));
+        program.Episodes[0].MatchOrigin.ShouldBe(MatchOrigin.Manual);
+    }
+
+    [Fact]
+    public async Task LinkAbsentFromANonEmptySeriesList_IsKeptAndWarned()
+    {
+        // Arrange
+        TvdbEpisode(501, 1, 1, "Annar");
+        RuvProgram program = Program("Þættir", "Á ferð");
+        Link(program.Episodes[0], 999, 1, 3, MatchOrigin.Manual);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(999);
+        _logger.Entries.ShouldContain(x => x.Level == LogLevel.Warning && x.Message.Contains("999", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task EmptySeriesList_ChangesNothingAndLogsNoWarning()
+    {
+        // Arrange
+        RuvProgram program = Program("Þættir", "Á ferð");
+        Link(program.Episodes[0], 999, 1, 3, MatchOrigin.Manual);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        TvdbEpisode link = program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem();
+        (link.SeasonNumber, link.EpisodeNumber).ShouldBe((1, 3));
+        _logger.Entries.ShouldNotContain(x => x.Level == LogLevel.Warning);
+    }
 }
