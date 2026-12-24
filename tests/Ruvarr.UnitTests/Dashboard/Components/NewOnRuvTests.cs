@@ -4,6 +4,12 @@ using Bunit;
 
 using Ruvarr.Dashboard.Components;
 using Ruvarr.Dashboard.Queries.GetShowsFeed;
+using Ruvarr.Programs.Queries.SearchTmdbMovies;
+
+using NSubstitute;
+
+using Ruvarr.Abstractions;
+using Ruvarr.Contracts;
 
 using Shouldly;
 
@@ -124,6 +130,24 @@ public sealed class NewOnRuvTests : DashboardSectionTestBase
         // Assert
         JSInterop.VerifyInvoke("showDialog");
         cut.WaitForAssertion(() => cut.Markup.ShouldContain("to a movie"), Wait);
+    }
+
+    [Fact]
+    public void SearchesTheRuvNameInTheTmdbMatchDialog_WhenTheForeignNameFindsNothing()
+    {
+        // Arrange
+        Returns<GetShowsFeedQuery, ShowsFeed>(Feed(new NewProgram(4, "Aleinn heima", null, NewProgramKind.Movie, NewProgramAction.MatchMovie, "Home Alone 2", 120)));
+        IRequestHandler<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>> search =
+            Returns<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>>([]);
+        IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
+
+        // Act
+        cut.WaitForElement(".tile__action", Wait).Click();
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find("input[aria-label='Search TMDB']").GetAttribute("value").ShouldBe("Aleinn heima"), Wait);
+        search.Received(1).Handle(new SearchTmdbMoviesQuery("Home Alone 2"), Arg.Any<CancellationToken>());
+        search.Received(1).Handle(new SearchTmdbMoviesQuery("Aleinn heima"), Arg.Any<CancellationToken>());
     }
 
     [Fact]

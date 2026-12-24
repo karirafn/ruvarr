@@ -149,11 +149,11 @@
         }
         else
         {
-            await LoadMovieSuggestionsAsync(tmdb.SearchText);
+            await LoadMovieSuggestionsAsync(tmdb.SearchText, tmdb.FallbackSearchText);
         }
     }
 
-    private async Task LoadMovieSuggestionsAsync(string searchText)
+    private async Task LoadMovieSuggestionsAsync(string searchText, string? fallbackSearchText = null)
     {
         try
         {
@@ -161,6 +161,12 @@
             IRequestHandler<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>> handler =
                 scope.ServiceProvider.GetRequiredService<IRequestHandler<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>>>();
             _movieSuggestions = await handler.Handle(new SearchTmdbMoviesQuery(searchText), _cts.Token);
+            if (_movieSuggestions.Count == 0 && fallbackSearchText is not null)
+            {
+                _searchText = fallbackSearchText;
+                _movieSuggestions = await handler.Handle(new SearchTmdbMoviesQuery(fallbackSearchText), _cts.Token);
+            }
+
             if (PreselectedTmdbId(_movieSuggestions, _tmdb?.RuvRuntimeMinutes) is int preselected)
             {
                 _idInput = preselected.ToString(System.Globalization.CultureInfo.InvariantCulture);
