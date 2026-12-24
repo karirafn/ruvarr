@@ -433,6 +433,7 @@ public sealed class MatchRecheck : IDisposable
         TvdbEpisode link = program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem();
         link.SeasonNumber.ShouldBe(1988);
         link.TvdbId.ShouldBe(1988_01);
+        _logger.Entries.ShouldNotContain(x => x.Message.StartsWith("Match re-check unmatched", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -474,6 +475,23 @@ public sealed class MatchRecheck : IDisposable
         // Arrange
         RuvProgram program = Program("Þættir", "Á ferð");
         Link(program.Episodes[0], 999, 1, 3, MatchOrigin.Manual);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        TvdbEpisode link = program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem();
+        (link.SeasonNumber, link.EpisodeNumber).ShouldBe((1, 3));
+        _logger.Entries.ShouldNotContain(x => x.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task FailedSeriesRead_ChangesNoNumbersAndLogsNoWarning()
+    {
+        // Arrange
+        _tvdb.GetSeriesAsync(SeriesId, Arg.Any<CancellationToken>()).Returns((SeriesData?)null);
+        RuvProgram program = Program("Þættir", "Á ferð");
+        Link(program.Episodes[0], 501, 1, 3, MatchOrigin.Manual);
 
         // Act
         await RefreshAsync(program);
