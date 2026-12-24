@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Testing.Time;
 
@@ -146,7 +144,7 @@ public sealed class DownloadAsync
         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
         Task download = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: cts.Token);
-        int pid = await WaitForPidAsync(pidPath);
+        int pid = await StubFfmpeg.WaitForPidAsync(pidPath);
 
         // Act
         await cts.CancelAsync();
@@ -154,7 +152,7 @@ public sealed class DownloadAsync
         // Assert
         Exception exception = await Should.ThrowAsync<Exception>(() => download);
         exception.ShouldBeAssignableTo<OperationCanceledException>();
-        (await HasExitedAsync(pid)).ShouldBeTrue();
+        (await StubFfmpeg.HasExitedAsync(pid)).ShouldBeTrue();
     }
 
     [Fact]
@@ -169,7 +167,7 @@ public sealed class DownloadAsync
         ManualTimeProvider time = new(DateTimeOffset.UnixEpoch);
         FfmpegService sut = stub.CreateService(time);
         Task download = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: TestContext.Current.CancellationToken);
-        int pid = await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+        int pid = await StubFfmpeg.WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
 
         // Act
         time.Advance(TimeSpan.FromMinutes(6));
@@ -177,7 +175,7 @@ public sealed class DownloadAsync
         // Assert
         TimeoutException exception = await Should.ThrowAsync<TimeoutException>(() => download);
         exception.Message.ShouldBe("FFmpeg output has not grown for 5 minutes; download stopped.");
-        (await HasExitedAsync(pid)).ShouldBeTrue();
+        (await StubFfmpeg.HasExitedAsync(pid)).ShouldBeTrue();
     }
 
     [Fact]
@@ -191,7 +189,7 @@ public sealed class DownloadAsync
         ManualTimeProvider time = new(DateTimeOffset.UnixEpoch);
         FfmpegService sut = stub.CreateService(time);
         Task download = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: TestContext.Current.CancellationToken);
-        await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+        await StubFfmpeg.WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
 
         // Act
         time.Advance(TimeSpan.FromMinutes(5));
@@ -213,7 +211,7 @@ public sealed class DownloadAsync
         FfmpegService sut = stub.CreateService(time);
         string outputPath = Path.Combine(stub.Directory, "out.mp4");
         Task download = sut.DownloadAsync(StreamUri, outputPath, "Title", cancellationToken: TestContext.Current.CancellationToken);
-        await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+        await StubFfmpeg.WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
 
         // Act
         for (int i = 0; i < 5; i++)
@@ -240,7 +238,7 @@ public sealed class DownloadAsync
         FfmpegService sut = stub.CreateService(time);
         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         Task download = sut.DownloadAsync(StreamUri, Path.Combine(stub.Directory, "out.mp4"), "Title", cancellationToken: cts.Token);
-        await WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
+        await StubFfmpeg.WaitForPidAsync(Path.Combine(stub.Directory, "pid"));
 
         // Act
         await cts.CancelAsync();
@@ -249,52 +247,6 @@ public sealed class DownloadAsync
         // Assert
         Exception exception = await Should.ThrowAsync<Exception>(() => download);
         exception.ShouldBeAssignableTo<OperationCanceledException>();
-    }
-
-    private static async Task<int> WaitForPidAsync(string pidPath)
-    {
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(10))
-        {
-            if (File.Exists(pidPath) && int.TryParse(await File.ReadAllTextAsync(pidPath), out int pid))
-            {
-                return pid;
-            }
-
-            await Task.Delay(20);
-        }
-
-        throw new TimeoutException("The stub ffmpeg did not start.");
-    }
-
-    private static async Task<bool> HasExitedAsync(int pid)
-    {
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(10))
-        {
-            if (!await IsRunningAsync(pid))
-            {
-                return true;
-            }
-
-            await Task.Delay(20);
-        }
-
-        return false;
-    }
-
-    private static async Task<bool> IsRunningAsync(int pid)
-    {
-        try
-        {
-            string stat = await File.ReadAllTextAsync($"/proc/{pid}/stat");
-            return !stat.Contains(") Z ", StringComparison.Ordinal);
-        }
-        catch (IOException)
-        {
-            // The /proc entry vanishes once the process is reaped, which can happen mid-read and surfaces as ESRCH.
-            return false;
-        }
     }
 
     private sealed class RecordingProgress : IProgress<FfmpegProgressData>

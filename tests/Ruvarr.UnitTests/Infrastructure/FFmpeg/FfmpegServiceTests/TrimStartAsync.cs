@@ -64,4 +64,31 @@ public sealed class TrimStartAsync
         (await File.ReadAllTextAsync(filePath, TestContext.Current.CancellationToken)).ShouldBe("trimmed");
         System.IO.Directory.GetFiles(stub.Directory, "episode.tmp*").ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task ZeroExit_MapsEveryInputStream()
+    {
+        // Arrange
+        using StubFfmpeg stub = new("""
+            for arg; do printf '%s\n' "$arg"; done > "$(dirname "$0")/args"
+            """ + "\n" + WriteToOutputArgument + "\nexit 0");
+        FfmpegService sut = stub.CreateService();
+        string filePath = Path.Combine(stub.Directory, "episode.mp4");
+        await File.WriteAllBytesAsync(filePath, OriginalBytes, TestContext.Current.CancellationToken);
+
+        // Act
+        await sut.TrimStartAsync(filePath, TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        // Assert
+        string[] arguments = await File.ReadAllLinesAsync(Path.Combine(stub.Directory, "args"), TestContext.Current.CancellationToken);
+        arguments.ShouldBe([
+            "-i", filePath,
+            "-map", "0",
+            "-c", "copy",
+            "-y",
+            "-hide_banner",
+            "-ss", "2",
+            Path.Combine(stub.Directory, "episode.tmp.mp4"),
+        ]);
+    }
 }
