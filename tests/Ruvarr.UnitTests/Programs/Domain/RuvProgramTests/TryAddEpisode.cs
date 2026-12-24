@@ -38,6 +38,39 @@ public sealed class TryAddEpisode
     }
 
     [Fact]
+    public void UpdatesUriAndReturnsFalseWhenIdExistsWithDifferentUri()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com/old"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        Uri newUri = new("http://test.com/new");
+
+        // Act
+        bool result = sut.TryAddEpisode("ep1", newUri, "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        result.ShouldBeFalse();
+        sut.Episodes.Single().Uri.ShouldBe(newUri);
+    }
+
+    [Fact]
+    public void UpdatesUriAndKeepsTitleWhenTitleIsBlankAndUriDiffers()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com/old"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        Uri newUri = new("http://test.com/new");
+
+        // Act
+        sut.TryAddEpisode("ep1", newUri, " ", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        RuvEpisode episode = sut.Episodes.Single();
+        episode.Uri.ShouldBe(newUri);
+        episode.Title.ShouldBe("Title");
+    }
+
+    [Fact]
     public void RaisesEpisodeAddedToMatchedProgramEventWhenSeriesIsMatched()
     {
         // Arrange

@@ -328,7 +328,7 @@ internal sealed partial class RuvProgram
 
     /// <summary>
     /// Adds a new episode or, when an episode with the same RuvId already exists, updates its title
-    /// if it differs. A blank title never overwrites a stored title. A new episode with a blank title takes
+    /// if it differs and its stream address if it differs. A blank title never overwrites a stored title. A new episode with a blank title takes
     /// <see cref="Name"/> on a single-episode program and is rejected on a multi-episode one.
     /// Returns true only when a new episode is added.
     /// </summary>
@@ -342,6 +342,11 @@ internal sealed partial class RuvProgram
             if (!untitled && !existing.Title.Equals(title, StringComparison.Ordinal))
             {
                 existing.UpdateTitle(title!);
+            }
+
+            if (existing.Uri != uri)
+            {
+                existing.UpdateUri(uri);
             }
 
             return false;

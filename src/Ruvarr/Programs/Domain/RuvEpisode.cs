@@ -28,7 +28,7 @@ internal sealed partial class RuvEpisode
 
     public required string RuvId { get; init; }
 
-    public required Uri Uri { get; init; }
+    public Uri Uri { get; private set; } = null!;
 
     public string Title { get; private set; } = string.Empty;
 
@@ -272,6 +272,12 @@ internal sealed partial class RuvEpisode
         _domainEvents.Add(new EpisodeLookupScheduledEvent(this));
         LookupCount++;
         NextLookup = LookupSchedule.ComputeNextLookup(LookupCount);
+    }
+
+    public void UpdateUri(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        Uri = uri;
     }
 
     public void UpdateTitle(string title)
