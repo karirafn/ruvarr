@@ -35,6 +35,7 @@ public sealed class MoviesPageTests : BunitContext
     private readonly ISettingsStore _settings = Substitute.For<ISettingsStore>();
     private readonly IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>> _moviesHandler =
         Substitute.For<IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>>>();
+    private readonly IRequestHandler<RetryDownloadQueueItemCommand> _retryHandler = Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>();
     private readonly RecordingLogger<MoviesPage> _logger = new();
 
     public MoviesPageTests()
@@ -46,7 +47,7 @@ public sealed class MoviesPageTests : BunitContext
         _settings.Current.Returns(RadarrConfigured);
         Services.AddSingleton(_settings);
         Services.AddTransient(_ => _moviesHandler);
-        Services.AddTransient(_ => Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>());
+        Services.AddTransient(_ => _retryHandler);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -58,12 +59,14 @@ public sealed class MoviesPageTests : BunitContext
         int ruvId = 1,
         string? tmdbTitle = "The Family Stone",
         RadarrMovieStatus? radarr = RadarrMovieStatus.Missing,
-        MovieDownloadSummary? download = null) =>
+        LibraryStatusView? status = null) =>
         new(ruvId, name, null, 99, null, tmdbTitle, tmdbTitle is null ? null : 2005, tmdbTitle is null ? null : 771, null,
-            tmdbTitle is null ? null : radarr, download);
+            tmdbTitle is null ? null : radarr, status);
 
-    private static MovieDownloadSummary Download(DownloadQueueStatus status, bool canRetry = false) =>
-        new("E1", status, null, null, canRetry);
+    private static LibraryStatusView Status(LibraryStatus status, string? retryEpisode = null) =>
+        new(status, RetryEpisodeRuvId: retryEpisode);
+
+    private static LibraryStatusView Failed(string retryEpisode = "E1") => Status(LibraryStatus.Failed, retryEpisode);
 
     private IRenderedComponent<MoviesPage> RenderPage()
     {
@@ -104,33 +107,48 @@ public sealed class MoviesPageTests : BunitContext
     }
 
     [Fact]
-    public void ShowsDashInTheRadarrAndDownloadColumnsAndNoRetry_WhenRadarrIsNotConfigured()
+    public void ShowsNoStatusAndNoRetry_WhenRadarrIsNotConfigured()
     {
         // Arrange
         _settings.Current.Returns(RuvarrSettings.Empty);
-        GivenMovies(Movie(download: Download(DownloadQueueStatus.Failed, canRetry: true)));
+        GivenMovies(Movie(status: Failed()));
 
         // Act
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
         IElement row = Row(cut);
-        row.QuerySelectorAll(".unmatched-dash").Select(d => d.TextContent).ShouldBe(["—", "—"]);
-        row.QuerySelectorAll(".status-pill").ShouldBeEmpty();
-        row.QuerySelectorAll("button").Select(b => b.TextContent).ShouldNotContain("Retry");
+        row.QuerySelector("td.movies-status")!.ChildElementCount.ShouldBe(0);
+        ActionLabels(row).ShouldNotContain("Retry");
     }
 
     [Fact]
-    public void ShowsTheRadarrPillAndDownloadState_WhenRadarrIsConfigured()
+    public void ShowsTheLibraryStatusInOneStatusColumn_WhenRadarrIsConfigured()
     {
         // Arrange
-        GivenMovies(Movie(radarr: RadarrMovieStatus.Missing, download: Download(DownloadQueueStatus.Pending)));
+        GivenMovies(Movie(radarr: RadarrMovieStatus.Missing, status: Status(LibraryStatus.Pending)));
 
         // Act
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
-        Row(cut).QuerySelectorAll(".status-pill").Select(p => p.TextContent).ShouldBe(["Missing", "Pending"]);
+        IElement status = Row(cut).QuerySelector("td.movies-status .library-status")!;
+        status.GetAttribute("title").ShouldBe("Pending");
+        status.QuerySelector("svg")!.GetAttribute("aria-label").ShouldBe("Pending");
+        cut.FindAll(".movies-table th").Select(th => th.TextContent.Trim()).ShouldBe(["Poster", "RÚV", "TMDB", "Status", "Actions"]);
+    }
+
+    [Fact]
+    public void ShowsNoStatus_WhenTheMovieHasNone()
+    {
+        // Arrange
+        GivenMovies(Movie(name: "Hrútar", tmdbTitle: null));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        Row(cut).QuerySelector("td.movies-status")!.ChildElementCount.ShouldBe(0);
     }
 
     [Fact]
@@ -144,12 +162,31 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         IReadOnlyList<IElement> rows = cut.FindAll(".movies-table tbody tr");
-        rows[0].QuerySelectorAll(".movies-actions button").Select(b => b.TextContent).ShouldBe(["Match"]);
+        ActionLabels(rows[0]).ShouldBe(["Match movie"]);
         rows[1].QuerySelectorAll(".movies-actions button").ShouldBeEmpty();
     }
 
     private static string[] ActionLabels(IElement row) =>
-        [.. row.QuerySelectorAll(".movies-actions button").Select(b => b.TextContent.Trim())];
+        [.. row.QuerySelectorAll(".movies-actions button").Select(b => b.GetAttribute("aria-label") ?? "")];
+
+    [Fact]
+    public void ActionsAreIconButtons_TitledWithTheirLabel()
+    {
+        // Arrange
+        GivenMovies(
+            Movie(name: "A", ruvId: 1, tmdbTitle: null),
+            Movie(name: "B", ruvId: 2, radarr: RadarrMovieStatus.NotTracked),
+            Movie(name: "C", ruvId: 3, status: Failed()));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        IElement[] buttons = [.. cut.FindAll(".movies-actions button")];
+        buttons.Select(b => b.GetAttribute("aria-label")).ShouldBe(["Match movie", "Add to Radarr", "Retry"]);
+        buttons.ShouldAllBe(b => b.ClassList.Contains("icon-button") && b.GetAttribute("title") == b.GetAttribute("aria-label"));
+        buttons.ShouldAllBe(b => b.TextContent.Trim() == "");
+    }
 
     [Fact]
     public void ShowsAddToRadarr_ForAMatchedMovieThatRadarrDoesNotTrack()
@@ -201,7 +238,7 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Act
-        Row(cut).QuerySelector(".movies-actions button")!.Click();
+        Row(cut).QuerySelector(".movies-actions button[aria-label='Add to Radarr']")!.Click();
 
         // Assert
         cut.Find(".radarr-add-title").TextContent.Trim().ShouldBe("Add The Family Stone (2005) to Radarr");
@@ -213,46 +250,61 @@ public sealed class MoviesPageTests : BunitContext
     {
         // Arrange
         GivenMovies(
-            Movie(name: "A", ruvId: 1, download: Download(DownloadQueueStatus.Failed, canRetry: true)),
-            Movie(name: "B", ruvId: 2, download: Download(DownloadQueueStatus.Pending)));
+            Movie(name: "A", ruvId: 1, status: Failed()),
+            Movie(name: "B", ruvId: 2, status: Status(LibraryStatus.Pending)));
 
         // Act
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
         IReadOnlyList<IElement> rows = cut.FindAll(".movies-table tbody tr");
-        rows[0].QuerySelectorAll(".movies-actions button").Select(b => b.TextContent).ShouldBe(["Retry"]);
+        ActionLabels(rows[0]).ShouldBe(["Retry"]);
         rows[1].QuerySelectorAll(".movies-actions button").ShouldBeEmpty();
     }
 
     [Fact]
-    public void ReloadsTheDownloadColumn_WhenADownloadCompletes()
+    public void Retry_TargetsTheEpisodeThatOwnsTheFailedItem()
     {
         // Arrange
-        GivenMovies(Movie(download: Download(DownloadQueueStatus.Downloading)));
+        GivenMovies(Movie(status: Failed(retryEpisode: "OTHER-PROGRAM-EPISODE")));
         IRenderedComponent<MoviesPage> cut = RenderPage();
-        GivenMovies(Movie(download: Download(DownloadQueueStatus.Complete)));
+
+        // Act
+        Row(cut).QuerySelector(".movies-actions button[aria-label='Retry']")!.Click();
+
+        // Assert
+        cut.WaitForAssertion(() => _retryHandler.Received(1).Handle(
+            Arg.Is<RetryDownloadQueueItemCommand>(c => c.EpisodeRuvId == "OTHER-PROGRAM-EPISODE"), Arg.Any<CancellationToken>()));
+    }
+
+    [Fact]
+    public void ReloadsTheStatus_WhenADownloadCompletes()
+    {
+        // Arrange
+        GivenMovies(Movie(status: Status(LibraryStatus.Downloading)));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        GivenMovies(Movie(status: Status(LibraryStatus.InLibraryViaRuvarr)));
 
         // Act
         _h.Broadcaster.Publish(new DownloadCompletedEvent(new DownloadQueueItemBuilder().Build()));
 
         // Assert
-        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("Imported"), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("In library · via Ruvarr"), TimeSpan.FromSeconds(10));
     }
 
     [Fact]
     public void ReloadsTheStatus_WhenARadarrStatusChanges()
     {
         // Arrange
-        GivenMovies(Movie(radarr: RadarrMovieStatus.Missing));
+        GivenMovies(Movie(radarr: RadarrMovieStatus.Missing, status: Status(LibraryStatus.Missing)));
         IRenderedComponent<MoviesPage> cut = RenderPage();
-        GivenMovies(Movie(radarr: RadarrMovieStatus.Downloaded));
+        GivenMovies(Movie(radarr: RadarrMovieStatus.Downloaded, status: Status(LibraryStatus.InLibrary)));
 
         // Act
         _h.Broadcaster.Publish(new MovieRadarrStatusChangedEvent(new TmdbMovieBuilder().Build()));
 
         // Assert
-        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("Downloaded"), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("In library"), TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -260,9 +312,9 @@ public sealed class MoviesPageTests : BunitContext
     {
         // Arrange
         _moviesHandler.Handle(Arg.Any<GetMoviesQuery>(), Arg.Any<CancellationToken>()).Returns(
-            Task.FromResult<IReadOnlyList<MovieSummary>>([Movie(download: Download(DownloadQueueStatus.Downloading))]),
+            Task.FromResult<IReadOnlyList<MovieSummary>>([Movie(status: Status(LibraryStatus.Downloading))]),
             Task.FromException<IReadOnlyList<MovieSummary>>(new InvalidOperationException("database down")),
-            Task.FromResult<IReadOnlyList<MovieSummary>>([Movie(download: Download(DownloadQueueStatus.Complete))]));
+            Task.FromResult<IReadOnlyList<MovieSummary>>([Movie(status: Status(LibraryStatus.InLibraryViaRuvarr))]));
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Act
@@ -270,7 +322,7 @@ public sealed class MoviesPageTests : BunitContext
         _h.Broadcaster.Publish(new DownloadCompletedEvent(new DownloadQueueItemBuilder().Build()));
 
         // Assert
-        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("Imported"), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("In library · via Ruvarr"), TimeSpan.FromSeconds(10));
         _logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to handle DownloadCompletedEvent")]);
     }
 
@@ -284,19 +336,20 @@ public sealed class MoviesPageTests : BunitContext
         _h.Monitor.OnDownloadProgress();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
         await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadRunning);
-        GivenMovies(Movie(name: "Endursýning", download: Download(DownloadQueueStatus.Downloading)));
+        GivenMovies(Movie(name: "Endursýning", status: Status(LibraryStatus.Downloading)));
 
         // Act
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
-        Row(cut).QuerySelector("td:nth-child(5) .status-pill")!.TextContent.ShouldBe("Downloading 42%");
+        IElement status = Row(cut).QuerySelector("td.movies-status .library-status")!;
+        status.GetAttribute("title").ShouldBe("Downloading 42%");
+        status.QuerySelector(".library-status__ring-arc")!.GetAttribute("stroke-dasharray").ShouldBe("42 100");
     }
 
     [Theory]
     [InlineData("movies-tmdb", "TMDB")]
-    [InlineData("movies-radarr", "Radarr")]
-    [InlineData("movies-download", "Download")]
+    [InlineData("movies-status", "Status")]
     public void StatusCells_CarryTheirColumnLabel_ForTheStackedLayout(string cellClass, string label)
     {
         // Arrange
@@ -369,5 +422,24 @@ public sealed class MoviesPageTests : BunitContext
             _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsMatched == false), Arg.Any<CancellationToken>());
             cut.Find("select[aria-label='Match filter']").ParentElement!.ClassList.ShouldContain("filter-chip--active");
         });
+    }
+
+    [Fact]
+    public void TheStatusFilterOffersTheLibraryStatuses_AndQueriesWithTheChosenOne()
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        _moviesHandler.ClearReceivedCalls();
+
+        // Act
+        cut.Find("select[aria-label='Status filter']").Change(LibraryStatusFilter.Failed.ToString());
+
+        // Assert
+        cut.FindAll("select[aria-label='Status filter'] option").Select(o => o.TextContent)
+            .ShouldBe(["All", "In library", "Downloading", "Failed", "Missing", "Not tracked"]);
+        cut.FindAll("select[aria-label='Radarr filter']").ShouldBeEmpty();
+        cut.WaitForAssertion(() =>
+            _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.Status == LibraryStatusFilter.Failed), Arg.Any<CancellationToken>()));
     }
 }

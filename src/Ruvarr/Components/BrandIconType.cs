@@ -5,4 +5,5 @@ public enum BrandIconType
     Ruv,
     Tvdb,
     Tmdb,
+    Radarr,
 }

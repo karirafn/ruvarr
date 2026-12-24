@@ -1,0 +1,37 @@
+.library-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    vertical-align: middle;
+}
+
+/* The status colour is set on the wrapper; the shared .icon rule would otherwise mute it. */
+.library-status ::deep .icon {
+    color: inherit;
+}
+
+.library-status__dash {
+    inline-size: 1.1rem;
+    text-align: center;
+}
+
+/* The words stay readable by assistive technology on wide screens and show beside the icon on narrow ones. */
+.library-status__text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .library-status__text {
+        position: static;
+        inline-size: auto;
+        block-size: auto;
+        overflow: visible;
+        clip-path: none;
+        white-space: normal;
+    }
+}

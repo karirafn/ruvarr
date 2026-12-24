@@ -1,5 +1,5 @@
-using Ruvarr.Contracts;
+using Ruvarr.Movies.Filters;
 
 namespace Ruvarr.Movies.Queries.GetMovies;
 
-public sealed record GetMoviesQuery(bool? IsMatched, RadarrMovieStatus? RadarrStatus, bool? IsPendingLookup);
+public sealed record GetMoviesQuery(bool? IsMatched, LibraryStatusFilter Status, bool? IsPendingLookup);

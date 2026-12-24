@@ -43,8 +43,8 @@
     <div class="filter-group" role="group" aria-label="Movie filters">
         <FilterSelect Label="Match" @bind-Value="FilterState.FilterMatch" @bind-Value:after="LoadAsync"
                       Options="@([(MovieMatchFilter.All, "All"), (MovieMatchFilter.Matched, "Matched"), (MovieMatchFilter.Unmatched, "Unmatched")])" />
-        <FilterSelect Label="Radarr" @bind-Value="FilterState.FilterRadarr" @bind-Value:after="LoadAsync"
-                      Options="@([(RadarrStatusFilter.All, "All"), (RadarrStatusFilter.Downloaded, "Downloaded"), (RadarrStatusFilter.Missing, "Missing"), (RadarrStatusFilter.NotTracked, "Not tracked")])" />
+        <FilterSelect Label="Status" @bind-Value="FilterState.FilterStatus" @bind-Value:after="LoadAsync"
+                      Options="@([(LibraryStatusFilter.All, "All"), (LibraryStatusFilter.InLibrary, "In library"), (LibraryStatusFilter.Downloading, "Downloading"), (LibraryStatusFilter.Failed, "Failed"), (LibraryStatusFilter.Missing, "Missing"), (LibraryStatusFilter.NotTracked, "Not tracked")])" />
         <FilterSelect Label="Pending" @bind-Value="FilterState.FilterPending" @bind-Value:after="LoadAsync"
                       Options="@([(MoviePendingFilter.All, "All"), (MoviePendingFilter.Pending, "Yes"), (MoviePendingFilter.NotPending, "No")])" />
     </div>
@@ -83,8 +83,7 @@ else
                         <th role="columnheader" scope="col"><span class="visually-hidden">Poster</span></th>
                         <th role="columnheader" scope="col">RÚV</th>
                         <th role="columnheader" scope="col">TMDB</th>
-                        <th role="columnheader" scope="col">Radarr</th>
-                        <th role="columnheader" scope="col">Download</th>
+                        <th role="columnheader" scope="col" class="movies-status">Status</th>
                         <th role="columnheader" scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
@@ -112,47 +111,34 @@ else
                                 else if (movie.NextLookup is { } next)
                                 {
                                     <span class="movies-muted">Pending lookup</span>
-                                    <div class="movies-secondary">next try @FormatRelative(next)</div>
+                                    <div class="movies-secondary">next try @RelativeTime.Format(next, DateTime.UtcNow)</div>
                                 }
                                 else
                                 {
                                     <span class="movies-muted">Unmatched</span>
                                 }
                             </td>
-                            <td role="cell" class="movies-radarr" data-label="Radarr">
-                                @if (radarrConfigured && movie.RadarrStatus is { } radarrStatus)
-                                {
-                                    (string css, string label) = RadarrPill.Describe(radarrStatus);
-                                    <span class="status-pill @css">@label</span>
-                                }
-                                else
-                                {
-                                    <span class="unmatched-dash">—</span>
-                                }
-                            </td>
-                            <td role="cell" class="movies-download" data-label="Download">
-                                @if (radarrConfigured && movie.Download is { } download)
-                                {
-                                    (string css, string label) = DescribeDownload(download, PercentFor(movie));
-                                    <span class="status-pill @css">@label</span>
-                                }
-                                else
-                                {
-                                    <span class="unmatched-dash">—</span>
-                                }
-                            </td>
+                            @{ LibraryStatusView? status = radarrConfigured ? WithPercent(movie.LibraryStatus) : null; }
+                            <td role="cell" class="movies-status" data-label="Status"><LibraryStatusBadge Status="status" /></td>
                             <td role="cell" class="movies-actions">
                                 @if (movie.TmdbTitle is null)
                                 {
-                                    <button type="button" class="action-button" @onclick="() => OpenMatchDialog(movie)">Match</button>
+                                    <button type="button" class="icon-button" title="Match movie" aria-label="Match movie" @onclick="() => OpenMatchDialog(movie)">
+                                        <Icon Type="IconType.Link" Class="icon" />
+                                    </button>
                                 }
                                 @if (radarrConfigured && movie is { TmdbMovieId: not null, RadarrStatus: RadarrMovieStatus.NotTracked })
                                 {
-                                    <button type="button" class="action-button" @onclick="() => OpenAddToRadarrDialog(movie)">Add to Radarr</button>
+                                    <button type="button" class="icon-button movies-add-radarr" title="Add to Radarr" aria-label="Add to Radarr" @onclick="() => OpenAddToRadarrDialog(movie)">
+                                        <BrandIcon Type="BrandIconType.Radarr" Class="icon" />
+                                        <Icon Type="IconType.Plus" Class="movies-add-radarr__plus" />
+                                    </button>
                                 }
-                                @if (radarrConfigured && movie.Download is { CanRetry: true } failed)
+                                @if (status is { RetryEpisodeRuvId: { } retryEpisode })
                                 {
-                                    <button type="button" class="action-button" @onclick="() => RetryAsync(failed.EpisodeRuvId)">Retry</button>
+                                    <button type="button" class="icon-button" title="Retry" aria-label="Retry" @onclick="() => RetryAsync(retryEpisode)">
+                                        <Icon Type="IconType.Refresh" Class="icon" />
+                                    </button>
                                 }
                             </td>
                         </tr>
@@ -293,13 +279,7 @@ else
                 MovieMatchFilter.Unmatched => false,
                 _ => null
             },
-            FilterState.FilterRadarr switch
-            {
-                RadarrStatusFilter.Downloaded => RadarrMovieStatus.Downloaded,
-                RadarrStatusFilter.Missing => RadarrMovieStatus.Missing,
-                RadarrStatusFilter.NotTracked => RadarrMovieStatus.NotTracked,
-                _ => null
-            },
+            FilterState.FilterStatus,
             FilterState.FilterPending switch
             {
                 MoviePendingFilter.Pending => true,
@@ -320,8 +300,8 @@ else
     }
 
     // The query knows which episode downloads; ActivityMonitor knows how far. Ruvarr runs one download at a time.
-    private int? PercentFor(MovieSummary movie) =>
-        movie.Download is { Status: DownloadQueueStatus.Downloading } ? _percent : null;
+    private LibraryStatusView? WithPercent(LibraryStatusView? status) =>
+        status is { Status: LibraryStatus.Downloading } ? status with { Percent = _percent } : status;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
     private async Task OpenMatchDialog(MovieSummary movie)
@@ -371,36 +351,5 @@ else
         string?[] parts = [movie.ForeignName, movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null];
         string joined = string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
         return joined.Length == 0 ? null : joined;
-    }
-
-    internal static (string CssClass, string Label) DescribeDownload(MovieDownloadSummary download, int? percent) => download.Status switch
-    {
-        DownloadQueueStatus.Pending => ("status-pill--unmonitored", "Pending"),
-        DownloadQueueStatus.Downloading => ("status-pill--waiting", percent is { } p ? $"Downloading {p}%" : "Downloading"),
-        DownloadQueueStatus.Failed => ("status-pill--failing", download.NextRetryAt is { } next ? $"Failed · retry {FormatRelative(next)}" : "Failed"),
-        DownloadQueueStatus.Exhausted => ("status-pill--failing", "Failed"),
-        DownloadQueueStatus.Complete => ("status-pill--done", download.Downloaded is { } at ? $"Imported {at.ToLocalTime():d MMM}" : "Imported"),
-        _ => ("status-pill--unmonitored", "—"),
-    };
-
-    internal static string FormatRelative(DateTime nextUtc, DateTime? nowUtc = null)
-    {
-        TimeSpan remaining = nextUtc - (nowUtc ?? DateTime.UtcNow);
-        if (remaining <= TimeSpan.Zero)
-        {
-            return "due now";
-        }
-
-        if (remaining.TotalHours < 1)
-        {
-            return $"in ~{Math.Max(1, (int)remaining.TotalMinutes)}m";
-        }
-
-        if (remaining.TotalHours < 24)
-        {
-            return $"in ~{(int)remaining.TotalHours}h";
-        }
-
-        return $"in ~{(int)remaining.TotalDays}d";
     }
 }

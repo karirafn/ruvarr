@@ -1,12 +1,5 @@
 namespace Ruvarr.Contracts;
 
-public sealed record MovieDownloadSummary(
-    string EpisodeRuvId,
-    DownloadQueueStatus Status,
-    DateTime? NextRetryAt,
-    DateTime? Downloaded,
-    bool CanRetry);
-
 public sealed record MovieSummary(
     int ProgramRuvId,
     string ProgramName,
@@ -18,4 +11,4 @@ public sealed record MovieSummary(
     int? TmdbMovieId,
     DateTime? NextLookup,
     RadarrMovieStatus? RadarrStatus,
-    MovieDownloadSummary? Download);
+    LibraryStatusView? LibraryStatus);
