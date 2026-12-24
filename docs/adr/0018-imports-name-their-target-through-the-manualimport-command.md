@@ -26,6 +26,8 @@ Ruvarr never relies on the *arr's own name parsing to identify what a file is.
 
 An accepted command is not yet an import: Sonarr and Radarr run it later, and can report it as successful without importing the file. Because the import mode is `Move`, Ruvarr takes the file leaving the completed directory as the confirmation. An item whose file is still there 30 minutes after the command was accepted is marked failed and follows the bounded retry (ADR 0004), unless Sonarr or Radarr already reports it downloaded or a newer item has replaced it.
 
+An import names the right episode only at the time it runs. Sonarr matches episodes by season and number when it refreshes a series, so when TVDB renumbers an episode, its file stays at the old number under a different episode. Ruvarr therefore records the TVDB id, season and number of every episode it imports, compares them with Sonarr's current numbering, and downloads misplaced episodes again. It replaces a misplaced file only after that file's own episode has been imported at its new number and confirmed, because the replaced file can be the only copy left. Only when episodes have swapped numbers is one file replaced first. Asking Sonarr to reassign the existing file was rejected: it needs a separate rename, and the file keeps its old number in its name when renaming is off.
+
 ## Consequences
 
 - An Icelandic or ambiguous title can't be imported as the wrong item.
@@ -35,3 +37,4 @@ An accepted command is not yet an import: Sonarr and Radarr run it later, and ca
 
 ## Revisions
 - 2026-12-24 — An accepted import is confirmed by its file leaving the completed directory (#558)
+- 2026-12-24 — Misplaced files after a TVDB renumbering are downloaded again in order (#628)
