@@ -6,6 +6,7 @@ using Ruvarr.Abstractions;
 using Ruvarr.Activity;
 using Ruvarr.Dashboard;
 using Ruvarr.Downloads;
+using Ruvarr.Downloads.MisplacedFiles;
 using Ruvarr.Health;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Infrastructure.Radarr;
@@ -143,6 +144,14 @@ public static class ServiceCollectionExtensions
                     .ForJob(downloadRetry)
                     .StartNow()
                     .WithSimpleSchedule(x => x.WithInterval(TimeSpan.FromMinutes(10))
+                    .RepeatForever()));
+
+            JobKey misplacedFileRepair = new(nameof(MisplacedFileRepairJob));
+            options.AddJob<MisplacedFileRepairJob>(x => x.WithIdentity(misplacedFileRepair))
+                .AddTrigger(trigger => trigger
+                    .ForJob(misplacedFileRepair)
+                    .StartNow()
+                    .WithSimpleSchedule(x => x.WithInterval(MisplacedFileRepairJob.Interval)
                     .RepeatForever()));
 
             // No StartNow: the startup reconcile is triggered once the host listens (SonarrWebhookStartupReconcile).
