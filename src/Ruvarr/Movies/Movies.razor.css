@@ -19,9 +19,11 @@
 }
 
 /* Contains the absolutely positioned visually-hidden header labels, which would otherwise widen the page on phones.
-   It must not set overflow: that would make it the scroll container of <Virtualize> instead of the page. */
+   It must not set overflow: that would make it the scroll container of <Virtualize> instead of the page.
+   It is the query container for the stacked layout, because the side nav narrows the table on tablets too. */
 .movies-table-scroll {
     position: relative;
+    container: movies-table / inline-size;
 }
 
 .movies-table {
@@ -51,6 +53,12 @@
 
 .movies-table .program-link { font-weight: 600; }
 
+/* A long unbroken title must wrap rather than widen the table past the page. */
+.movies-title,
+.movies-tmdb {
+    overflow-wrap: anywhere;
+}
+
 .movies-poster {
     inline-size: 2.25rem;
     block-size: 3.25rem;
@@ -72,12 +80,64 @@
     text-align: end;
 }
 
-@media (max-width: 640px) {
-    .movies-table th {
-        white-space: normal;
+/* A narrow table stacks each row's fields, since six columns cannot fit without sideways scroll.
+   The header row is hidden, so each stacked field names itself from data-label. */
+@container movies-table (max-width: 640px) {
+    .movies-table,
+    .movies-table tbody {
+        display: block;
     }
 
-    .movies-table td:nth-child(2) {
-        overflow-wrap: anywhere;
+    .movies-table thead {
+        display: none;
+    }
+
+    .movies-table tbody tr {
+        display: grid;
+        grid-template-columns: 2.25rem minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas:
+            "poster title title"
+            "poster tmdb tmdb"
+            "poster radarr download"
+            "poster actions actions";
+        align-items: start;
+        column-gap: var(--space-3);
+        row-gap: var(--space-1);
+        height: auto;
+        padding-block: var(--space-2);
+        border-block-end: 1px solid var(--color-line);
+    }
+
+    .movies-table td {
+        padding: 0;
+        border: 0;
+    }
+
+    .movies-poster-cell { grid-area: poster; }
+    .movies-title { grid-area: title; }
+    .movies-tmdb { grid-area: tmdb; }
+    .movies-radarr { grid-area: radarr; }
+    .movies-download { grid-area: download; }
+
+    .movies-table td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--text-xs);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--color-text-muted);
+    }
+
+    .movies-actions {
+        grid-area: actions;
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        white-space: normal;
+        text-align: start;
+    }
+
+    .movies-actions:empty {
+        display: none;
     }
 }
