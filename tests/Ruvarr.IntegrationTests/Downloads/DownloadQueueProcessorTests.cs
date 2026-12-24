@@ -235,6 +235,91 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         _sonarr.Requests.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task PicksTheItemExpiringSoonest_AheadOfOlderItems()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        await SeedPendingItemsAsync(
+            [("ep0001", null), ("ep0002", today.AddDays(10)), ("ep0003", today.AddDays(2))],
+            cancellationToken);
+
+        // Act
+        await RunProcessorAsync(cancellationToken);
+
+        // Assert
+        Uri picked = DownloadedUri();
+        picked.ShouldBe(EpisodeUri("ep0003"));
+    }
+
+    [Fact]
+    public async Task PicksTheOldestItem_WhenItemsExpireOnTheSameDate()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
+        DateOnly expiry = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(5);
+        await SeedPendingItemsAsync([("ep0001", expiry), ("ep0002", expiry)], cancellationToken);
+
+        // Act
+        await RunProcessorAsync(cancellationToken);
+
+        // Assert
+        Uri picked = DownloadedUri();
+        picked.ShouldBe(EpisodeUri("ep0001"));
+    }
+
+    [Fact]
+    public async Task PicksTheOldestItem_WhenNoItemHasAnExpiryDate()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
+        await SeedPendingItemsAsync([("ep0001", null), ("ep0002", null)], cancellationToken);
+
+        // Act
+        await RunProcessorAsync(cancellationToken);
+
+        // Assert
+        Uri picked = DownloadedUri();
+        picked.ShouldBe(EpisodeUri("ep0001"));
+    }
+
+    private static Uri EpisodeUri(string ruvId) => new($"https://example.com/{ruvId}.m3u8");
+
+    private Uri DownloadedUri() => _ffmpeg.ReceivedCalls()
+        .Where(c => c.GetMethodInfo().Name == nameof(IFfmpegService.DownloadAsync))
+        .ShouldHaveSingleItem()
+        .GetArguments()[0]
+        .ShouldBeOfType<Uri>();
+
+    // Seeds one pending item per episode, in the given order, so each item is created after the previous one.
+    private async Task SeedPendingItemsAsync(
+        IReadOnlyList<(string RuvId, DateOnly? FileExpires)> episodes,
+        CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram program = RuvProgram.Create(1, "RÚV1", "Test Program", null, multipleEpisodes: true);
+        foreach ((string ruvId, DateOnly? fileExpires) in episodes)
+        {
+            program.TryAddEpisode(ruvId, EpisodeUri(ruvId), $"Episode {ruvId}", "", DateTime.UtcNow, TimeSpan.FromMinutes(30), fileExpires);
+        }
+
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (RuvEpisode episode in program.Episodes)
+        {
+            dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(episode));
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await Task.Delay(TimeSpan.FromMilliseconds(5), cancellationToken);
+        }
+    }
+
     private async Task ConfigureSonarrAsync(string baseAddress, string apiKey, CancellationToken cancellationToken)
     {
         ISettingsStore store = _host.Services.GetRequiredService<ISettingsStore>();

@@ -293,4 +293,50 @@ public sealed class TryAddEpisode
             () => sut.Episodes[0].LookupCount.ShouldBe(originalLookupCount),
             () => sut.Episodes[0].NextLookup.ShouldBe(originalNextLookup));
     }
+
+    [Fact]
+    public void WhenIdIsNew_StoresFileExpiresAsExpiryDate()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30), new DateOnly(2026, 12, 31));
+
+        // Assert
+        sut.Episodes.ShouldHaveSingleItem().ExpiryDate.ShouldBe(new DateOnly(2026, 12, 31));
+    }
+
+    [Fact]
+    public void WhenIdIsNewAndFileExpiresIsInYear9999_StoresNoExpiryDate()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30), new DateOnly(9999, 12, 31));
+
+        // Assert
+        sut.Episodes.ShouldHaveSingleItem().ExpiryDate.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("2027-01-15", "2027-01-15")]
+    [InlineData(null, null)]
+    [InlineData("9999-12-31", null)]
+    public void WhenIdExists_ExpiryDateFollowsFileExpires(string? fileExpires, string? expected)
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30), new DateOnly(2026, 12, 31));
+        DateOnly? served = fileExpires is null ? null : DateOnly.Parse(fileExpires, System.Globalization.CultureInfo.InvariantCulture);
+
+        // Act
+        bool result = sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30), served);
+
+        // Assert
+        result.ShouldBeFalse();
+        sut.Episodes.ShouldHaveSingleItem().ExpiryDate.ShouldBe(
+            expected is null ? null : DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+    }
 }

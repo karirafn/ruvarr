@@ -15,7 +15,7 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224174544_AddMisplacedFileRepair";
+    public override string LastMigrationId => "20261224230830_AddEpisodeExpiryDate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -155,6 +155,10 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Duration")
                     .HasColumnType("INTEGER")
                     .HasColumnName("duration_seconds");
+
+                b.Property<DateOnly?>("ExpiryDate")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("expiry_date");
 
                 b.Property<DateTime>("FirstRun")
                     .HasColumnType("TEXT")

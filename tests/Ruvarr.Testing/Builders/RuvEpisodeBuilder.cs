@@ -12,6 +12,7 @@ internal sealed class RuvEpisodeBuilder
     private string _description = "Description";
     private DateTime _firstRun = DateTime.UtcNow;
     private TimeSpan _duration = TimeSpan.FromMinutes(30);
+    private DateOnly? _expiryDate;
 
     public RuvEpisodeBuilder WithProgram(RuvProgram program)
     {
@@ -55,6 +56,12 @@ internal sealed class RuvEpisodeBuilder
         return this;
     }
 
+    public RuvEpisodeBuilder WithExpiryDate(DateOnly? expiryDate)
+    {
+        _expiryDate = expiryDate;
+        return this;
+    }
+
     public RuvEpisode Build() => RuvEpisode.Create(
         program: _program,
         id: _ruvId,
@@ -62,7 +69,8 @@ internal sealed class RuvEpisodeBuilder
         title: _title,
         description: _description,
         firstRun: _firstRun,
-        duration: _duration);
+        duration: _duration,
+        expiryDate: _expiryDate);
 
     public RuvEpisode BuildWithScheduledLookup()
     {

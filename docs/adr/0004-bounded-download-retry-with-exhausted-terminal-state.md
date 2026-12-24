@@ -19,6 +19,8 @@ An `Exhausted` item leaves it automatically only when the failure's cause clears
 `Exhausted` items are always visible on the `/downloads` page, and a manual `RetryNow()` action is always reachable from there.
 `RetryNow()` accepts both `Failed` and `Exhausted` items, ignores cooldown, preserves `RetryCount` (so a re-fail lands on the correct backoff rung or stays `Exhausted` rather than resetting the budget), and moves the item back to `Pending`.
 
+RÚV removes many episodes on a published date. When the scheduled retry would fall on or after the start of that date, `NextRetryAt` is instead halfway between the failure and the start of the date, so the remaining tries happen while the episode still exists. The budget is unchanged, and once the date has passed the normal schedule applies.
+
 Pre-existing `Failed` rows in production migrate with `RetryCount = 0` and `NextRetryAt = null`.
 They are immediately manually retryable via `RetryNow()`, and auto-retry resumes only when the next failure sets `NextRetryAt`.
 
@@ -36,3 +38,4 @@ They are immediately manually retryable via `RetryNow()`, and auto-retry resumes
 ## Revisions
 
 - 2026-11-19 — `Exhausted` is no longer terminal with only a manual `RetryNow()` exit: items also leave it automatically when the failure's cause clears (ADR 0015)
+- 2026-12-24 — Retries are brought forward when the episode expires first (#640)

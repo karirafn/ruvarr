@@ -54,4 +54,16 @@ public sealed class RuvTvEpisodeBuilderTests
         // Assert
         result.Title.ShouldBe(expectedTitle);
     }
+
+    [Fact]
+    public void WhenWithFileExpiresCalled_SetsFileExpires()
+    {
+        // Act
+        RuvTvEpisode result = new RuvTvEpisodeBuilder()
+            .WithFileExpires(new DateOnly(2026, 12, 31))
+            .Build();
+
+        // Assert
+        result.FileExpires.ShouldBe(new DateOnly(2026, 12, 31));
+    }
 }
