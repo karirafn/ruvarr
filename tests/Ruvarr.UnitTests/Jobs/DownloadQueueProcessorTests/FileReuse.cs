@@ -61,6 +61,8 @@ public sealed class FileReuse : IDisposable
 
         _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
         _settingsStore.Current.Returns(_settings);
+        _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
+            .Returns(StreamFormat.Unknown);
 
         _fileStore = new DownloadFileStore(NullLogger<DownloadFileStore>.Instance);
     }
@@ -109,7 +111,8 @@ public sealed class FileReuse : IDisposable
         DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
 
         // Pre-compute the file name the episode will get when MarkDownloading() is called.
-        // MarkDownloading sets FileName = Episode.ToFilename(StreamFormat.Unknown); replicate that here.
+        // The inspector is stubbed to return StreamFormat.Unknown, so MarkDownloading sets
+        // FileName = Episode.ToFilename(StreamFormat.Unknown); replicate that here.
         string expectedFileName = item.Episode.ToFilename(StreamFormat.Unknown);
         string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
         Directory.CreateDirectory(completedDir);
