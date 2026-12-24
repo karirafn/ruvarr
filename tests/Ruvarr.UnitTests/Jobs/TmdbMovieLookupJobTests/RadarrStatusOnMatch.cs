@@ -96,6 +96,23 @@ public sealed class RadarrStatusOnMatch : IDisposable
     }
 
     [Fact]
+    public async Task Match_StoresThatRadarrHoldsTheMovie_WhenItIsUnmonitored()
+    {
+        // Arrange
+        await AddCandidateAsync();
+        _radarr.GetMoviesAsync(TmdbId, Arg.Any<CancellationToken>())
+            .Returns(new Result<IReadOnlyList<RadarrMovie>>([new RadarrMovie(12, TmdbId, HasFile: false, Monitored: false, IsAvailable: true)]));
+
+        // Act
+        await RunAsync();
+
+        // Assert
+        TmdbMovie movie = await StoredMovieAsync();
+        movie.RadarrStatus.ShouldBe(RadarrMovieStatus.NotTracked);
+        movie.IsInRadarr.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Match_KeepsTheStoredStatus_WhenTheRadarrReadFails()
     {
         // Arrange
