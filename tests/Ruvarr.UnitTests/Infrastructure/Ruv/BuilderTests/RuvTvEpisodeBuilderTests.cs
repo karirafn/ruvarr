@@ -66,4 +66,16 @@ public sealed class RuvTvEpisodeBuilderTests
         // Assert
         result.FileExpires.ShouldBe(new DateOnly(2026, 12, 31));
     }
+
+    [Fact]
+    public void WhenWithSubtitlesUrlCalled_SetsSubtitlesUrl()
+    {
+        // Act
+        RuvTvEpisode result = new RuvTvEpisodeBuilder()
+            .WithSubtitlesUrl(new Uri("https://ruv.is/subs.vtt"))
+            .Build();
+
+        // Assert
+        result.SubtitlesUrl.ShouldBe(new Uri("https://ruv.is/subs.vtt"));
+    }
 }

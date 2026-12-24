@@ -339,4 +339,35 @@ public sealed class TryAddEpisode
         sut.Episodes.ShouldHaveSingleItem().ExpiryDate.ShouldBe(
             expected is null ? null : DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    [Fact]
+    public void WhenIdIsNew_StoresSubtitlesUrl()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30), subtitlesUrl: new Uri("https://ruv.is/subs.vtt"));
+
+        // Assert
+        sut.Episodes.ShouldHaveSingleItem().SubtitlesUri.ShouldBe(new Uri("https://ruv.is/subs.vtt"));
+    }
+
+    [Theory]
+    [InlineData("https://ruv.is/new-subs.vtt")]
+    [InlineData(null)]
+    public void WhenIdExists_SubtitlesUriFollowsSubtitlesUrl(string? served)
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30), subtitlesUrl: new Uri("https://ruv.is/subs.vtt"));
+        Uri? servedUri = served is null ? null : new Uri(served);
+
+        // Act
+        bool result = sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30), subtitlesUrl: servedUri);
+
+        // Assert
+        result.ShouldBeFalse();
+        sut.Episodes.ShouldHaveSingleItem().SubtitlesUri.ShouldBe(servedUri);
+    }
 }

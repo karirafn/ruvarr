@@ -11,6 +11,7 @@ internal sealed class RuvTvEpisodeBuilder
     private int _duration = 1800;
     private Uri _file = new("https://ruv.is/stream.m3u8");
     private DateOnly? _fileExpires;
+    private Uri? _subtitlesUrl;
 
     public RuvTvEpisodeBuilder WithId(string id)
     {
@@ -54,6 +55,12 @@ internal sealed class RuvTvEpisodeBuilder
         return this;
     }
 
+    public RuvTvEpisodeBuilder WithSubtitlesUrl(Uri? subtitlesUrl)
+    {
+        _subtitlesUrl = subtitlesUrl;
+        return this;
+    }
+
     public RuvTvEpisode Build() => new(
         Id: _id,
         FirstRun: _firstRun,
@@ -61,5 +68,6 @@ internal sealed class RuvTvEpisodeBuilder
         Title: _title,
         Description: _description,
         File: _file,
-        FileExpires: _fileExpires);
+        FileExpires: _fileExpires,
+        SubtitlesUrl: _subtitlesUrl);
 }
