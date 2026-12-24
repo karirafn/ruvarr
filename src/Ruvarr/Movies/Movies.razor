@@ -21,6 +21,7 @@
 @inject ActivityMonitor Activity
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject ILogger<Movies> Logger
 
 <PageTitle>Movies · Ruvarr</PageTitle>
 
@@ -223,20 +224,8 @@ else
         }
     }
 
-    private async Task ReloadOnAsync<TEvent>(IAsyncEnumerable<TEvent> events) where TEvent : class
-    {
-        try
-        {
-            await foreach (TEvent _ in events)
-            {
-                await LoadCoreAsync();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Page left
-        }
-    }
+    private Task ReloadOnAsync<TEvent>(IAsyncEnumerable<TEvent> events) where TEvent : class =>
+        events.HandleEachAsync(_ => LoadCoreAsync(), Logger, _cts.Token);
 
     public async ValueTask DisposeAsync()
     {

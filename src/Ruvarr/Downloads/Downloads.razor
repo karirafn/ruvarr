@@ -14,6 +14,7 @@
 @inject IServiceScopeFactory ScopeFactory
 @inject IDomainEventBroadcaster Broadcaster
 @inject ActivityMonitor Activity
+@inject ILogger<Downloads> Logger
 
 <PageTitle>Downloads · Ruvarr</PageTitle>
 
@@ -260,14 +261,8 @@ else
         }
     }
 
-    private async Task WatchAsync<T>(IAsyncEnumerable<T> events) where T : class
-    {
-        await foreach (T _ in events)
-        {
-            _items = await QueryAsync();
-            await InvokeAsync(StateHasChanged);
-        }
-    }
+    private Task WatchAsync<T>(IAsyncEnumerable<T> events) where T : class =>
+        events.HandleEachAsync(_ => LoadAsync(), Logger, _cts.Token);
 
     private async Task<IReadOnlyList<DownloadQueueItemSummary>> QueryAsync()
     {

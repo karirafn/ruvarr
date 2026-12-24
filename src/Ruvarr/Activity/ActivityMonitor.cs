@@ -408,23 +408,16 @@ internal sealed class ActivityMonitor(
         };
     }
 
-    private async Task WatchAsync<TEvent>(IAsyncEnumerable<TEvent> events, Action<TEvent> handle, CancellationToken cancellationToken)
-        where TEvent : class
-    {
-        await foreach (TEvent @event in events.WithCancellation(cancellationToken))
-        {
-            try
+    private Task WatchAsync<TEvent>(IAsyncEnumerable<TEvent> events, Action<TEvent> handle, CancellationToken cancellationToken)
+        where TEvent : class =>
+        events.HandleEachAsync(
+            e =>
             {
-                handle(@event);
-            }
-#pragma warning disable CA1031 // One bad event must not end the subscription and freeze every toast.
-            catch (Exception ex)
-#pragma warning restore CA1031
-            {
-                logger.LogWarning(ex, "Activity monitor failed to handle {Event}", typeof(TEvent).Name);
-            }
-        }
-    }
+                handle(e);
+                return Task.CompletedTask;
+            },
+            logger,
+            cancellationToken);
 
     private enum DownloadPhase
     {

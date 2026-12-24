@@ -17,6 +17,7 @@
 @inject IDomainEventBroadcaster Broadcaster
 @inject ProgramsFilterState FilterState
 @inject IJSRuntime JS
+@inject ILogger<Programs> Logger
 
 <PageTitle>Programs · Ruvarr</PageTitle>
 
@@ -190,7 +191,7 @@ else
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
         _ = WatchAsync();
         _ = WatchCreatedAsync();
-        _ = LoadProgramsCoreAsync();
+        _ = LoadProgramsCoreAsync(showLoading: true);
         return Task.CompletedTask;
     }
 
@@ -221,13 +222,10 @@ else
         }
     }
 
-    private async Task WatchCreatedAsync()
-    {
-        await foreach (ProgramCreatedEvent _ in Broadcaster.Subscribe<ProgramCreatedEvent>(_cts.Token))
-        {
-            await LoadProgramsCoreAsync();
-        }
-    }
+    // A new program refreshes the list in place: the current list stays visible while it loads, and if it fails.
+    private Task WatchCreatedAsync() =>
+        Broadcaster.Subscribe<ProgramCreatedEvent>(_cts.Token)
+            .HandleEachAsync(_ => LoadProgramsCoreAsync(showLoading: false), Logger, _cts.Token);
 
     public async ValueTask DisposeAsync()
     {
@@ -262,13 +260,16 @@ else
     private async Task LoadProgramsAsync()
     {
         FilterState.ScrollPositionY = 0;
-        await LoadProgramsCoreAsync();
+        await LoadProgramsCoreAsync(showLoading: true);
     }
 
-    private async Task LoadProgramsCoreAsync()
+    private async Task LoadProgramsCoreAsync(bool showLoading)
     {
-        _programs = null;
-        await InvokeAsync(StateHasChanged);
+        if (showLoading)
+        {
+            _programs = null;
+            await InvokeAsync(StateHasChanged);
+        }
 
         GetProgramsQuery query = new(
             null,

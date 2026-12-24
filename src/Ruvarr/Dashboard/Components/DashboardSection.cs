@@ -25,6 +25,9 @@ public abstract class DashboardSection<TQuery, TResult> : ComponentBase, IAsyncD
     [Inject]
     private TimeProvider Time { get; set; } = default!;
 
+    [Inject]
+    private ILoggerFactory LoggerFactory { get; set; } = default!;
+
     protected TResult? Data { get; private set; }
 
     protected CancellationToken Disposing => _cts.Token;
@@ -35,7 +38,8 @@ public abstract class DashboardSection<TQuery, TResult> : ComponentBase, IAsyncD
     protected abstract void WatchChanges();
 
     protected void Watch<TEvent>() where TEvent : class =>
-        _ = WatchAsync(Broadcaster.Subscribe<TEvent>(_cts.Token), _cts.Token);
+        _ = Broadcaster.Subscribe<TEvent>(_cts.Token)
+            .HandleEachAsync(_ => DebouncedReloadAsync(), LoggerFactory.CreateLogger(GetType()), _cts.Token);
 
     protected virtual Task OnLoadedAsync(TResult data) => Task.CompletedTask;
 
@@ -78,21 +82,6 @@ public abstract class DashboardSection<TQuery, TResult> : ComponentBase, IAsyncD
     {
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IRequestHandler<TCommand>>().Handle(command, _cts.Token);
-    }
-
-    private async Task WatchAsync<TEvent>(IAsyncEnumerable<TEvent> events, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await foreach (TEvent _ in events.WithCancellation(cancellationToken))
-            {
-                await DebouncedReloadAsync();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Component disposed
-        }
     }
 
     private async Task DebouncedReloadAsync()

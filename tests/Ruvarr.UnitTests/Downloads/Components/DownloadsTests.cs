@@ -15,6 +15,7 @@ using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
 using Ruvarr.Downloads.Events;
 using Ruvarr.Downloads.Queries.GetDownloadQueue;
 using Ruvarr.Testing.Builders;
+using Ruvarr.Testing.Logging;
 using Ruvarr.UnitTests.Activity;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.FFmpeg;
@@ -35,9 +36,11 @@ public sealed class DownloadsTests : BunitContext
         Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>();
 
     private readonly ActivityHarness _h = new();
+    private readonly RecordingLogger<Ruvarr.Downloads.Downloads> _logger = new();
 
     public DownloadsTests()
     {
+        Services.AddSingleton<ILogger<Ruvarr.Downloads.Downloads>>(_logger);
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton(_queryHandler);
         Services.AddSingleton(_dismissHandler);
@@ -268,6 +271,26 @@ public sealed class DownloadsTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task ReloadsQueueOnTheNextEvent_AndLogsOneWarning_AfterAReloadFails()
+    {
+        // Arrange
+        _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<DownloadQueueItemSummary>>([Item("EP1", DownloadQueueStatus.Failed, "Episode one")]),
+            Task.FromException<IReadOnlyList<DownloadQueueItemSummary>>(new InvalidOperationException("database down")),
+            Task.FromResult<IReadOnlyList<DownloadQueueItemSummary>>([Item("EP2", DownloadQueueStatus.Failed, "Episode two")]));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForElementAsync("button.downloads-dismiss-button");
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find("tbody tr").TextContent.ShouldContain("Episode two"));
+        _logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to handle DownloadDismissedEvent")]);
     }
 
     [Fact]
