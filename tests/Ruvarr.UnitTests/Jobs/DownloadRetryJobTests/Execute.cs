@@ -11,6 +11,7 @@ using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Events;
 using Ruvarr.Jobs;
 using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 
 using Shouldly;
@@ -37,7 +38,14 @@ public sealed class Execute
         _serviceProvider);
 
     private static DownloadRetryJob CreateJob(RuvarrDbContext dbContext) =>
-        new(NullLogger<DownloadRetryJob>.Instance, dbContext);
+        new(NullLogger<DownloadRetryJob>.Instance, dbContext, SettingsStore());
+
+    private static ISettingsStore SettingsStore()
+    {
+        ISettingsStore store = Substitute.For<ISettingsStore>();
+        store.Current.Returns(new RuvarrSettings());
+        return store;
+    }
 
     [Fact]
     public async Task WhenFailedItemIsDue_TransitionsToPending()

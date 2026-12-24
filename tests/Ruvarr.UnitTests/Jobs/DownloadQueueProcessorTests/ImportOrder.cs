@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
@@ -121,6 +122,23 @@ public sealed class ImportOrder : IDisposable
             NullLogger<IncompleteDownloadCleanupService>.Instance);
 
         await sweep.StartAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task RunRetryJobAsync()
+    {
+        await using AsyncServiceScope scope = _serviceProvider.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        DownloadRetryJob job = new(NullLogger<DownloadRetryJob>.Instance, dbContext, _settingsStore);
+        await job.Execute(_context, TestContext.Current.CancellationToken);
+    }
+
+    private async Task BackdateStoredItemAsync(Action<EntityEntry<DownloadQueueItem>> backdate)
+    {
+        await using AsyncServiceScope scope = _serviceProvider.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        DownloadQueueItem item = await dbContext.Set<DownloadQueueItem>().SingleAsync(TestContext.Current.CancellationToken);
+        backdate(dbContext.Entry(item));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<DownloadQueueItem> ReadStoredItemAsync()
@@ -272,6 +290,7 @@ public sealed class ImportOrder : IDisposable
         DownloadQueueItem stored = await ReadStoredItemAsync();
         stored.Status.ShouldBe(DownloadQueueStatus.Complete);
         stored.Downloaded.ShouldNotBeNull();
+        stored.AwaitingImportSince.ShouldNotBeNull();
         _completedEvents.Count.ShouldBe(1);
     }
 
@@ -289,6 +308,7 @@ public sealed class ImportOrder : IDisposable
         DownloadQueueItem stored = await ReadStoredItemAsync();
         stored.Status.ShouldBe(DownloadQueueStatus.Complete);
         stored.Downloaded.ShouldNotBeNull();
+        stored.AwaitingImportSince.ShouldNotBeNull();
         _completedEvents.Count.ShouldBe(1);
     }
 
@@ -305,6 +325,7 @@ public sealed class ImportOrder : IDisposable
         DownloadQueueItem stored = await ReadStoredItemAsync();
         stored.Status.ShouldBe(DownloadQueueStatus.Complete);
         stored.Downloaded.ShouldNotBeNull();
+        stored.AwaitingImportSince.ShouldBeNull();
         _sonarr.ReceivedCalls().ShouldBeEmpty();
     }
 
@@ -323,6 +344,7 @@ public sealed class ImportOrder : IDisposable
         DownloadQueueItem stored = await ReadStoredItemAsync();
         stored.Status.ShouldBe(DownloadQueueStatus.Complete);
         stored.Downloaded.ShouldNotBeNull();
+        stored.AwaitingImportSince.ShouldBeNull();
         await _radarr.DidNotReceive().ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
     }
 
@@ -499,5 +521,35 @@ public sealed class ImportOrder : IDisposable
 
         // Assert
         completedCountDuringImport.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task EpisodeSonarrDidNotImport_IsImportedFromTheLeftoverFile_WhenItsRetryIsDue()
+    {
+        // Arrange: Sonarr accepts the command but leaves the file in the completed directory.
+        string completedPath = await SeedMatchedEpisodeAsync();
+        ArrangeSonarrAcceptsImport(completedPath);
+        await RunProcessorAsync();
+
+        await BackdateStoredItemAsync(e => e.Property(x => x.AwaitingImportSince).CurrentValue = DateTime.UtcNow.AddMinutes(-31));
+        await RunRetryJobAsync();
+        (await ReadStoredItemAsync()).FailureReason.ShouldBe("Sonarr did not import the file");
+
+        await BackdateStoredItemAsync(e => e.Property(x => x.NextRetryAt).CurrentValue = DateTime.UtcNow.AddMinutes(-1));
+        await RunRetryJobAsync();
+        (await ReadStoredItemAsync()).Status.ShouldBe(DownloadQueueStatus.Pending);
+
+        _ffmpeg.ClearReceivedCalls();
+        _sonarr.ClearReceivedCalls();
+
+        // Act
+        await RunProcessorAsync();
+
+        // Assert
+        await _ffmpeg.DidNotReceive().DownloadAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<FfmpegProgressData>>(), Arg.Any<CancellationToken>());
+        await _sonarr.Received(1).ManualImportFilesAsync(
+            Arg.Is<IEnumerable<ManualImportRequest>>(r => r.Single().Path == completedPath),
+            Arg.Any<CancellationToken>());
+        (await ReadStoredItemAsync()).Status.ShouldBe(DownloadQueueStatus.Complete);
     }
 }
