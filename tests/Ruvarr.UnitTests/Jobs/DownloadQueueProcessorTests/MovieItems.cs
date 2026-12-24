@@ -187,6 +187,41 @@ public sealed class MovieItems : IDisposable
     }
 
     [Fact]
+    public async Task MovieItem_KeepsRecordedFileName_WhileItsFileIsInTheCompletedDirectory()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedMovieItemAsync(dbContext);
+        item.MarkDownloading();
+        string recorded = item.FileName!;
+        item.MarkFailed("import failed");
+        item.RetryNow();
+        item.Episode.Program.MatchTmdb(new TmdbMovieBuilder().WithId(TmdbId).WithName("Home Alone Again").WithYear(1992).Build());
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        item.Episode.ToFilename().ShouldNotBe(recorded);
+
+        Directory.CreateDirectory(_settings.ResolvedMovieDownloadDirectory);
+        await File.WriteAllTextAsync(
+            Path.Join(_settings.ResolvedMovieDownloadDirectory, recorded),
+            "existing-movie-data",
+            TestContext.Current.CancellationToken);
+        ArrangeRadarrHoldsTheMovieAndScansFile(recorded);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.FileName.ShouldBe(recorded);
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        await _ffmpeg.DidNotReceive().DownloadAsync(
+            Arg.Any<Uri>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<IProgress<FfmpegProgressData>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task MovieItem_IsImportedIntoRadarrByMovieId_AndNotIntoSonarr()
     {
         // Arrange

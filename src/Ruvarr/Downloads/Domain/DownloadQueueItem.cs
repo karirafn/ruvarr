@@ -61,9 +61,15 @@ internal sealed class DownloadQueueItem
         Created = DateTime.UtcNow,
     };
 
-    public void MarkDownloading()
+    // The caller checks the file system: the recorded name locates a finished file even after a re-match
+    // changed what ToFilename returns, so it is kept while that file is still in the completed directory.
+    public void MarkDownloading(bool recordedFileExists = false)
     {
-        FileName = Episode.ToFilename();
+        if (!(recordedFileExists && FileName is not null))
+        {
+            FileName = Episode.ToFilename();
+        }
+
         Status = DownloadQueueStatus.Downloading;
         _domainEvents.Add(new DownloadStartedEvent(this));
     }

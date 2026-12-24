@@ -263,6 +263,92 @@ public sealed class FileReuse : IDisposable
         item.Status.ShouldBe(DownloadQueueStatus.Complete);
     }
 
+    private async Task AssertNoDownloadAsync()
+    {
+        await _ffmpeg.DidNotReceive().DownloadAsync(
+            Arg.Any<Uri>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<IProgress<FfmpegProgressData>>(),
+            Arg.Any<CancellationToken>());
+        await _streamInspector.DidNotReceive().EstimateStreamSizeAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WhenEpisodeWasRematched_KeepsRecordedFileName_AndReusesItsFile()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
+        item.MarkDownloading();
+        string recorded = item.FileName!;
+        item.MarkFailed("import failed");
+        item.RetryNow();
+        item.Episode.Program.MatchTvdb(new TvdbSeriesBuilder().WithId(5000).WithName("Another Show").Build());
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        item.Episode.ToFilename().ShouldNotBe(recorded);
+
+        Directory.CreateDirectory(_settings.ResolvedEpisodeDownloadDirectory);
+        await File.WriteAllTextAsync(
+            DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, recorded),
+            "existing-episode-data",
+            TestContext.Current.CancellationToken);
+        _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<Series>());
+
+        DownloadQueueProcessor sut = CreateJob(dbContext);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.FileName.ShouldBe(recorded);
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        await AssertNoDownloadAsync();
+    }
+
+    [Fact]
+    public async Task WhenRecordedFileIsGone_RebuildsFileName_AndDownloads()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
+        item.MarkDownloading();
+        string recorded = item.FileName!;
+        item.MarkFailed("import failed");
+        item.RetryNow();
+        item.Episode.Program.MatchTvdb(new TvdbSeriesBuilder().WithId(5000).WithName("Another Show").Build());
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        _ffmpeg
+            .DownloadAsync(
+                Arg.Any<Uri>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IProgress<FfmpegProgressData>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async callInfo =>
+            {
+                string targetPath = callInfo.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                await File.WriteAllTextAsync(targetPath, "downloaded-content", CancellationToken.None);
+            });
+
+        DownloadQueueProcessor sut = CreateJob(dbContext);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.FileName.ShouldBe(item.Episode.ToFilename());
+        item.FileName.ShouldNotBe(recorded);
+        await _ffmpeg.Received(1).DownloadAsync(
+            Arg.Any<Uri>(),
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<IProgress<FfmpegProgressData>>(),
+            Arg.Any<CancellationToken>());
+    }
+
     private static async Task<DownloadQueueItem> SeedMatchedEpisodeAsync(RuvarrDbContext dbContext)
     {
         TvdbSeries series = new TvdbSeriesBuilder().WithId(5000).Build();

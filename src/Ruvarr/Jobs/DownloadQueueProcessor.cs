@@ -67,7 +67,9 @@ internal sealed class DownloadQueueProcessor(
             return;
         }
 
-        item.MarkDownloading();
+        bool recordedFileExists = item.FileName is { } recorded
+            && DownloadFileStore.CompletedFileExists(settings, item.Kind, recorded);
+        item.MarkDownloading(recordedFileExists);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         string fileName = item.FileName!;
