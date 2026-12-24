@@ -111,8 +111,8 @@
     stroke-width: 3;
 }
 
-/* A narrow table stacks each row's fields, since six columns cannot fit without sideways scroll.
-   The header row is hidden, so each stacked field names itself from data-label. */
+/* A narrow table becomes cards: poster left, fields stacked beside it, actions right.
+   The header row is hidden and the fields carry no labels, as in a phone list. */
 @container movies-table (max-width: 640px) {
     .movies-table,
     .movies-table tbody {
@@ -125,12 +125,11 @@
 
     .movies-table tbody tr {
         display: grid;
-        grid-template-columns: 2.25rem minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-columns: 2.25rem minmax(0, 1fr) auto;
         grid-template-areas:
-            "poster title title"
-            "poster tmdb tmdb"
-            "poster status status"
-            "poster actions actions";
+            "poster title actions"
+            "poster tmdb actions"
+            "poster status actions";
         align-items: start;
         column-gap: var(--space-3);
         row-gap: var(--space-1);
@@ -152,22 +151,12 @@
         text-align: start;
     }
 
-    .movies-table td[data-label]::before {
-        content: attr(data-label);
-        display: block;
-        font-size: var(--text-xs);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--color-text-muted);
-    }
-
     .movies-actions {
         grid-area: actions;
         display: flex;
-        flex-wrap: wrap;
+        align-self: center;
+        justify-content: flex-end;
         gap: var(--space-2);
-        white-space: normal;
-        text-align: start;
     }
 
     .movies-actions .icon-button + .icon-button {
