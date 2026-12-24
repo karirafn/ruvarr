@@ -263,6 +263,99 @@ public sealed class RuntimeMatching : IDisposable
         program.Movie!.TmdbId.ShouldBe(9325);
     }
 
+    [Theory]
+    [InlineData("the jungle book")]
+    [InlineData("THE JUNGLE BOOK.")]
+    [InlineData("The  Jungle-Book")]
+    public async Task MatchesATitleThatDiffersOnlyInCaseOrPunctuation(string resultTitle)
+    {
+        // Arrange
+        await AddCandidateAsync(75);
+        SearchReturns(Result(9325, resultTitle));
+        DetailsReturn(9325, 78, new DateTime(1967, 10, 18, 0, 0, 0, DateTimeKind.Utc), resultTitle);
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        RuvProgram program = await ReloadAsync(37530);
+        program.Movie!.TmdbId.ShouldBe(9325);
+    }
+
+    [Fact]
+    public async Task MatchesAnOriginalTitleThatDiffersOnlyInCaseOrPunctuation()
+    {
+        // Arrange
+        await AddCandidateAsync(75);
+        SearchReturns(new SearchMovie { Id = 9325, Title = "Skógarlíf", OriginalTitle = "the jungle book!" });
+        DetailsReturn(9325, 78, new DateTime(1967, 10, 18, 0, 0, 0, DateTimeKind.Utc));
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        RuvProgram program = await ReloadAsync(37530);
+        program.Movie!.TmdbId.ShouldBe(9325);
+    }
+
+    [Fact]
+    public async Task DoesNotMatch_AndReschedules_WhenTheTitleHasAnExtraNumber()
+    {
+        // Arrange
+        await AddCandidateAsync(75);
+        SearchReturns(Result(9325, "The Jungle Book 2"));
+        DetailsReturn(9325, 78, new DateTime(1967, 10, 18, 0, 0, 0, DateTimeKind.Utc), "The Jungle Book 2");
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        RuvProgram program = await ReloadAsync(37530);
+        program.Movie.ShouldBeNull();
+        program.NextLookup.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task DoesNotMatch_WhenTitleAndOriginalTitleAreNull()
+    {
+        // Arrange
+        await AddCandidateAsync(75);
+        SearchReturns(new SearchMovie { Id = 9325, Title = null!, OriginalTitle = null! }, new SearchMovie { Id = 1, Title = "x", OriginalTitle = "x" });
+        DetailsReturn(9325, 78, new DateTime(1967, 10, 18, 0, 0, 0, DateTimeKind.Utc));
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        (await ReloadAsync(37530)).Movie.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task MatchesByIcelandicTranslation_ThatDiffersOnlyInCaseOrPunctuation()
+    {
+        // Arrange
+        await AddCandidateAsync(75);
+        SearchReturns(Result(9325, "Something Else"));
+        _tmdb.GetMovieAsync(9325, Arg.Any<MovieMethods>(), Arg.Any<CancellationToken>())
+            .Returns(new Movie
+            {
+                Id = 9325,
+                Title = "Something Else",
+                Runtime = 78,
+                ReleaseDate = new DateTime(1967, 10, 18, 0, 0, 0, DateTimeKind.Utc),
+                Translations = new TranslationsContainer
+                {
+                    Translations = [new Translation { Iso_639_1 = "is", Data = new TranslationData { Name = "the jungle book." } }],
+                },
+            });
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        (await ReloadAsync(37530)).Movie!.TmdbId.ShouldBe(9325);
+    }
+
     [Fact]
     public async Task ReusesAnExistingMovieRowWithTheSameTmdbId()
     {
