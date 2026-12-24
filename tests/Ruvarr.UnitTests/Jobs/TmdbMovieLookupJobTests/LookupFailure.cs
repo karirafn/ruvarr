@@ -1,7 +1,6 @@
 using System.Net;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -14,6 +13,7 @@ using Ruvarr.Jobs;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
+using Ruvarr.Testing.Logging;
 
 using Shouldly;
 
@@ -30,6 +30,7 @@ public sealed class LookupFailure : IDisposable
     private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
     private readonly IJobExecutionContext _context = Substitute.For<IJobExecutionContext>();
     private readonly ISettingsStore _settingsStore = Substitute.For<ISettingsStore>();
+    private readonly RecordingLogger<TmdbMovieLookupJob> _logger = new();
     private readonly RuvarrDbContext _dbContext;
 
     public LookupFailure()
@@ -54,7 +55,7 @@ public sealed class LookupFailure : IDisposable
     };
 
     private TmdbMovieLookupJob CreateJob() => new(
-        NullLogger<TmdbMovieLookupJob>.Instance, _dbContext, _tmdb, _settingsStore, Substitute.For<IRadarrClient>());
+        _logger, _dbContext, _tmdb, _settingsStore, Substitute.For<IRadarrClient>());
 
     private async Task AddCandidateAsync(int ruvId, string name)
     {
@@ -110,19 +111,41 @@ public sealed class LookupFailure : IDisposable
     }
 
     [Fact]
+    public async Task LogsAWarningNamingTheProgramWhenTheSearchTimesOut()
+    {
+        // Arrange
+        await AddCandidateAsync(1, "Skógarlíf");
+        _tmdb.SearchMovieAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new TaskCanceledException());
+
+        // Act
+        await Should.ThrowAsync<OperationCanceledException>(
+            async () => await CreateJob().Execute(_context, TestContext.Current.CancellationToken));
+
+        // Assert
+        _logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("Skógarlíf", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task LeavesTheProgramUnchangedWhenTheJobIsCancelled()
     {
         // Arrange
         await AddCandidateAsync(1, "Skógarlíf");
         using CancellationTokenSource cts = new();
-        await cts.CancelAsync();
-        _tmdb.SearchMovieAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new TaskCanceledException());
+        _tmdb.SearchMovieAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ => CancelThenFailAsync());
+
+        async Task<SearchContainer<SearchMovie>?> CancelThenFailAsync()
+        {
+            await cts.CancelAsync();
+            throw new TaskCanceledException();
+        }
 
         // Act
         await Should.ThrowAsync<OperationCanceledException>(
             async () => await CreateJob().Execute(_context, cts.Token));
 
         // Assert
+        RuvProgram tracked = _dbContext.ChangeTracker.Entries<RuvProgram>().Single().Entity;
+        tracked.NextLookup.ShouldBeNull();
         _dbContext.ChangeTracker.Clear();
         RuvProgram stored = await _dbContext.Set<RuvProgram>().SingleAsync(TestContext.Current.CancellationToken);
         stored.LookupCount.ShouldBe(0);
