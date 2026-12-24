@@ -18,10 +18,10 @@
     font-size: var(--text-sm);
 }
 
-/* Contains the absolutely positioned visually-hidden header labels, which would otherwise widen the page on phones. */
+/* Contains the absolutely positioned visually-hidden header labels, which would otherwise widen the page on phones.
+   It must not set overflow: that would make it the scroll container of <Virtualize> instead of the page. */
 .movies-table-scroll {
     position: relative;
-    overflow-x: auto;
 }
 
 .movies-table {
@@ -70,4 +70,14 @@
 .movies-actions {
     white-space: nowrap;
     text-align: end;
+}
+
+@media (max-width: 640px) {
+    .movies-table th {
+        white-space: normal;
+    }
+
+    .movies-table td:nth-child(2) {
+        overflow-wrap: anywhere;
+    }
 }
