@@ -255,6 +255,58 @@ public sealed class MoviesPageTests : BunitContext
         Row(cut).QuerySelector("td:nth-child(5) .status-pill")!.TextContent.ShouldBe("Downloading 42%");
     }
 
+    [Theory]
+    [InlineData("movies-tmdb", "TMDB")]
+    [InlineData("movies-radarr", "Radarr")]
+    [InlineData("movies-download", "Download")]
+    public void StatusCells_CarryTheirColumnLabel_ForTheStackedLayout(string cellClass, string label)
+    {
+        // Arrange
+        GivenMovies(Movie());
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        Row(cut).QuerySelector($"td.{cellClass}")!.GetAttribute("data-label").ShouldBe(label);
+    }
+
+    [Theory]
+    [InlineData("movies-poster-cell")]
+    [InlineData("movies-title")]
+    [InlineData("movies-actions")]
+    public void UnlabelledCells_CarryTheirClass_ForTheStackedLayout(string cellClass)
+    {
+        // Arrange
+        GivenMovies(Movie());
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        Row(cut).QuerySelector($"td.{cellClass}").ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData(".movies-table", "table")]
+    [InlineData(".movies-table thead", "rowgroup")]
+    [InlineData(".movies-table tbody", "rowgroup")]
+    [InlineData(".movies-table thead tr", "row")]
+    [InlineData(".movies-table tbody tr", "row")]
+    [InlineData(".movies-table th", "columnheader")]
+    [InlineData(".movies-table td", "cell")]
+    public void TableParts_KeepTheirTableRole_WhenTheStackedLayoutChangesTheirDisplay(string selector, string role)
+    {
+        // Arrange
+        GivenMovies(Movie(), Movie(name: "Hrútar", ruvId: 2, tmdbTitle: null));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        cut.FindAll(selector).Select(e => e.GetAttribute("role")).ShouldAllBe(r => r == role);
+    }
+
     protected override async ValueTask DisposeAsyncCore()
     {
         await base.DisposeAsyncCore();
