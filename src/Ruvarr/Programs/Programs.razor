@@ -22,34 +22,34 @@
 
 <h1>Programs</h1>
 
+@{ int moreCount = FilterState.ActiveMoreFilterCount; bool moreActive = moreCount > 0; }
 <div class="filter-panel">
     <input type="text" class="filter-search" placeholder="Search programs" aria-label="Search programs" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Program filters">
         <FilterSelect Label="Match" @bind-Value="FilterState.FilterMatch" @bind-Value:after="LoadProgramsAsync"
                       Options="@([(MatchFilter.All, "All"), (MatchFilter.Matched, "Matched"), (MatchFilter.Unmatched, "Unmatched")])" />
-        <FilterSelect Label="Monitored" @bind-Value="FilterState.FilterMonitored" @bind-Value:after="LoadProgramsAsync"
-                      Options="@([(MonitoredFilter.All, "All"), (MonitoredFilter.Monitored, "Yes"), (MonitoredFilter.NotMonitored, "No")])" />
         <FilterSelect Label="Missing" @bind-Value="FilterState.FilterMissingEpisodes" @bind-Value:after="LoadProgramsAsync"
                       Options="@([(MissingEpisodesFilter.All, "All"), (MissingEpisodesFilter.MissingEpisodes, "Yes"), (MissingEpisodesFilter.NotMissingEpisodes, "No")])" />
+        <button type="button" class="filter-chip filter-toggle @(moreActive ? "filter-chip--active" : "")" aria-expanded="@(_moreFiltersOpen ? "true" : "false")" aria-controls="programs-more-filters" @onclick="() => _moreFiltersOpen = !_moreFiltersOpen">More filters @if (moreCount > 0) { <b>@moreCount</b> }</button>
+    </div>
+    <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
+    <div id="programs-more-filters" class="filter-more" role="group" aria-label="More filters" hidden="@(!_moreFiltersOpen)">
+        <FilterSelect Label="Monitored" @bind-Value="FilterState.FilterMonitored" @bind-Value:after="LoadProgramsAsync"
+                      Options="@([(MonitoredFilter.All, "All"), (MonitoredFilter.Monitored, "Yes"), (MonitoredFilter.NotMonitored, "No")])" />
         <FilterSelect Label="Pending" @bind-Value="FilterState.FilterPendingLookup" @bind-Value:after="LoadProgramsAsync"
                       Options="@([(PendingLookupFilter.All, "All"), (PendingLookupFilter.PendingLookup, "Yes"), (PendingLookupFilter.NotPendingLookup, "No")])" />
         <FilterSelect Label="Foreign name" @bind-Value="FilterState.FilterForeignName" @bind-Value:after="LoadProgramsAsync"
                       Options="@([(ForeignNameFilter.All, "All"), (ForeignNameFilter.HasForeignName, "Yes"), (ForeignNameFilter.NoForeignName, "No")])" />
-    </div>
-    <span class="filter-divider"></span>
-    <div class="filter-group" role="group" aria-label="Episode filters">
         <FilterSelect Label="Episodes" @bind-Value="FilterState.FilterEpisodeMatch" @bind-Value:after="LoadProgramsAsync"
                       Options="@([(EpisodeMatchFilter.All, "All"), (EpisodeMatchFilter.FullyMatched, "All matched"), (EpisodeMatchFilter.PartiallyMatched, "Partial"), (EpisodeMatchFilter.NoneMatched, "None")])" />
+        <select class="filter-select" aria-label="Channel filter" @bind="FilterState.FilterChannel" @bind:after="ResetScrollPosition">
+            <option value="">All channels</option>
+            @foreach (string channel in _channels)
+            {
+                <option value="@channel">@channel</option>
+            }
+        </select>
     </div>
-    <span class="filter-divider"></span>
-    <select class="filter-select" @bind="FilterState.FilterChannel" @bind:after="ResetScrollPosition">
-        <option value="">All channels</option>
-        @foreach (string channel in _channels)
-        {
-            <option value="@channel">@channel</option>
-        }
-    </select>
-    <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
 </div>
 
 @if (_programs is null)
@@ -82,10 +82,10 @@ else
                     <th>Channel</th>
                     <th class="col-hide-narrow">TVDB Series</th>
                     <th class="col-center">Episodes</th>
-                    <th class="col-center"></th>
-                    <th class="col-center"></th>
-                    <th class="col-center"></th>
-                    <th class="col-hide-narrow"></th>
+                    <th class="col-center" scope="col"><span class="programs-icon-heading">Missing</span></th>
+                    <th class="col-center" scope="col"><span class="programs-icon-heading">Monitored</span></th>
+                    <th class="col-center" scope="col"><span class="programs-icon-heading">Matched</span></th>
+                    <th class="col-hide-narrow" scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -183,6 +183,7 @@ else
     private readonly CancellationTokenSource _cts = new();
     private bool _shouldRestoreScroll;
     private bool _dataLoaded;
+    private bool _moreFiltersOpen;
 
     protected override Task OnInitializedAsync()
     {
