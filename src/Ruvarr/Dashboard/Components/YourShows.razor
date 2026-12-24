@@ -95,6 +95,7 @@
         // New episodes land while the episode sync drains its queue; the debounce waits for it to settle.
         Watch<QueueChangedEvent<ProgramRefreshQueueItemSummary>>();
         Watch<EpisodeMatchedEvent>();
+        Watch<EpisodeSonarrStatusChangedEvent>();
         Watch<ProgramMatchedTvdbEvent>();
         Watch<ProgramMatchedTmdbEvent>();
         Watch<DownloadStartedEvent>();

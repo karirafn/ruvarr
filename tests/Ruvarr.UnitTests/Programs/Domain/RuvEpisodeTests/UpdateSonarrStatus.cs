@@ -60,7 +60,7 @@ public sealed class UpdateSonarrStatus
         sut.UpdateSonarrStatus(Lookup(SonarrEpisodeStatus.Missing));
 
         // Assert
-        sut.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<EpisodeMissingEvent>().Episode.ShouldBe(sut);
+        sut.DomainEvents.OfType<EpisodeMissingEvent>().ShouldHaveSingleItem().Episode.ShouldBe(sut);
     }
 
     [Theory]
@@ -70,13 +70,59 @@ public sealed class UpdateSonarrStatus
     [InlineData(SonarrEpisodeStatus.NotTracked, SonarrEpisodeStatus.Downloaded)]
     [InlineData(SonarrEpisodeStatus.Downloaded, SonarrEpisodeStatus.NotTracked)]
     [InlineData(SonarrEpisodeStatus.NotTracked, SonarrEpisodeStatus.NotTracked)]
-    public void OtherTransitions_RaiseNothing(SonarrEpisodeStatus previous, SonarrEpisodeStatus next)
+    public void OtherTransitions_RaiseNoMissingEvent(SonarrEpisodeStatus previous, SonarrEpisodeStatus next)
     {
         // Arrange
         RuvEpisode sut = MatchedEpisode(previous);
 
         // Act
         sut.UpdateSonarrStatus(Lookup(next));
+
+        // Assert
+        sut.DomainEvents.OfType<EpisodeMissingEvent>().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(SonarrEpisodeStatus.NotTracked, SonarrEpisodeStatus.Missing)]
+    [InlineData(SonarrEpisodeStatus.NotTracked, SonarrEpisodeStatus.Downloaded)]
+    [InlineData(SonarrEpisodeStatus.Missing, SonarrEpisodeStatus.Downloaded)]
+    [InlineData(SonarrEpisodeStatus.Downloaded, SonarrEpisodeStatus.NotTracked)]
+    public void ChangedStatus_RaisesStatusChangedEvent(SonarrEpisodeStatus previous, SonarrEpisodeStatus next)
+    {
+        // Arrange
+        RuvEpisode sut = MatchedEpisode(previous);
+
+        // Act
+        sut.UpdateSonarrStatus(Lookup(next));
+
+        // Assert
+        sut.DomainEvents.OfType<EpisodeSonarrStatusChangedEvent>().ShouldHaveSingleItem().Episode.ShouldBe(sut);
+    }
+
+    [Theory]
+    [InlineData(SonarrEpisodeStatus.NotTracked)]
+    [InlineData(SonarrEpisodeStatus.Missing)]
+    [InlineData(SonarrEpisodeStatus.Downloaded)]
+    public void UnchangedStatus_RaisesNothing(SonarrEpisodeStatus status)
+    {
+        // Arrange
+        RuvEpisode sut = MatchedEpisode(status);
+
+        // Act
+        sut.UpdateSonarrStatus(Lookup(status));
+
+        // Assert
+        sut.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void UnmatchedEpisode_RaisesNothing()
+    {
+        // Arrange
+        RuvEpisode sut = new RuvEpisodeBuilder().Build();
+
+        // Act
+        sut.UpdateSonarrStatus(Lookup(SonarrEpisodeStatus.Missing));
 
         // Assert
         sut.DomainEvents.ShouldBeEmpty();

@@ -8,6 +8,7 @@ using Ruvarr.Abstractions;
 using Ruvarr.Dashboard.Components;
 using Ruvarr.Dashboard.Queries.GetShowsFeed;
 using Ruvarr.Programs.Events;
+using Ruvarr.Testing.Builders;
 using Ruvarr.Testing.Logging;
 
 using Shouldly;
@@ -180,6 +181,25 @@ public sealed class YourShowsTests : DashboardSectionTestBase
         // Assert
         cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("After"), Wait);
         logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to handle ProgramMatchedTvdbEvent")]);
+    }
+
+    [Fact]
+    public void ReloadsTheFeed_WhenAnEpisodeSonarrStatusChanges()
+    {
+        // Arrange
+        IRequestHandler<GetShowsFeedQuery, ShowsFeed> handler = Substitute.For<IRequestHandler<GetShowsFeedQuery, ShowsFeed>>();
+        handler.Handle(Arg.Any<GetShowsFeedQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult(Feed(Day(Today, Program(1, "Before", Episode("S01E01", "a"))))),
+            Task.FromResult(Feed(Day(Today, Program(2, "After", Episode("S01E01", "b"))))));
+        Services.AddSingleton(handler);
+        IRenderedComponent<YourShows> cut = Render<YourShows>();
+        cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("Before"), Wait);
+
+        // Act
+        Publish(new EpisodeSonarrStatusChangedEvent(new RuvEpisodeBuilder().Build()));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Find("a.show__name").TextContent.ShouldBe("After"), Wait);
     }
 
     private static ShowsFeed Feed(params FeedDay[] days) => new(Today, days, []);

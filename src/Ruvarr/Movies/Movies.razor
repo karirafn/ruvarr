@@ -183,6 +183,7 @@ else
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadFailedEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadRetryScheduledEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadDismissedEvent>(_cts.Token));
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<MovieRadarrStatusChangedEvent>(_cts.Token));
         _ = LoadCoreAsync();
         return Task.CompletedTask;
     }
@@ -223,6 +224,29 @@ else
             // Page left
         }
     }
+
+    private readonly ReloadThrottle _statusReload = new();
+
+    private Task ReloadOnThrottledAsync<TEvent>(IAsyncEnumerable<TEvent> events) where TEvent : class =>
+        events.HandleEachAsync(
+            async _ =>
+            {
+                if (_statusReload.IsRecent)
+                {
+                    return;
+                }
+
+                await Task.Delay(ReloadThrottle.Window, _cts.Token);
+                if (_statusReload.IsRecent)
+                {
+                    return;
+                }
+
+                _statusReload.Mark();
+                await LoadCoreAsync();
+            },
+            Logger,
+            _cts.Token);
 
     private Task ReloadOnAsync<TEvent>(IAsyncEnumerable<TEvent> events) where TEvent : class =>
         events.HandleEachAsync(_ => LoadCoreAsync(), Logger, _cts.Token);

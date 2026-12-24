@@ -115,6 +115,7 @@ else
         _ = WatchRefreshQueueAsync();
         _ = WatchEpisodeMatchesAsync();
         _ = WatchProgramMatchesAsync();
+        _ = WatchStatusChangesAsync();
 
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         IServiceProvider services = scope.ServiceProvider;
@@ -164,6 +165,14 @@ else
         await Task.WhenAll(tvdbTask, tmdbTask);
     }
 
+    private async Task WatchStatusChangesAsync()
+    {
+        Task sonarrTask = Task.Run(() => ReloadOnEventAsync(Broadcaster.Subscribe<EpisodeSonarrStatusChangedEvent>(_cts.Token), e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync), _cts.Token);
+        Task radarrTask = Task.Run(() => ReloadOnEventAsync(Broadcaster.Subscribe<MovieRadarrStatusChangedEvent>(_cts.Token), e => e.Movie.TmdbId == _program?.TmdbMovieId, _programReload, ReloadProgramDetailsAsync), _cts.Token);
+
+        await Task.WhenAll(sonarrTask, radarrTask);
+    }
+
     private Task ReloadOnEventAsync<TEvent>(IAsyncEnumerable<TEvent> events, Func<TEvent, bool> isForThisProgram, ReloadThrottle throttle, Func<Task> reload)
         where TEvent : class =>
         events.HandleEachAsync(
@@ -174,7 +183,7 @@ else
                     return;
                 }
 
-                await Task.Delay(200, _cts.Token);
+                await Task.Delay(ReloadThrottle.Window, _cts.Token);
                 if (throttle.IsRecent)
                 {
                     return;
@@ -185,15 +194,6 @@ else
             },
             Logger,
             _cts.Token);
-
-    private sealed class ReloadThrottle
-    {
-        private DateTime _last;
-
-        public bool IsRecent => DateTime.UtcNow - _last < TimeSpan.FromMilliseconds(200);
-
-        public void Mark() => _last = DateTime.UtcNow;
-    }
 
     private async Task ReloadProgramDetailsAsync()
     {

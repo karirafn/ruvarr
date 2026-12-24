@@ -7,6 +7,7 @@ using Ruvarr.Contracts;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs;
 using Ruvarr.Programs.Commands.MatchProgram;
+using Ruvarr.Programs.Domain;
 using Ruvarr.Programs.Commands.RefreshProgram;
 using Ruvarr.Programs.Events;
 using Ruvarr.Programs.Queries.GetProgram;
@@ -32,6 +33,9 @@ public sealed class ReloadOnEpisodeMatched : BunitContext
     private readonly IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>> _episodesHandler =
         Substitute.For<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>>();
 
+    private readonly IRequestHandler<GetProgramQuery, ProgramSummary?> _programHandler =
+        Substitute.For<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
+
     public ReloadOnEpisodeMatched()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
@@ -41,9 +45,8 @@ public sealed class ReloadOnEpisodeMatched : BunitContext
         settings.Current.Returns(RuvarrSettings.Empty);
         Services.AddSingleton(settings);
 
-        IRequestHandler<GetProgramQuery, ProgramSummary?> programHandler = Substitute.For<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
-        programHandler.Handle(Arg.Any<GetProgramQuery>(), Arg.Any<CancellationToken>()).Returns(Program());
-        Services.AddTransient(_ => programHandler);
+        _programHandler.Handle(Arg.Any<GetProgramQuery>(), Arg.Any<CancellationToken>()).Returns(Program());
+        Services.AddTransient(_ => _programHandler);
         Services.AddTransient(_ => _episodesHandler);
         Services.AddTransient(_ => Substitute.For<IRequestHandler<RefreshProgramCommand>>());
         Services.AddTransient(_ => Substitute.For<IRequestHandler<MatchProgramCommand>>());
@@ -68,6 +71,72 @@ public sealed class ReloadOnEpisodeMatched : BunitContext
         // Assert
         await cut.WaitForAssertionAsync(() => EpisodeRow(cut).ShouldContain("After"));
         _logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to handle EpisodeMatchedEvent")]);
+    }
+
+    [Fact]
+    public async Task ReloadsTheEpisodes_WhenAnEpisodeOfThisProgramChangesSonarrStatus()
+    {
+        // Arrange
+        _episodesHandler.Handle(Arg.Any<GetProgramEpisodesQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Episodes("Before"), Episodes("After"));
+        IRenderedComponent<ProgramDetail> cut = await RenderWithAsync("Before");
+
+        // Act
+        _broadcaster.Publish(new EpisodeSonarrStatusChangedEvent(EpisodeOf(ProgramRuvId)));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => EpisodeRow(cut).ShouldContain("After"));
+    }
+
+    [Fact]
+    public async Task IgnoresASonarrStatusChange_OfAnotherProgram()
+    {
+        // Arrange
+        _episodesHandler.Handle(Arg.Any<GetProgramEpisodesQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Episodes("Before"), Episodes("After"));
+        IRenderedComponent<ProgramDetail> cut = await RenderWithAsync("Before");
+
+        // Act
+        _broadcaster.Publish(new EpisodeSonarrStatusChangedEvent(EpisodeOf(ProgramRuvId + 1)));
+        await Task.Delay(PastTheThrottle, Xunit.TestContext.Current.CancellationToken);
+
+        // Assert
+        EpisodeRow(cut).ShouldContain("Before");
+        _episodesHandler.ReceivedCalls().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task ReloadsTheProgram_WhenItsMovieChangesRadarrStatus()
+    {
+        // Arrange
+        ProgramSummary movieProgram = Program() with { TmdbMovieId = 603 };
+        _programHandler.Handle(Arg.Any<GetProgramQuery>(), Arg.Any<CancellationToken>()).Returns(
+            movieProgram, movieProgram with { ProgramName = "Reloaded" });
+        _episodesHandler.Handle(Arg.Any<GetProgramEpisodesQuery>(), Arg.Any<CancellationToken>()).Returns(Episodes("Before"));
+        IRenderedComponent<ProgramDetail> cut = await RenderWithAsync("Before");
+
+        // Act
+        _broadcaster.Publish(new MovieRadarrStatusChangedEvent(new TmdbMovieBuilder().WithId(603).Build()));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Markup.ShouldContain("Reloaded"));
+    }
+
+    [Fact]
+    public async Task IgnoresARadarrStatusChange_OfAnotherMovie()
+    {
+        // Arrange
+        ProgramSummary movieProgram = Program() with { TmdbMovieId = 603 };
+        _programHandler.Handle(Arg.Any<GetProgramQuery>(), Arg.Any<CancellationToken>()).Returns(movieProgram);
+        _episodesHandler.Handle(Arg.Any<GetProgramEpisodesQuery>(), Arg.Any<CancellationToken>()).Returns(Episodes("Before"));
+        await RenderWithAsync("Before");
+
+        // Act
+        _broadcaster.Publish(new MovieRadarrStatusChangedEvent(new TmdbMovieBuilder().WithId(604).Build()));
+        await Task.Delay(PastTheThrottle, Xunit.TestContext.Current.CancellationToken);
+
+        // Assert
+        _programHandler.ReceivedCalls().Count().ShouldBe(1);
     }
 
     [Fact]
@@ -138,6 +207,10 @@ public sealed class ReloadOnEpisodeMatched : BunitContext
         _broadcaster.Publish(new EpisodeMatchedEvent(new RuvEpisodeBuilder()
             .WithProgram(new RuvProgramBuilder().WithRuvId(ProgramRuvId).Build())
             .Build()));
+
+    private static RuvEpisode EpisodeOf(int programRuvId) => new RuvEpisodeBuilder()
+        .WithProgram(new RuvProgramBuilder().WithRuvId(programRuvId).Build())
+        .Build();
 
     private static Task<List<EpisodeSummary>> Failed() =>
         Task.FromException<List<EpisodeSummary>>(new InvalidOperationException("database down"));

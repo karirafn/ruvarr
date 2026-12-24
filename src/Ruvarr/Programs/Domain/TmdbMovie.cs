@@ -53,6 +53,11 @@ internal sealed class TmdbMovie
         RadarrMovieStatus previous = RadarrStatus;
         RadarrStatus = status;
 
+        if (previous != status)
+        {
+            _domainEvents.Add(new MovieRadarrStatusChangedEvent(this));
+        }
+
         if (previous != RadarrMovieStatus.Missing && status == RadarrMovieStatus.Missing)
         {
             _domainEvents.Add(new MovieMissingEvent(this));
