@@ -4,9 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads.Domain;
+using Ruvarr.Movies.Filters;
 using Ruvarr.Movies.Queries.GetMovies;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Programs.Queries.GetPrograms;
+using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 
 using Shouldly;
@@ -15,7 +17,7 @@ namespace Ruvarr.IntegrationTests.Movies;
 
 public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : IClassFixture<IntegrationTestFactory>, IAsyncLifetime
 {
-    private static readonly GetMoviesQuery All = new(null, null, null);
+    private static readonly GetMoviesQuery All = new(null, LibraryStatusFilter.All, null);
 
     public async ValueTask InitializeAsync()
     {
@@ -23,6 +25,16 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
         await dbContext.Database.EnsureDeletedAsync();
         await dbContext.Database.MigrateAsync();
+        await SetRadarrConfiguredAsync(true);
+    }
+
+    private async Task SetRadarrConfiguredAsync(bool configured)
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISettingsStore store = scope.ServiceProvider.GetRequiredService<ISettingsStore>();
+        await store.SaveAsync(
+            store.Current with { RadarrBaseAddress = configured ? "http://radarr:7878" : "", RadarrApiKey = configured ? "key" : "" },
+            TestContext.Current.CancellationToken);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -95,10 +107,10 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         await SaveAsync(matched, unmatchedIdle, unmatchedPending);
 
         // Act
-        IReadOnlyList<MovieSummary> matchedOnly = await QueryAsync(new(true, null, null));
-        IReadOnlyList<MovieSummary> unmatchedOnly = await QueryAsync(new(false, null, null));
-        IReadOnlyList<MovieSummary> pendingOnly = await QueryAsync(new(null, null, true));
-        IReadOnlyList<MovieSummary> notPending = await QueryAsync(new(null, null, false));
+        IReadOnlyList<MovieSummary> matchedOnly = await QueryAsync(new(true, LibraryStatusFilter.All, null));
+        IReadOnlyList<MovieSummary> unmatchedOnly = await QueryAsync(new(false, LibraryStatusFilter.All, null));
+        IReadOnlyList<MovieSummary> pendingOnly = await QueryAsync(new(null, LibraryStatusFilter.All, true));
+        IReadOnlyList<MovieSummary> notPending = await QueryAsync(new(null, LibraryStatusFilter.All, false));
 
         // Assert
         matchedOnly.Select(m => m.ProgramRuvId).ShouldBe([20]);
@@ -108,7 +120,7 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
     }
 
     [Fact]
-    public async Task RadarrFilterKeepsOnlyMatchedProgramsWithThatStatus()
+    public async Task StatusFilterKeepsOnlyMoviesWithThatLibraryStatus()
     {
         // Arrange
         RuvProgram tracked = RuvProgram.Create(30, "RÚV", "Tracked", null, multipleEpisodes: false, movieCandidate: true);
@@ -119,16 +131,122 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         await SaveAsync(tracked, unmatched);
 
         // Act
-        IReadOnlyList<MovieSummary> missing = await QueryAsync(new(null, RadarrMovieStatus.Missing, null));
-        IReadOnlyList<MovieSummary> notTracked = await QueryAsync(new(null, RadarrMovieStatus.NotTracked, null));
+        IReadOnlyList<MovieSummary> missing = await QueryAsync(new(null, LibraryStatusFilter.Missing, null));
+        IReadOnlyList<MovieSummary> notTracked = await QueryAsync(new(null, LibraryStatusFilter.NotTracked, null));
+        IReadOnlyList<MovieSummary> all = await QueryAsync(All);
 
         // Assert
         missing.Select(m => m.ProgramRuvId).ShouldBe([30]);
         notTracked.ShouldBeEmpty();
+        all.Select(m => m.ProgramRuvId).ShouldBe([30, 31]);
+    }
+
+    // A Missing movie with an episode and no unfinished item gets a download queued on save (MovieMissingEvent), so a test of plain Missing leaves out the episode.
+    private static RuvProgram MatchedProgram(int ruvId, string name, TmdbMovie movie, bool withEpisode = true)
+    {
+        RuvProgram program = RuvProgram.Create(ruvId, "RÚV", name, null, multipleEpisodes: false, movieCandidate: true);
+        if (withEpisode)
+        {
+            program.TryAddEpisode($"E{ruvId}", new Uri($"https://example.com/{ruvId}.mp4"), name, "d", DateTime.UtcNow, TimeSpan.FromMinutes(90));
+        }
+
+        program.MatchTmdb(movie);
+        return program;
+    }
+
+    private static TmdbMovie Movie(int tmdbId, RadarrMovieStatus status)
+    {
+        TmdbMovie movie = TmdbMovie.Create(tmdbId, $"Movie {tmdbId}", 2000);
+        movie.UpdateRadarrStatus(status);
+        return movie;
+    }
+
+    [Theory]
+    [InlineData(LibraryStatusFilter.InLibrary, new[] { 60, 61 })]
+    [InlineData(LibraryStatusFilter.Downloading, new[] { 62, 63, 64 })]
+    [InlineData(LibraryStatusFilter.Failed, new[] { 65, 66 })]
+    [InlineData(LibraryStatusFilter.Missing, new[] { 67 })]
+    [InlineData(LibraryStatusFilter.NotTracked, new[] { 68 })]
+    [InlineData(LibraryStatusFilter.All, new[] { 60, 61, 62, 63, 64, 65, 66, 67, 68, 69 })]
+    public async Task StatusFilterSelectsByTheDisplayedLibraryStatus(LibraryStatusFilter filter, int[] expected)
+    {
+        // Arrange
+        RuvProgram inLibrary = MatchedProgram(60, "A in library", Movie(600, RadarrMovieStatus.Downloaded));
+        RuvProgram viaRuvarr = MatchedProgram(61, "B via Ruvarr", Movie(601, RadarrMovieStatus.Downloaded));
+        RuvProgram downloading = MatchedProgram(62, "C downloading", Movie(602, RadarrMovieStatus.Missing));
+        RuvProgram pending = MatchedProgram(63, "D pending", Movie(603, RadarrMovieStatus.Missing));
+        RuvProgram importing = MatchedProgram(64, "E importing", Movie(604, RadarrMovieStatus.Missing));
+        RuvProgram failed = MatchedProgram(65, "F failed", Movie(605, RadarrMovieStatus.Missing));
+        RuvProgram exhausted = MatchedProgram(66, "G exhausted", Movie(606, RadarrMovieStatus.Missing));
+        RuvProgram missing = MatchedProgram(67, "H missing", Movie(607, RadarrMovieStatus.Missing), withEpisode: false);
+        RuvProgram notTracked = MatchedProgram(68, "I not tracked", Movie(608, RadarrMovieStatus.NotTracked));
+        RuvProgram noStatus = RuvProgram.Create(69, "RÚV", "J no status", null, multipleEpisodes: false, movieCandidate: true);
+        DownloadQueueItem downloadingItem = new DownloadQueueItemBuilder().WithEpisode(downloading.Episodes.Single()).Build();
+        downloadingItem.MarkDownloading();
+        DownloadQueueItem importingItem = new DownloadQueueItemBuilder().WithEpisode(importing.Episodes.Single()).Build();
+        importingItem.MarkDownloading();
+        importingItem.MarkImportRequested();
+        importingItem.MarkDownloaded();
+        await SaveAsync(
+            inLibrary, viaRuvarr, downloading, pending, importing, failed, exhausted, missing, notTracked, noStatus,
+            new DownloadQueueItemBuilder().WithEpisode(viaRuvarr.Episodes.Single()).Downloaded().Build(),
+            downloadingItem,
+            new DownloadQueueItemBuilder().WithEpisode(pending.Episodes.Single()).Build(),
+            importingItem,
+            new DownloadQueueItemBuilder().WithEpisode(failed.Episodes.Single()).Failed("boom").Build(),
+            new DownloadQueueItemBuilder().WithEpisode(exhausted.Episodes.Single()).Exhausted().Build());
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(new(null, filter, null));
+
+        // Assert
+        result.Select(m => m.ProgramRuvId).ShouldBe(expected);
     }
 
     [Fact]
-    public async Task ReportsRuntimeAndTheNewestDownload()
+    public async Task CountsTheDownloadsOfEveryProgramMatchedToTheSameMovie()
+    {
+        // Arrange
+        TmdbMovie shared = Movie(700, RadarrMovieStatus.Missing);
+        RuvProgram first = MatchedProgram(70, "Aleinn heima", shared);
+        RuvProgram rerun = MatchedProgram(71, "Aleinn heima (endursýning)", shared);
+        RuvProgram other = MatchedProgram(72, "Annað", Movie(701, RadarrMovieStatus.NotTracked));
+        await SaveAsync(first, rerun, other, new DownloadQueueItemBuilder().WithEpisode(rerun.Episodes.Single()).Failed("boom").Build());
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(All);
+
+        // Assert
+        MovieSummary firstRow = result.Single(m => m.ProgramRuvId == 70);
+        firstRow.LibraryStatus.ShouldNotBeNull();
+        firstRow.LibraryStatus.Status.ShouldBe(LibraryStatus.Failed);
+        firstRow.LibraryStatus.RetryEpisodeRuvId.ShouldBe("E71");
+        result.Single(m => m.ProgramRuvId == 71).LibraryStatus!.Status.ShouldBe(LibraryStatus.Failed);
+        result.Single(m => m.ProgramRuvId == 72).LibraryStatus!.Status.ShouldBe(LibraryStatus.NotTracked);
+    }
+
+    [Fact]
+    public async Task ShowsNoStatusAndFiltersEverythingOut_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        await SetRadarrConfiguredAsync(false);
+        RuvProgram program = MatchedProgram(80, "Hrútar", Movie(800, RadarrMovieStatus.Missing));
+        await SaveAsync(program, new DownloadQueueItemBuilder().WithEpisode(program.Episodes.Single()).Failed("boom").Build());
+
+        // Act
+        IReadOnlyList<MovieSummary> all = await QueryAsync(All);
+        IReadOnlyList<MovieSummary> failed = await QueryAsync(new(null, LibraryStatusFilter.Failed, null));
+        IReadOnlyList<MovieSummary> missing = await QueryAsync(new(null, LibraryStatusFilter.Missing, null));
+
+        // Assert
+        all.Single().LibraryStatus.ShouldBeNull();
+        all.Single().RadarrStatus.ShouldBe(RadarrMovieStatus.Missing);
+        failed.ShouldBeEmpty();
+        missing.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ReportsRuntimeAndTheLibraryStatusOfAnUnmatchedProgramsOwnDownload()
     {
         // Arrange
         RuvProgram program = RuvProgram.Create(40, "RÚV", "Aleinn heima", "Home Alone", multipleEpisodes: false, movieCandidate: true);
@@ -144,15 +262,14 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         MovieSummary movie = result.Single();
         movie.RuntimeMinutes.ShouldBe(98);
         movie.ForeignName.ShouldBe("Home Alone");
-        movie.Download.ShouldNotBeNull();
-        movie.Download.EpisodeRuvId.ShouldBe("E1");
-        movie.Download.Status.ShouldBe(DownloadQueueStatus.Failed);
-        movie.Download.CanRetry.ShouldBeTrue();
-        movie.Download.NextRetryAt.ShouldNotBeNull();
+        movie.LibraryStatus.ShouldNotBeNull();
+        movie.LibraryStatus.Status.ShouldBe(LibraryStatus.Failed);
+        movie.LibraryStatus.RetryEpisodeRuvId.ShouldBe("E1");
+        movie.LibraryStatus.NextRetryAt.ShouldNotBeNull();
     }
 
     [Fact]
-    public async Task ShowsNoDownloadWhenNoEpisodeHasAnItem()
+    public async Task ShowsNoStatusWhenNoEpisodeHasAnItemAndNoMovieIsMatched()
     {
         // Arrange
         await SaveAsync(RuvProgram.Create(50, "RÚV", "No episode yet", null, multipleEpisodes: false, movieCandidate: true));
@@ -161,7 +278,7 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         IReadOnlyList<MovieSummary> result = await QueryAsync(All);
 
         // Assert
-        result.Single().Download.ShouldBeNull();
+        result.Single().LibraryStatus.ShouldBeNull();
         result.Single().RuntimeMinutes.ShouldBeNull();
     }
 }

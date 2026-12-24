@@ -13,7 +13,7 @@ public sealed class MoviesFilterStateTests
         MoviesFilterState sut = new()
         {
             FilterMatch = MovieMatchFilter.Unmatched,
-            FilterRadarr = RadarrStatusFilter.Missing,
+            FilterStatus = LibraryStatusFilter.Missing,
             FilterPending = MoviePendingFilter.Pending,
             SearchText = "alone",
             ScrollPositionY = 120,
@@ -29,14 +29,14 @@ public sealed class MoviesFilterStateTests
     }
 
     [Theory]
-    [InlineData(MovieMatchFilter.Matched, RadarrStatusFilter.All, MoviePendingFilter.All, "")]
-    [InlineData(MovieMatchFilter.All, RadarrStatusFilter.NotTracked, MoviePendingFilter.All, "")]
-    [InlineData(MovieMatchFilter.All, RadarrStatusFilter.All, MoviePendingFilter.NotPending, "")]
-    [InlineData(MovieMatchFilter.All, RadarrStatusFilter.All, MoviePendingFilter.All, "x")]
-    public void HasActiveFiltersWhenAnyChipOrSearchIsSet(MovieMatchFilter match, RadarrStatusFilter radarr, MoviePendingFilter pending, string search)
+    [InlineData(MovieMatchFilter.Matched, LibraryStatusFilter.All, MoviePendingFilter.All, "")]
+    [InlineData(MovieMatchFilter.All, LibraryStatusFilter.NotTracked, MoviePendingFilter.All, "")]
+    [InlineData(MovieMatchFilter.All, LibraryStatusFilter.All, MoviePendingFilter.NotPending, "")]
+    [InlineData(MovieMatchFilter.All, LibraryStatusFilter.All, MoviePendingFilter.All, "x")]
+    public void HasActiveFiltersWhenAnyChipOrSearchIsSet(MovieMatchFilter match, LibraryStatusFilter status, MoviePendingFilter pending, string search)
     {
         // Arrange
-        MoviesFilterState sut = new() { FilterMatch = match, FilterRadarr = radarr, FilterPending = pending, SearchText = search };
+        MoviesFilterState sut = new() { FilterMatch = match, FilterStatus = status, FilterPending = pending, SearchText = search };
 
         // Assert
         sut.HasActiveFilters.ShouldBeTrue();

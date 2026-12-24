@@ -14,6 +14,8 @@ public sealed class IconTests : BunitContext
     [InlineData(IconType.BackArrow)]
     [InlineData(IconType.Checkmark)]
     [InlineData(IconType.CheckmarkCircle)]
+    [InlineData(IconType.CircleDownArrow)]
+    [InlineData(IconType.CircleX)]
     [InlineData(IconType.Clock)]
     [InlineData(IconType.Copy)]
     [InlineData(IconType.Download)]
@@ -172,5 +174,26 @@ public sealed class IconTests : BunitContext
             .Add(p => p.Type, IconType.Spinner));
 
         cut.Find("svg").InnerHtml.ShouldContain("M21 12a9 9 0 1 1-6.219-8.56");
+    }
+
+    [Fact]
+    public void CircleDownArrow_Renders_A_Circle_With_A_Down_Arrow()
+    {
+        IRenderedComponent<Icon> cut = Render<Icon>(parameters => parameters
+            .Add(p => p.Type, IconType.CircleDownArrow));
+
+        cut.Find("svg circle").GetAttribute("r").ShouldBe("10");
+        cut.Find("svg polyline").GetAttribute("points").ShouldBe("8 12 12 16 16 12");
+        cut.Find("svg line").GetAttribute("y2").ShouldBe("16");
+    }
+
+    [Fact]
+    public void CircleX_Renders_A_Circle_With_Two_Crossed_Lines()
+    {
+        IRenderedComponent<Icon> cut = Render<Icon>(parameters => parameters
+            .Add(p => p.Type, IconType.CircleX));
+
+        cut.Find("svg circle").GetAttribute("r").ShouldBe("10");
+        cut.FindAll("svg line").Count.ShouldBe(2);
     }
 }

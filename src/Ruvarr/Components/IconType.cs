@@ -5,6 +5,8 @@ public enum IconType
     BackArrow,
     Checkmark,
     CheckmarkCircle,
+    CircleDownArrow,
+    CircleX,
     Clock,
     Copy,
     Download,

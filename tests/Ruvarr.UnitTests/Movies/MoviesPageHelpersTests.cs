@@ -28,28 +28,4 @@ public sealed class MoviesPageHelpersTests
     [InlineData("nothing", false)]
     public void SearchMatchesRuvForeignAndTmdbNames(string text, bool expected) =>
         MoviesPage.MatchesSearch(Movie(), text).ShouldBe(expected);
-
-    [Fact]
-    public void PendingDownloadReadsPending() =>
-        MoviesPage.DescribeDownload(new("E", DownloadQueueStatus.Pending, null, null, false), null).Label.ShouldBe("Pending");
-
-    [Fact]
-    public void DownloadingShowsThePercent() =>
-        MoviesPage.DescribeDownload(new("E", DownloadQueueStatus.Downloading, null, null, false), 42).Label.ShouldBe("Downloading 42%");
-
-    [Fact]
-    public void FailedShowsTheRetryTime() =>
-        MoviesPage.DescribeDownload(new("E", DownloadQueueStatus.Failed, DateTime.UtcNow.AddHours(2).AddMinutes(1), null, true), null).Label.ShouldBe("Failed · retry in ~2h");
-
-    [Fact]
-    public void ExhaustedShowsFailedWithoutARetryTime() =>
-        MoviesPage.DescribeDownload(new("E", DownloadQueueStatus.Exhausted, null, null, true), null).Label.ShouldBe("Failed");
-
-    [Fact]
-    public void CompleteShowsTheImportedDate()
-    {
-        DateTime downloaded = new(2025, 12, 18, 12, 0, 0, DateTimeKind.Utc);
-        MoviesPage.DescribeDownload(new("E", DownloadQueueStatus.Complete, null, downloaded, false), null).Label
-            .ShouldBe($"Imported {downloaded.ToLocalTime():d MMM}");
-    }
 }

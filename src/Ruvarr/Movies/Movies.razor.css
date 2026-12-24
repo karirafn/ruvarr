@@ -75,9 +75,40 @@
 
 .movies-muted { font-size: var(--text-sm); }
 
+.movies-table .movies-status {
+    text-align: center;
+}
+
 .movies-actions {
     white-space: nowrap;
     text-align: end;
+}
+
+/* Inline so the cell stays a table cell and its buttons line up at its end. */
+.movies-actions .icon-button {
+    display: inline-flex;
+    vertical-align: middle;
+}
+
+.movies-actions .icon-button + .icon-button {
+    margin-inline-start: var(--space-1);
+}
+
+.movies-add-radarr {
+    position: relative;
+}
+
+/* The small plus sits on the Radarr mark's lower right corner, cut out from it by the page background. */
+.movies-add-radarr ::deep .movies-add-radarr__plus {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-end: 0;
+    inline-size: 0.65rem;
+    block-size: 0.65rem;
+    border-radius: 50%;
+    background: var(--color-bg);
+    color: var(--color-text);
+    stroke-width: 3;
 }
 
 /* A narrow table stacks each row's fields, since six columns cannot fit without sideways scroll.
@@ -98,7 +129,7 @@
         grid-template-areas:
             "poster title title"
             "poster tmdb tmdb"
-            "poster radarr download"
+            "poster status status"
             "poster actions actions";
         align-items: start;
         column-gap: var(--space-3);
@@ -116,8 +147,10 @@
     .movies-poster-cell { grid-area: poster; }
     .movies-title { grid-area: title; }
     .movies-tmdb { grid-area: tmdb; }
-    .movies-radarr { grid-area: radarr; }
-    .movies-download { grid-area: download; }
+    .movies-table .movies-status {
+        grid-area: status;
+        text-align: start;
+    }
 
     .movies-table td[data-label]::before {
         content: attr(data-label);
@@ -135,6 +168,10 @@
         gap: var(--space-2);
         white-space: normal;
         text-align: start;
+    }
+
+    .movies-actions .icon-button + .icon-button {
+        margin-inline-start: 0;
     }
 
     .movies-actions:empty {
