@@ -51,7 +51,7 @@ A failed download is retried automatically after 1 h, 2 h, 4 h, 1 d and then 7 d
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 11 SDK
 - Docker Desktop (for containerized running)
 - FFmpeg (for local/non-Docker running — must be on PATH)
 
@@ -69,7 +69,7 @@ The app will be available at `http://localhost:5156`.
 
 ### Docker Compose
 
-The container runs as the `app` user (UID 1654) from `mcr.microsoft.com/dotnet/aspnet:10.0`, so the bind-mounted `./data` and `./downloads` folders must be writable by that UID. A `./data` left root-owned by earlier runs needs this `chown` once:
+The container runs as the `app` user (UID 1654) from `mcr.microsoft.com/dotnet/aspnet:11.0`, so the bind-mounted `./data` and `./downloads` folders must be writable by that UID. A `./data` left root-owned by earlier runs needs this `chown` once:
 
 ```bash
 mkdir -p data downloads && sudo chown 1654 data downloads
