@@ -174,7 +174,8 @@
         margin-inline-start: 0;
     }
 
-    .movies-actions:empty {
+    .movies-actions:empty,
+    .movies-table .movies-status:empty {
         display: none;
     }
 }
