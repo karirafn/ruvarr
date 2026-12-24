@@ -43,6 +43,24 @@ public sealed class SettingsTests : BunitContext
     }
 
     [Fact]
+    public void SetsTheBrowserTabTitle()
+    {
+        // Arrange
+        RegisterGetSettingsHandler(new RuvarrSettings { IgnoredChannels = [], IgnoredPrograms = [] });
+        RegisterSaveSettingsHandler();
+        RegisterTestConnectionHandler();
+        RegisterGetDistinctChannelsHandler([]);
+        JSInterop.Setup<string>("Blazor._internal.PageTitle.getAndRemoveExistingTitle").SetResult("");
+        IRenderedComponent<HeadOutlet> head = Render<HeadOutlet>();
+
+        // Act
+        Render<Ruvarr.Settings.Settings>();
+
+        // Assert
+        head.WaitForAssertion(() => head.Find("title").TextContent.ShouldBe("Settings · Ruvarr"));
+    }
+
+    [Fact]
     public void RendersExistingIgnoredChannelsAsTags()
     {
         // Arrange

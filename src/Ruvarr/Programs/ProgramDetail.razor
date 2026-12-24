@@ -18,6 +18,8 @@
 @inject IDomainEventBroadcaster Broadcaster
 @inject Ruvarr.Settings.ISettingsStore SettingsStore
 
+<PageTitle>@TabTitle</PageTitle>
+
 <a class="detail-back" href="@BackHref">
     <Icon Type="IconType.BackArrow" Width="14" Height="14" />
     @BackLabel
@@ -71,6 +73,19 @@ else
     private string BackLabel => _program?.IsMovie is true ? "Movies" : "Programs";
     private List<EpisodeSummary>? _episodes;
     private bool _notFound;
+
+    private string TabTitle
+    {
+        get
+        {
+            if (_notFound)
+            {
+                return "Program not found · Ruvarr";
+            }
+
+            return _program is null ? "Program · Ruvarr" : $"{_program.ProgramName} · Ruvarr";
+        }
+    }
     private readonly HashSet<string> _downloading = [], _queued = [], _failed = [];
     private readonly HashSet<int> _pendingRefresh = [];
     private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
