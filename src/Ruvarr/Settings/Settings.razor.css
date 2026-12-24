@@ -11,6 +11,18 @@
     align-items: center;
     gap: var(--space-4);
     justify-content: flex-end;
+    flex-wrap: wrap;
+    position: sticky;
+    inset-block-end: 0;
+    padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
+    background-color: var(--color-bg);
+    border-block-start: 1px solid var(--color-line);
+}
+
+.settings-unsaved {
+    margin-inline-end: auto;
+    color: var(--color-status-waiting);
+    font-size: var(--text-sm);
 }
 
 .save-button {

@@ -55,14 +55,16 @@ public sealed class SettingsSectionBindingTests : BunitContext
         saveHandler.Handle(Arg.Any<SaveSettingsCommand>(), Arg.Any<CancellationToken>()).Returns(RuvarrResult.Success);
         Services.AddSingleton(saveHandler);
 
+        JSInterop.SetupVoid("setUnsavedGuard", _ => true).SetVoidResult();
+
         IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
 
         // Act
-        await cut.Find("#sonarr-base-url").ChangeAsync(new ChangeEventArgs { Value = "http://sonarr.test/" });
-        await cut.Find("#radarr-base-url").ChangeAsync(new ChangeEventArgs { Value = "http://radarr.test:7878/" });
-        await cut.Find("#radarr-api-key").ChangeAsync(new ChangeEventArgs { Value = "radarr-edited" });
-        await cut.Find("#tvdb-api-key").ChangeAsync(new ChangeEventArgs { Value = "tvdb-edited" });
-        await cut.Find("#tmdb-api-key").ChangeAsync(new ChangeEventArgs { Value = "tmdb-edited" });
+        await cut.Find("#sonarr-base-url").InputAsync(new ChangeEventArgs { Value = "http://sonarr.test/" });
+        await cut.Find("#radarr-base-url").InputAsync(new ChangeEventArgs { Value = "http://radarr.test:7878/" });
+        await cut.Find("#radarr-api-key").InputAsync(new ChangeEventArgs { Value = "radarr-edited" });
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = "tvdb-edited" });
+        await cut.Find("#tmdb-api-key").InputAsync(new ChangeEventArgs { Value = "tmdb-edited" });
         await cut.Find("#episode-download-dir").InputAsync(new ChangeEventArgs { Value = "episodes-edited" });
         await cut.Find("#movie-download-dir").InputAsync(new ChangeEventArgs { Value = "movies-edited" });
         await cut.Find("select[aria-label='Available channels']").ChangeAsync(new ChangeEventArgs { Value = "ChannelA" });

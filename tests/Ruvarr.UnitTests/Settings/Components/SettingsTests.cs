@@ -40,6 +40,7 @@ public sealed class SettingsTests : BunitContext
         Services.AddSingleton(broadcaster);
         Services.AddSingleton(_folderCheck);
         Services.AddSingleton(_radarrFolderCheck);
+        JSInterop.SetupVoid("setUnsavedGuard", _ => true).SetVoidResult();
     }
 
     [Fact]
@@ -525,7 +526,7 @@ public sealed class SettingsTests : BunitContext
         RegisterGetDistinctChannelsHandler([]);
 
         IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
-        await cut.Find("#radarr-base-url").ChangeAsync(new ChangeEventArgs { Value = blank });
+        await cut.Find("#radarr-base-url").InputAsync(new ChangeEventArgs { Value = blank });
 
         // Act
         await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
@@ -548,7 +549,7 @@ public sealed class SettingsTests : BunitContext
         RegisterGetDistinctChannelsHandler([]);
 
         IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
-        await cut.Find("#radarr-base-url").ChangeAsync(new ChangeEventArgs { Value = "radarr" });
+        await cut.Find("#radarr-base-url").InputAsync(new ChangeEventArgs { Value = "radarr" });
 
         // Act
         await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
@@ -657,6 +658,127 @@ public sealed class SettingsTests : BunitContext
         // Assert
         await cut.WaitForAssertionAsync(() =>
             cut.Find("#movie-download-dir").ParentElement!.QuerySelector(".folder-check-warning__strip").ShouldNotBeNull());
+    }
+
+    private static int GuardCalls(BunitJSInterop js, bool on) =>
+        js.Invocations["setUnsavedGuard"].Count(i => (bool)i.Arguments[0]! == on);
+
+    [Fact]
+    public async Task ShowsUnsavedChangesWhenATextFieldIsEdited()
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        cut.FindAll(".settings-unsaved").ShouldBeEmpty();
+
+        // Act
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = "edited" });
+
+        // Assert
+        cut.Find(".settings-unsaved").TextContent.ShouldBe("Unsaved changes");
+    }
+
+    [Fact]
+    public async Task HidesUnsavedChangesWhenATextFieldIsRevertedToItsLoadedValue()
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = "edited" });
+
+        // Act
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = string.Empty });
+
+        // Assert
+        cut.FindAll(".settings-unsaved").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task TurnsTheLeaveGuardOnWhenEditedAndOffWhenReverted()
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+
+        // Act
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = "edited" });
+        int onAfterEdit = GuardCalls(JSInterop, on: true);
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = string.Empty });
+
+        // Assert
+        onAfterEdit.ShouldBe(1);
+        GuardCalls(JSInterop, on: false).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task TurnsTheLeaveGuardOffWhenDisposedWithUnsavedChanges()
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = "edited" });
+
+        // Act
+        await DisposeComponentsAsync();
+
+        // Assert
+        GuardCalls(JSInterop, on: false).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task TreatsSavedValuesAsTheBaselineAfterASuccessfulSave()
+    {
+        // Arrange
+        RegisterDefaultHandlers();
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        await cut.Find("#tvdb-api-key").InputAsync(new ChangeEventArgs { Value = "edited" });
+
+        // Act
+        await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        cut.FindAll(".settings-unsaved").ShouldBeEmpty();
+        GuardCalls(JSInterop, on: false).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task KeepsUnsavedChangesAfterAFailedSave()
+    {
+        // Arrange
+        IRequestHandler<SaveSettingsCommand> saveHandler = RegisterSaveSettingsHandler();
+        saveHandler.Handle(Arg.Any<SaveSettingsCommand>(), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Failure(SettingsErrors.InvalidRadarrBaseAddress));
+        RegisterGetSettingsHandler(new RuvarrSettings { IgnoredChannels = [], IgnoredPrograms = [] });
+        RegisterTestConnectionHandler();
+        RegisterGetDistinctChannelsHandler([]);
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        await cut.Find("#radarr-base-url").InputAsync(new ChangeEventArgs { Value = "radarr" });
+
+        // Act
+        await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        cut.Find(".settings-unsaved").TextContent.ShouldBe("Unsaved changes");
+        GuardCalls(JSInterop, on: false).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ShowsTheSaveWarningInsteadOfUnsavedChangesWhileConfirmingASave()
+    {
+        // Arrange
+        RegisterGetSettingsHandler(new RuvarrSettings { IgnoredChannels = [], IgnoredPrograms = [] });
+        RegisterSaveSettingsHandler();
+        RegisterTestConnectionHandler();
+        RegisterGetDistinctChannelsHandler(["NewChannel"]);
+        IRenderedComponent<Ruvarr.Settings.Settings> cut = Render<Ruvarr.Settings.Settings>();
+        await cut.Find("select[aria-label='Available channels']").ChangeAsync(new ChangeEventArgs { Value = "NewChannel" });
+        await cut.FindAll("button.add-channel-button")[0].ClickAsync(new MouseEventArgs());
+
+        // Act
+        await cut.Find("button.save-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        cut.FindAll(".settings-unsaved").ShouldBeEmpty();
     }
 
     private void RegisterDefaultHandlers()

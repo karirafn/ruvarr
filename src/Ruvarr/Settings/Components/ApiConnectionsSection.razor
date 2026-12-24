@@ -9,7 +9,7 @@
 
     <div class="settings-field">
         <label for="sonarr-base-url">Base URL</label>
-        <input id="sonarr-base-url" type="url" value="@SonarrBaseAddress" @onchange="OnSonarrBaseAddressChanged" aria-describedby="sonarr-base-url-error" />
+        <input id="sonarr-base-url" type="url" value="@SonarrBaseAddress" @oninput="OnSonarrBaseAddressChanged" aria-describedby="sonarr-base-url-error" />
         @if (FieldErrors.TryGetValue(SettingsErrors.InvalidSonarrBaseAddressCode, out string? baseUrlError))
         {
             <span id="sonarr-base-url-error" class="field-error" role="alert">@baseUrlError</span>
@@ -18,7 +18,7 @@
 
     <div class="settings-field">
         <label for="sonarr-api-key">Sonarr API Key</label>
-        <input id="sonarr-api-key" type="password" value="@SonarrApiKey" @onchange="OnSonarrApiKeyChanged" />
+        <input id="sonarr-api-key" type="password" value="@SonarrApiKey" @oninput="OnSonarrApiKeyChanged" />
     </div>
 
     <div class="settings-field">
@@ -48,7 +48,7 @@
 
     <div class="settings-field">
         <label for="radarr-base-url">Base URL</label>
-        <input id="radarr-base-url" type="url" value="@RadarrBaseAddress" @onchange="OnRadarrBaseAddressChanged" aria-describedby="radarr-base-url-error" />
+        <input id="radarr-base-url" type="url" value="@RadarrBaseAddress" @oninput="OnRadarrBaseAddressChanged" aria-describedby="radarr-base-url-error" />
         @if (FieldErrors.TryGetValue(SettingsErrors.InvalidRadarrBaseAddressCode, out string? radarrBaseUrlError))
         {
             <span id="radarr-base-url-error" class="field-error" role="alert">@radarrBaseUrlError</span>
@@ -57,7 +57,7 @@
 
     <div class="settings-field">
         <label for="radarr-api-key">Radarr API Key</label>
-        <input id="radarr-api-key" type="password" value="@RadarrApiKey" @onchange="OnRadarrApiKeyChanged" />
+        <input id="radarr-api-key" type="password" value="@RadarrApiKey" @oninput="OnRadarrApiKeyChanged" />
     </div>
 
     <div class="settings-field">
@@ -87,7 +87,7 @@
 
     <div class="settings-field">
         <label for="tvdb-api-key">TVDB API Key</label>
-        <input id="tvdb-api-key" type="password" value="@TvdbApiKey" @onchange="OnTvdbApiKeyChanged" aria-describedby="tvdb-api-key-error" />
+        <input id="tvdb-api-key" type="password" value="@TvdbApiKey" @oninput="OnTvdbApiKeyChanged" aria-describedby="tvdb-api-key-error" />
         @if (FieldErrors.TryGetValue(SettingsErrors.InvalidTvdbApiKeyCode, out string? tvdbApiKeyError))
         {
             <span id="tvdb-api-key-error" class="field-error" role="alert">@tvdbApiKeyError</span>
@@ -100,7 +100,7 @@
 
     <div class="settings-field">
         <label for="tmdb-api-key">TMDB API Key</label>
-        <input id="tmdb-api-key" type="password" value="@TmdbApiKey" @onchange="OnTmdbApiKeyChanged" aria-describedby="tmdb-api-key-error" />
+        <input id="tmdb-api-key" type="password" value="@TmdbApiKey" @oninput="OnTmdbApiKeyChanged" aria-describedby="tmdb-api-key-error" />
         @if (FieldErrors.TryGetValue(SettingsErrors.InvalidTmdbApiKeyCode, out string? tmdbApiKeyError))
         {
             <span id="tmdb-api-key-error" class="field-error" role="alert">@tmdbApiKeyError</span>
