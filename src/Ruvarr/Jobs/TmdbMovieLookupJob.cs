@@ -81,13 +81,13 @@ internal sealed class TmdbMovieLookupJob(
         }
 #pragma warning disable S2139 // The rethrow is required so JobExecutionListener records the failure for the dashboard.
         catch (Exception ex) when (
+            // An invalid key fails every program alike, so it is left alone and retried as soon as the key is corrected.
             (ex is APIException and not TMDbAuthenticationException)
             || ex is GeneralHttpException
             || ex is HttpRequestException
             // TMDbLib's own HttpClient reports a timeout as a cancellation while the job token is still live.
             || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            // An invalid key fails every program alike, so it is left alone and retried as soon as the key is corrected.
             program.PostponeLookup();
             await dbContext.SaveChangesAsync(cancellationToken);
             logger.LogWarning(
