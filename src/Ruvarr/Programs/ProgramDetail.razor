@@ -4,6 +4,9 @@
 @using Microsoft.JSInterop
 @using Ruvarr.Abstractions
 @using Ruvarr.Contracts
+@using Ruvarr.Activity
+@using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
+@using Ruvarr.Downloads.Domain
 @using Ruvarr.Downloads.Events
 @using Ruvarr.ProgramRefreshQueue.Notifiers
 @using Ruvarr.Programs.Commands.DownloadEpisode
@@ -18,6 +21,7 @@
 @inject IDomainEventBroadcaster Broadcaster
 @inject Ruvarr.Settings.ISettingsStore SettingsStore
 @inject ILogger<ProgramDetail> Logger
+@inject ActivityMonitor Activity
 
 <PageTitle>@TabTitle</PageTitle>
 
@@ -42,6 +46,7 @@ else
     <ProgramHeader Program="_program"
                    RefreshStatus="GetRefreshStatus(_program.ProgramRuvId)"
                    IsRadarrConfigured="SettingsStore.Current.IsRadarrConfigured"
+                   DownloadPercent="_percent"
                    OnRefresh="() => RefreshProgram(_program.ProgramRuvId)"
                    OnMatch="OpenMatchProgramDialog"
                    OnAddToSonarr="OpenAddToSonarrDialog"
@@ -51,13 +56,13 @@ else
 
     <EpisodeTable Episodes="_episodes"
                   Downloading="_downloading"
-                  Queued="_queued"
                   Failed="_failed"
                   CanMatch="_program.SeriesName is not null && !_program.IsMovie"
                   IsMovie="_program.IsMovie"
-                  RadarrStatus="_program.RadarrStatus"
-                  IsRadarrConfigured="SettingsStore.Current.IsRadarrConfigured"
+                  MovieStatus="_program.LibraryStatus"
+                  DownloadPercent="_percent"
                   OnDownload="Download"
+                  OnRetry="Retry"
                   OnOpenMatch="OpenMatchDialog" />
 }
 
@@ -87,7 +92,8 @@ else
             return _program is null ? "Program · Ruvarr" : $"{_program.ProgramName} · Ruvarr";
         }
     }
-    private readonly HashSet<string> _downloading = [], _queued = [], _failed = [];
+    private readonly HashSet<string> _downloading = [], _failed = [];
+    private int? _percent;
     private readonly HashSet<int> _pendingRefresh = [];
     private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
     private readonly CancellationTokenSource _cts = new();
@@ -98,6 +104,7 @@ else
     private AddToRadarrDialog? _addToRadarrDialog;
     private readonly ReloadThrottle _episodeReload = new();
     private readonly ReloadThrottle _programReload = new();
+    private readonly ReloadThrottle _downloadReload = new();
 
     private ProgramRefreshStatus? GetRefreshStatus(int ruvId)
     {
@@ -111,7 +118,9 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _ = WatchDownloadQueueAsync();
+        _percent = Activity.Current.DownloadPercent;
+        _ = WatchActivityAsync();
+        _ = WatchDownloadEventsAsync();
         _ = WatchRefreshQueueAsync();
         _ = WatchEpisodeMatchesAsync();
         _ = WatchProgramMatchesAsync();
@@ -131,11 +140,40 @@ else
         _episodes = await episodesTask;
     }
 
-    private async Task WatchDownloadQueueAsync()
+    private async Task WatchActivityAsync()
     {
-        await foreach (DownloadCompletedEvent _ in Broadcaster.Subscribe<DownloadCompletedEvent>(_cts.Token))
+        await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
         {
-            await InvokeAsync(StateHasChanged);
+            int? percent = change.Snapshot.DownloadPercent;
+            if (percent != _percent)
+            {
+                _percent = percent;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private Task WatchDownloadEventsAsync() => Task.WhenAll(
+        WatchDownloadEventAsync<DownloadStartedEvent>(e => e.Item),
+        WatchDownloadEventAsync<DownloadCompletedEvent>(e => e.Item),
+        WatchDownloadEventAsync<DownloadFailedEvent>(e => e.Item),
+        WatchDownloadEventAsync<DownloadRetryScheduledEvent>(e => e.Item),
+        WatchDownloadEventAsync<DownloadDismissedEvent>(e => e.Item));
+
+    private Task WatchDownloadEventAsync<TEvent>(Func<TEvent, DownloadQueueItem> item) where TEvent : class =>
+        Task.Run(() => ReloadOnEventAsync(Broadcaster.Subscribe<TEvent>(_cts.Token), e => IsForThisProgram(item(e)), _downloadReload, ReloadDownloadStatusAsync), _cts.Token);
+
+    // A movie's status counts the downloads of every program matched to the same movie (ADR 0019).
+    private bool IsForThisProgram(DownloadQueueItem item) =>
+        item.Episode.Program.RuvId == RuvId
+        || (_program?.TmdbMovieId is { } tmdbId && item.Episode.Program.Movie?.TmdbId == tmdbId);
+
+    private async Task ReloadDownloadStatusAsync()
+    {
+        await LoadEpisodesAsync();
+        if (_program?.IsMovie is true)
+        {
+            await ReloadProgramDetailsAsync();
         }
     }
 
@@ -237,8 +275,8 @@ else
 
         if (result.IsSuccess)
         {
-            _queued.Add(ruvId);
-            _ = ClearQueuedAfterDelayAsync(ruvId);
+            _failed.Remove(ruvId);
+            await ReloadDownloadStatusAsync();
         }
         else
         {
@@ -246,18 +284,15 @@ else
         }
     }
 
-    private async Task ClearQueuedAfterDelayAsync(string ruvId)
+    private async Task Retry(string episodeRuvId)
     {
-        try
+        await using (AsyncServiceScope scope = ScopeFactory.CreateAsyncScope())
         {
-            await Task.Delay(2000, _cts.Token);
-            _queued.Remove(ruvId);
-            await InvokeAsync(StateHasChanged);
+            await scope.ServiceProvider.GetRequiredService<IRequestHandler<RetryDownloadQueueItemCommand>>()
+                .Handle(new RetryDownloadQueueItemCommand(episodeRuvId), _cts.Token);
         }
-        catch (OperationCanceledException)
-        {
-            // Component disposed, discard the delayed UI update
-        }
+
+        await ReloadDownloadStatusAsync();
     }
 
     private async Task RefreshProgram(int ruvId)

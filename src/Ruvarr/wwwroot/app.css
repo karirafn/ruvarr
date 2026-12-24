@@ -402,7 +402,7 @@
 
     .episodes-table th:nth-child(5), .episodes-table td:nth-child(5) { white-space: nowrap; width: 5rem; }
 
-    .episodes-table th:nth-child(6), .episodes-table td:nth-child(6) { width: 20rem; }
+    .episodes-table th:nth-child(6), .episodes-table td:nth-child(6) { width: 13rem; }
 
     .episodes-table th:last-child,
     .episodes-table td:last-child {

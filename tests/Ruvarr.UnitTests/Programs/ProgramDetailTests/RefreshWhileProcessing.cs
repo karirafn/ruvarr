@@ -16,6 +16,7 @@ namespace Ruvarr.UnitTests.Programs.ProgramDetailTests;
 
 public sealed class RefreshWhileProcessing : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
     private const int ProgramRuvId = 42;
     private const string ProgramName = "Kastljós";
 
@@ -26,6 +27,7 @@ public sealed class RefreshWhileProcessing : BunitContext
     {
         _refreshNotifier = new ProgramRefreshNotifier(TimeProvider.System);
         Services.AddSingleton(_refreshNotifier);
+        Services.AddSingleton(_activity.Monitor);
 
         _broadcaster = Substitute.For<IDomainEventBroadcaster>();
         SetupBroadcasterDefaults();
@@ -169,5 +171,11 @@ public sealed class RefreshWhileProcessing : BunitContext
     {
         await Task.Yield();
         yield return item;
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

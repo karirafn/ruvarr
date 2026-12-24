@@ -4,7 +4,7 @@
 @if (Status is { } status)
 {
     string words = status.Words;
-    <span class="library-status" title="@words" style="color: var(@status.ColourToken)">
+    <span class="library-status @(ShowWords ? "library-status--words" : null)" title="@words" style="color: var(@status.ColourToken)">
         @switch (status.Icon)
         {
             case LibraryStatusIcon.Dash:
@@ -33,6 +33,9 @@
 
     [Parameter, EditorRequired]
     public LibraryStatusView? Status { get; set; }
+
+    [Parameter]
+    public bool ShowWords { get; set; }
 
     private static IconType IconFor(LibraryStatusIcon icon) => icon switch
     {

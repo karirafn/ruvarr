@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
 using Ruvarr.Programs.Queries.GetProgram;
 
 using Ruvarr.Testing.Builders;
@@ -418,5 +419,86 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         result.TmdbTitle.ShouldBe("The Jungle Book");
         result.TmdbYear.ShouldBe(1967);
         result.RadarrStatus.ShouldBe(RadarrMovieStatus.Downloaded);
+    }
+
+    private async Task SetRadarrConfiguredAsync(bool configured)
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISettingsStore store = scope.ServiceProvider.GetRequiredService<ISettingsStore>();
+        await store.SaveAsync(
+            store.Current with { RadarrBaseAddress = configured ? "http://radarr:7878" : "", RadarrApiKey = configured ? "key" : "" },
+            TestContext.Current.CancellationToken);
+    }
+
+    private async Task<ProgramSummary?> GetAsync(int ruvId)
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramQuery, ProgramSummary?>>()
+            .Handle(new GetProgramQuery(ruvId), TestContext.Current.CancellationToken);
+    }
+
+    private async Task SaveAsync(params object[] entities)
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        dbContext.AddRange(entities);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static RuvProgram MatchedMovieProgram(int ruvId, TmdbMovie movie)
+    {
+        RuvProgram program = RuvProgram.Create(ruvId, "RÚV", $"Movie {ruvId}", null, multipleEpisodes: false, movieCandidate: true);
+        program.TryAddEpisode($"M{ruvId}", new Uri($"https://example.com/{ruvId}.mp4"), "Mynd", "d", DateTime.UtcNow, TimeSpan.FromMinutes(90));
+        program.MatchTmdb(movie);
+        return program;
+    }
+
+    [Fact]
+    public async Task SetsTheMovieLibraryStatus_FromTheDownloadsOfEveryProgramMatchedToTheSameMovie()
+    {
+        // Arrange
+        await SetRadarrConfiguredAsync(true);
+        TmdbMovie movie = TmdbMovie.Create(8100, "Home Alone", 1990);
+        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        RuvProgram first = MatchedMovieProgram(81001, movie);
+        RuvProgram rerun = MatchedMovieProgram(81002, movie);
+        await SaveAsync(first, rerun, new DownloadQueueItemBuilder().WithEpisode(rerun.Episodes.Single()).Failed("boom").Build());
+
+        // Act
+        ProgramSummary? result = await GetAsync(81001);
+
+        // Assert
+        result!.LibraryStatus!.Status.ShouldBe(LibraryStatus.Failed);
+        result.LibraryStatus.RetryEpisodeRuvId.ShouldBe("M81002");
+    }
+
+    [Fact]
+    public async Task SetsNoLibraryStatus_WhenRadarrIsNotConfigured()
+    {
+        // Arrange
+        await SetRadarrConfiguredAsync(false);
+        TmdbMovie movie = TmdbMovie.Create(8200, "Rams", 2015);
+        movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
+        await SaveAsync(MatchedMovieProgram(82001, movie));
+
+        // Act
+        ProgramSummary? result = await GetAsync(82001);
+
+        // Assert
+        result!.LibraryStatus.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SetsNoLibraryStatus_ForAProgramThatIsNotAMovie()
+    {
+        // Arrange
+        await SetRadarrConfiguredAsync(true);
+        await SaveAsync(RuvProgram.Create(83001, "RÚV", "Þáttaröð", null, multipleEpisodes: true));
+
+        // Act
+        ProgramSummary? result = await GetAsync(83001);
+
+        // Assert
+        result!.LibraryStatus.ShouldBeNull();
     }
 }

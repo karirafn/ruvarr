@@ -9,6 +9,9 @@ public sealed record LibraryStatusView(
     DateTime? NextRetryAt = null,
     string? RetryEpisodeRuvId = null)
 {
+    public LibraryStatusView WithPercent(int? percent) =>
+        Status == LibraryStatus.Downloading ? this with { Percent = percent } : this;
+
     public string Words => WordsAt(DateTime.UtcNow);
 
     public string WordsAt(DateTime nowUtc) => Status switch

@@ -16,6 +16,8 @@ namespace Ruvarr.UnitTests.Programs.ProgramDetailTests;
 
 public sealed class SeasonSelectorVisibility : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
+
     private const int ProgramRuvId = 42;
 
     private readonly IRequestHandler<GetProgramQuery, ProgramSummary?> _programHandler =
@@ -24,6 +26,7 @@ public sealed class SeasonSelectorVisibility : BunitContext
     public SeasonSelectorVisibility()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
 
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster
@@ -125,5 +128,11 @@ public sealed class SeasonSelectorVisibility : BunitContext
 
         // Assert
         cut.FindAll(".season-selector-trigger").ShouldBeEmpty();
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }
