@@ -24,6 +24,13 @@ internal sealed class ProgramsFilterState
         !string.IsNullOrEmpty(FilterChannel) ||
         HasSearchText;
 
+    public int ActiveMoreFilterCount =>
+        (FilterMonitored != MonitoredFilter.All ? 1 : 0) +
+        (FilterPendingLookup != PendingLookupFilter.All ? 1 : 0) +
+        (FilterForeignName != ForeignNameFilter.All ? 1 : 0) +
+        (FilterEpisodeMatch != EpisodeMatchFilter.All ? 1 : 0) +
+        (!string.IsNullOrEmpty(FilterChannel) ? 1 : 0);
+
     public void Clear()
     {
         FilterMatch = MatchFilter.All;

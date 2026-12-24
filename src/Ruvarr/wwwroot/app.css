@@ -642,12 +642,20 @@
         outline-offset: 1px;
     }
 
-    .filter-divider {
-        width: 1px;
-        height: 1.25rem;
-        background: var(--color-line);
-        flex-shrink: 0;
-        margin-inline: var(--space-1);
+    .filter-more {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        flex-basis: 100%;
+    }
+
+    .filter-more[hidden] {
+        display: none;
+    }
+
+    .filter-toggle[aria-expanded="true"]::after {
+        content: "▴" / "";
     }
 
     .filter-select {
@@ -823,12 +831,23 @@
 
     .programs-table tbody tr { height: 48px; }
 
-    .programs-table th { white-space: nowrap; }
+    .programs-table th { white-space: nowrap; position: relative; }
 
     .programs-table .program-link { font-weight: 600; }
 
     @container (max-width: 700px) {
         .programs-table .col-hide-narrow { display: none; }
+
+        .programs-table .programs-icon-heading {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            border: 0;
+        }
 
         .programs-table th,
         .programs-table td { padding-inline: var(--space-2); }
