@@ -205,6 +205,7 @@
         _selection = new SeasonSelection(ManualSeasons);
         _saveError = null;
         _announcement = null;
+        _loadFailed = false;
         QueueFocusOnFirstCheckedRow();
 
         await Js.TryInvokeVoidAsync("showDialog", _dialog);
@@ -219,7 +220,6 @@
     {
         int seriesId = TvdbSeriesId;
         _loadFailed = false;
-        StateHasChanged();
 
         try
         {
@@ -245,8 +245,6 @@
         {
             QueueFocusOnFirstCheckedRow();
         }
-
-        StateHasChanged();
     }
 
     private void QueueFocusOnFirstCheckedRow()
