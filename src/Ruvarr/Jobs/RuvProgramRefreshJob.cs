@@ -1,11 +1,10 @@
-﻿using System.Globalization;
-
 using Microsoft.EntityFrameworkCore;
 
 using Quartz;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Extensions;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
@@ -171,9 +170,7 @@ internal sealed class RuvProgramRefreshJob(
             .Select(x => x.RuvId)
             .ToListAsync(cancellationToken)];
 
-#pragma warning disable CA1309 // Culture-sensitive comparison is intentional for Icelandic alphabetical ordering
-        programs.Sort((a, b) => string.Compare(a.Title, b.Title, new CultureInfo("is-IS"), CompareOptions.None));
-#pragma warning restore CA1309
+        programs.Sort((a, b) => IcelandicComparer.Names.Compare(a.Title, b.Title));
 
         List<RuvTvProgram> episodeSyncedPrograms = [.. programs.Where(x => episodeSyncedIds.Contains(x.Id))];
 

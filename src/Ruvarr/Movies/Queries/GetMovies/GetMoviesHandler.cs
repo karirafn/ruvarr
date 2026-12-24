@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Extensions;
 using Ruvarr.Movies.Filters;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -32,7 +33,6 @@ internal sealed class GetMoviesHandler(RuvarrDbContext dbContext, ISettingsStore
 
         var rows = await query
             .IgnoreAutoIncludes()
-            .OrderBy(x => x.Name)
             .Select(x => new
             {
                 x.RuvId,
@@ -55,6 +55,8 @@ internal sealed class GetMoviesHandler(RuvarrDbContext dbContext, ISettingsStore
         ItemsByOwner? items = settingsStore.Current.IsRadarrConfigured ? await LoadItemsAsync(movies, cancellationToken) : null;
 
         return [.. rows
+            .OrderBy(x => x.Name, IcelandicComparer.Names)
+            .ThenBy(x => x.RuvId)
             .Select(x => new MovieSummary(
                 x.RuvId,
                 x.Name,

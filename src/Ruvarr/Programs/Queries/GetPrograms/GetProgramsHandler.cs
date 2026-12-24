@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Extensions;
 using Ruvarr.Programs.Domain;
 
 namespace Ruvarr.Programs.Queries.GetPrograms;
@@ -12,12 +13,11 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
 {
     public async IAsyncEnumerable<ProgramSummary> Handle(GetProgramsQuery request, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        IAsyncEnumerable<ProgramSummary> results = dbContext
+        var rows = await dbContext
             .Set<RuvProgram>()
             .Where(x => x.HasMultipleEpisodes)
             .ApplyFilters(request)
             .IgnoreAutoIncludes()
-            .OrderBy(x => x.Name)
             .Select(x => new
             {
                 x.Channel,
@@ -40,37 +40,33 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                 x.ManualSeasons,
                 x.IsMovieCandidate,
             })
-            .AsAsyncEnumerable()
-            .Select(x =>
-            {
-                ParsedSeason? parsedSeason = RuvProgram.ParseSeason(x.Name, x.ForeignName);
-                return new ProgramSummary(
-                    x.Channel,
-                    x.Name,
-                    x.RuvId,
-                    x.IsMonitored,
-                    x.HasMissingEpisodes,
-                    x.SeriesName,
-                    x.SeriesSlug is { } seriesSlug ? new Uri($"https://www.thetvdb.com/series/{Uri.EscapeDataString(seriesSlug)}") : null,
-                    x.SeriesTvdbId,
-                    x.Slug is { } programSlug ? new Uri($"https://www.ruv.is/sjonvarp/spila/{Uri.EscapeDataString(programSlug)}/{x.RuvId}") : null,
-                    DeriveEpisodeMatchStatus(x.HasSeries, x.HasAnyEpisodes, x.AllEpisodesMatched, x.AnyEpisodeMatched),
-                    null,
-                    x.HasMovie,
-                    null,
-                    x.EpisodeCount,
-                    x.ManualSeasons?.Numbers ?? [],
-                    parsedSeason?.Token,
-                    parsedSeason?.Number,
-                    x.IsMovieCandidate,
-                    x.ForeignName,
-                    null,
-                    x.MovieTmdbId);
-            });
+            .ToListAsync(cancellationToken);
 
-        await foreach (ProgramSummary summary in results.WithCancellation(cancellationToken))
+        foreach (var x in rows.OrderBy(r => r.Name, IcelandicComparer.Names).ThenBy(r => r.RuvId))
         {
-            yield return summary;
+            ParsedSeason? parsedSeason = RuvProgram.ParseSeason(x.Name, x.ForeignName);
+            yield return new ProgramSummary(
+                x.Channel,
+                x.Name,
+                x.RuvId,
+                x.IsMonitored,
+                x.HasMissingEpisodes,
+                x.SeriesName,
+                x.SeriesSlug is { } seriesSlug ? new Uri($"https://www.thetvdb.com/series/{Uri.EscapeDataString(seriesSlug)}") : null,
+                x.SeriesTvdbId,
+                x.Slug is { } programSlug ? new Uri($"https://www.ruv.is/sjonvarp/spila/{Uri.EscapeDataString(programSlug)}/{x.RuvId}") : null,
+                DeriveEpisodeMatchStatus(x.HasSeries, x.HasAnyEpisodes, x.AllEpisodesMatched, x.AnyEpisodeMatched),
+                null,
+                x.HasMovie,
+                null,
+                x.EpisodeCount,
+                x.ManualSeasons?.Numbers ?? [],
+                parsedSeason?.Token,
+                parsedSeason?.Number,
+                x.IsMovieCandidate,
+                x.ForeignName,
+                null,
+                x.MovieTmdbId);
         }
     }
 

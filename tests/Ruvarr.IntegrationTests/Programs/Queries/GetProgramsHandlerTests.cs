@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -879,5 +881,47 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
         ProgramSummary? found = result.FirstOrDefault(p => p.ProgramRuvId == 50002);
         found.ShouldNotBeNull();
         found.EpisodeCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ReturnsProgramsInIcelandicAlphabeticalOrderRegardlessOfProcessCulture()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> handler =
+            scope.ServiceProvider.GetRequiredService<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
+
+        string[] names = ["Það", "Auðvelt", "Að baki", "Úti", "Ævintýri", "Ísland", "Áfram"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            dbContext.Set<RuvProgram>().Add(RuvProgram.Create(30001 + i, "RÚV1", names[i], null, multipleEpisodes: true));
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        CultureInfo originalUiCulture = CultureInfo.CurrentUICulture;
+        List<ProgramSummary> result;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+
+            // Act
+            result = await handler
+                .Handle(new GetProgramsQuery(null, null, null, null, null, null, null), cancellationToken)
+                .ToListAsync(cancellationToken);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            CultureInfo.CurrentUICulture = originalUiCulture;
+        }
+
+        // Assert
+        result.Select(p => p.ProgramName).ToList().ShouldBe(["Að baki", "Auðvelt", "Áfram", "Ísland", "Úti", "Það", "Ævintýri"]);
     }
 }
