@@ -102,7 +102,7 @@ else
                             <span class="unmatched-dash">—</span>
                         }
                     </td>
-                    <td class="downloads-tries">
+                    <td class="downloads-tries" data-label="Tries">
                         @if (item.Status is DownloadQueueStatus.Failed)
                         {
                             <span class="downloads-tries__count">@item.RetryCount</span><span class="downloads-tries__cap"> of @RetrySchedule.MaxTries</span>
@@ -116,7 +116,7 @@ else
                             <span class="unmatched-dash">—</span>
                         }
                     </td>
-                    <td class="downloads-next-retry">
+                    <td class="downloads-next-retry" data-label="Next retry">
                         @if (item.Status is DownloadQueueStatus.Exhausted)
                         {
                             <span class="unmatched-dash" title="Automatic retries exhausted — use Retry now">—</span>
