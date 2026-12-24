@@ -160,8 +160,12 @@ else
         WatchDownloadEventAsync<DownloadRetryScheduledEvent>(e => e.Item),
         WatchDownloadEventAsync<DownloadDismissedEvent>(e => e.Item));
 
-    private Task WatchDownloadEventAsync<TEvent>(Func<TEvent, DownloadQueueItem> item) where TEvent : class =>
-        Task.Run(() => ReloadOnEventAsync(Broadcaster.Subscribe<TEvent>(_cts.Token), e => IsForThisProgram(item(e)), _downloadReload, ReloadDownloadStatusAsync), _cts.Token);
+    // Subscribes before the first render, so an event published right after it is not missed.
+    private Task WatchDownloadEventAsync<TEvent>(Func<TEvent, DownloadQueueItem> item) where TEvent : class
+    {
+        IAsyncEnumerable<TEvent> events = Broadcaster.Subscribe<TEvent>(_cts.Token);
+        return Task.Run(() => ReloadOnEventAsync(events, e => IsForThisProgram(item(e)), _downloadReload, ReloadDownloadStatusAsync), _cts.Token);
+    }
 
     // A movie's status counts the downloads of every program matched to the same movie (ADR 0019).
     private bool IsForThisProgram(DownloadQueueItem item) =>
