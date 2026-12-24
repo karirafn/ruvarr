@@ -1,5 +1,4 @@
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 
 using Ruvarr;
 using Ruvarr.Components;
@@ -31,8 +30,7 @@ if (connectionString is not null)
 
 using (IServiceScope scope = app.Services.CreateScope())
 {
-    RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
-    await dbContext.Database.MigrateAsync();
+    await ActivatorUtilities.CreateInstance<DatabaseMigrator>(scope.ServiceProvider).MigrateAsync(CancellationToken.None);
 }
 
 DownloadDirectories.EnsureCreated(app.Services.GetRequiredService<ISettingsStore>().Current, app.Logger);
