@@ -55,7 +55,7 @@ internal sealed partial class RuvStreamInspector(HttpClient httpClient, ILogger<
 
             List<string> segments = mediaLines
                 .Select(line => line.Trim())
-                .Where(line => line.Length > 0 && !line.StartsWith('#'))
+                .Where(line => line.Length > 0 && !line.StartsWith('#', StringComparison.Ordinal))
                 .ToList();
 
             if (segments.Count == 0)
@@ -168,7 +168,7 @@ internal sealed partial class RuvStreamInspector(HttpClient httpClient, ILogger<
             }
 
             string candidate = lines[i + 1].Trim();
-            if (candidate.Length == 0 || candidate.StartsWith('#'))
+            if (candidate.Length == 0 || candidate.StartsWith('#', StringComparison.Ordinal))
             {
                 continue;
             }
