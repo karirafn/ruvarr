@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -280,5 +282,33 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         // Assert
         result.Single().LibraryStatus.ShouldBeNull();
         result.Single().RuntimeMinutes.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ListsMoviesInIcelandicAlphabeticalOrderRegardlessOfProcessCulture()
+    {
+        // Arrange
+        string[] names = ["Það", "Auðvelt", "Að baki", "Úti", "Ævintýri", "Ísland", "Áfram"];
+        await SaveAsync([.. names.Select((n, i) => (object)RuvProgram.Create(100 + i, "RÚV", n, null, multipleEpisodes: false, movieCandidate: true))]);
+
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        CultureInfo originalUiCulture = CultureInfo.CurrentUICulture;
+        IReadOnlyList<MovieSummary> result;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+
+            // Act
+            result = await QueryAsync(All);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            CultureInfo.CurrentUICulture = originalUiCulture;
+        }
+
+        // Assert
+        result.Select(m => m.ProgramName).ToList().ShouldBe(["Að baki", "Auðvelt", "Áfram", "Ísland", "Úti", "Það", "Ævintýri"]);
     }
 }
