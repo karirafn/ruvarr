@@ -7,6 +7,7 @@
 @inject IDomainEventBroadcaster Broadcaster
 @inject ToastDismissals Dismissals
 @inject TimeProvider Time
+@inject NavigationManager Navigation
 @implements IAsyncDisposable
 
 <section class="toast-host" aria-label="Activity">
@@ -81,9 +82,12 @@
     private string _announcement = string.Empty;
     private string? _announcedKey;
     private ITimer? _timer;
+    private bool _onDashboard;
 
     protected override void OnInitialized()
     {
+        _onDashboard = IsDashboard();
+        Navigation.LocationChanged += OnLocationChanged;
         IAsyncEnumerable<ActivityChangedEvent> changes = Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token);
         _timer = Time.CreateTimer(_ => InvokeAsync(RecomputeAndRender), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _snapshot = Monitor.Current;
@@ -101,6 +105,19 @@
                 RecomputeAndRender();
             });
         }
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _onDashboard = IsDashboard();
+        _ = InvokeAsync(RecomputeAndRender);
+    }
+
+    private bool IsDashboard()
+    {
+        string path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        int end = path.IndexOfAny(['?', '#']);
+        return (end < 0 ? path : path[..end]).Length == 0;
     }
 
     private void RecomputeAndRender()
@@ -165,7 +182,9 @@
         }
 
         Forget(slots.Concat(_retainedDone).OfType<Toast>().Select(t => t.Key).ToHashSet());
-        _visible = visible;
+
+        // "Needs you" already lists failures on the dashboard; they were announced above and stay announced.
+        _visible = _onDashboard ? visible.Where(t => t.Tone != ToastTone.Failed).ToList() : visible;
         ScheduleTimer(now);
     }
 
@@ -233,6 +252,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Navigation.LocationChanged -= OnLocationChanged;
         await _cts.CancelAsync();
         _cts.Dispose();
         if (_timer is not null)
