@@ -107,8 +107,8 @@ public sealed class MovieHeader : BunitContext
         // Assert
         IElement meta = cut.Find(".series-meta");
         meta.TextContent.ShouldContain("The Family Stone (2005)");
-        cut.Find(".badge--tmdb").GetAttribute("href").ShouldBe("https://www.themoviedb.org/movie/771");
-        cut.Find(".badge--ruv").ShouldNotBeNull();
+        cut.Find("a[data-brand=\"tmdb\"]").GetAttribute("href").ShouldBe("https://www.themoviedb.org/movie/771");
+        cut.Find("a[data-brand=\"ruv\"]").ShouldNotBeNull();
         meta.QuerySelector(".status-pill--waiting")!.TextContent.ShouldBe("Missing");
         meta.TextContent.ShouldContain("Fix Match");
     }
@@ -124,7 +124,7 @@ public sealed class MovieHeader : BunitContext
 
         // Assert
         cut.FindAll(".season-selector-trigger").ShouldBeEmpty();
-        cut.FindAll(".badge--tvdb").ShouldBeEmpty();
+        cut.FindAll("a[data-brand=\"tvdb\"]").ShouldBeEmpty();
         cut.FindAll(".badge--tvdb-create").ShouldBeEmpty();
         cut.Find(".series-meta").TextContent.ShouldNotContain("Add to Sonarr");
     }
@@ -152,7 +152,7 @@ public sealed class MovieHeader : BunitContext
         IRenderedComponent<ProgramDetail> cut = RenderDetail();
 
         // Assert
-        cut.FindAll(".badge--tmdb").ShouldBeEmpty();
+        cut.FindAll("a[data-brand=\"tmdb\"]").ShouldBeEmpty();
         cut.FindAll(".series-name").ShouldBeEmpty();
         cut.Find(".series-meta").TextContent.ShouldContain("Match movie");
     }

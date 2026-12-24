@@ -451,6 +451,19 @@
         background-color: color-mix(in oklch, var(--color-text) 10%, transparent);
     }
 
+    .icon-button[data-brand="tvdb"] .icon { color: var(--color-tvdb-text); }
+    .icon-button[data-brand="tmdb"] .icon { color: var(--color-tmdb-text); }
+    .icon-button[data-brand="ruv"] .icon { color: var(--color-ruv-text); }
+
+    .series-meta .icon-button[data-brand] .icon {
+        width: 1.4rem;
+        height: 1.4rem;
+    }
+
+    .row-action-slot--empty {
+        visibility: hidden;
+    }
+
     .icon-button:focus-visible {
         outline: 2px solid var(--color-accent);
         outline-offset: 1px;
@@ -1029,24 +1042,6 @@
         border: 1px solid color-mix(in oklch, var(--color-status-failing) 30%, transparent);
     }
 
-    .badge--tmdb {
-        display: inline-block;
-        padding: var(--space-1) var(--space-2);
-        font-size: var(--text-xs);
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--color-tmdb);
-        color: var(--color-tmdb-text);
-        text-decoration: none;
-        margin-bottom: var(--space-2);
-    }
-
-    .badge--tmdb:hover {
-        opacity: 0.8;
-    }
-
     /* Dashboard sections (shared across the section components) */
 
     .dashboard-heading {
@@ -1194,47 +1189,6 @@
     .series-name {
         color: var(--color-text-muted);
         font-size: var(--text-md);
-    }
-
-    .badge--tvdb {
-        display: inline-block;
-        padding: var(--space-1) var(--space-2);
-        font-size: var(--text-xs);
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--color-tvdb);
-        color: var(--color-tvdb-text);
-        text-decoration: none;
-        margin-bottom: var(--space-2);
-    }
-
-    .badge--tvdb:hover {
-        opacity: 0.8;
-    }
-
-    .badge--ruv {
-        display: inline-block;
-        padding: var(--space-1) var(--space-2);
-        font-size: var(--text-xs);
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--color-ruv);
-        color: var(--color-ruv-text);
-        text-decoration: none;
-        margin-bottom: var(--space-2);
-    }
-
-    .badge--ruv:hover {
-        opacity: 0.8;
-    }
-
-    .row-actions .badge--tvdb,
-    .row-actions .badge--ruv {
-        margin-bottom: 0;
     }
 
     .badge--tvdb-create {
