@@ -36,6 +36,15 @@ internal sealed class RuvEpisodeConfiguration : IEntityTypeConfiguration<RuvEpis
             .IsFixedLength(false)
             .IsRequired();
 
+        builder.Property(x => x.SubtitlesUri)
+            .HasConversion(
+                x => x!.ToString(),
+                x => new Uri(x))
+            .HasMaxLength(256)
+            .IsUnicode(false)
+            .IsFixedLength(false)
+            .IsRequired(false);
+
         builder.Property<int>("program_id");
 
         builder.Property(x => x.Duration)

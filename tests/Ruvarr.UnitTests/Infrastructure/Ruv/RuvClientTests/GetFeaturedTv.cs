@@ -102,6 +102,22 @@ public sealed class GetFeaturedTv
     }
 
     [Fact]
+    public async Task WhenPayloadCarriesSubtitlesUrl_ReadsItAsUri()
+    {
+        // Arrange
+        string fixture = LoadFixture("featured-tv-sample.json");
+        using HttpClient httpClient = CreateHttpClient(HttpStatusCode.OK, fixture);
+        RuvClient sut = new(NullLogger<RuvClient>.Instance, httpClient);
+
+        // Act
+        RuvFeaturedTv? result = await sut.GetFeaturedTv(TestContext.Current.CancellationToken);
+
+        // Assert
+        RuvFeaturedTv featured = result.ShouldNotBeNull();
+        featured.Panels[0].Programs[0].Episodes[0].SubtitlesUrl.ShouldBe(new Uri("https://ruv.is/subs.vtt"));
+    }
+
+    [Fact]
     public async Task WhenPayloadContainsEpisodeWithNullFirstRun_ThrowsJsonExceptionNamingPath()
     {
         // Arrange

@@ -9,4 +9,5 @@ internal sealed record class RuvTvEpisode(
     [property: JsonPropertyName("title")] string? Title,
     [property: JsonPropertyName("description")] IReadOnlyList<string> Description,
     [property: JsonPropertyName("file")] Uri File,
-    [property: JsonPropertyName("file_expires")] DateOnly? FileExpires);
+    [property: JsonPropertyName("file_expires")] DateOnly? FileExpires,
+    [property: JsonPropertyName("subtitles_url")] Uri? SubtitlesUrl);

@@ -54,6 +54,9 @@ internal sealed partial class RuvEpisode
     /// <summary>The first day RÚV no longer serves the episode; <c>null</c> when RÚV gives no date.</summary>
     public DateOnly? ExpiryDate { get; private set; }
 
+    /// <summary>RÚV's subtitle file for the episode; <c>null</c> when RÚV publishes none.</summary>
+    public Uri? SubtitlesUri { get; private set; }
+
     /// <summary>Whether a movie runtime in minutes is within the <see cref="RuntimeWindow"/> of this episode's duration.</summary>
     public bool IsWithinRuntimeWindow(int? runtimeMinutes) => RuntimeWindow.Contains(Duration, runtimeMinutes);
 
@@ -89,7 +92,7 @@ internal sealed partial class RuvEpisode
         }
     }
 
-    public static RuvEpisode Create(RuvProgram program, string id, Uri uri, string title, string description, DateTime firstRun, TimeSpan duration, DateOnly? expiryDate = null)
+    public static RuvEpisode Create(RuvProgram program, string id, Uri uri, string title, string description, DateTime firstRun, TimeSpan duration, DateOnly? expiryDate = null, Uri? subtitlesUri = null)
     {
         return new RuvEpisode()
         {
@@ -101,6 +104,7 @@ internal sealed partial class RuvEpisode
             FirstRun = firstRun,
             Duration = duration,
             ExpiryDate = NormalizeExpiryDate(expiryDate),
+            SubtitlesUri = subtitlesUri,
             Created = DateTime.UtcNow,
         };
     }
@@ -291,6 +295,11 @@ internal sealed partial class RuvEpisode
     public void UpdateExpiryDate(DateOnly? expiryDate)
     {
         ExpiryDate = NormalizeExpiryDate(expiryDate);
+    }
+
+    public void UpdateSubtitlesUri(Uri? subtitlesUri)
+    {
+        SubtitlesUri = subtitlesUri;
     }
 
     public void UpdateTitle(string title)

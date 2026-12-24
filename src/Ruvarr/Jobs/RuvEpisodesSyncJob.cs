@@ -203,7 +203,8 @@ internal sealed class RuvEpisodesSyncJob(
                 description: e.Description.Count > 0 ? e.Description[0] : string.Empty,
                 firstRun: e.FirstRun,
                 duration: TimeSpan.FromSeconds(e.Duration),
-                fileExpires: e.FileExpires);
+                fileExpires: e.FileExpires,
+                subtitlesUrl: e.SubtitlesUrl);
 
             if (added)
             {
