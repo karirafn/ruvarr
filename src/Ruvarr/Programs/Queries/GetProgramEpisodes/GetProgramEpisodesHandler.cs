@@ -24,6 +24,9 @@ internal sealed class GetProgramEpisodesHandler(RuvarrDbContext dbContext) : IRe
                 TvdbEpisodes = x.TvdbEpisodes.OrderBy(e => e.SeasonNumber).ThenBy(e => e.EpisodeNumber)
                     .Select(e => new { e.TvdbId, e.SeasonNumber, e.EpisodeNumber, e.SonarrStatus, e.HasIslTranslation })
                     .ToList(),
+                Items = x.DownloadQueueItems
+                    .Select(d => new { d.Status, d.NextRetryAt, d.AwaitingImportSince, d.Created })
+                    .ToList(),
                 x.FirstRun,
                 ProgramSlug = x.Program.Slug,
                 ProgramRuvId = x.Program.RuvId,
@@ -32,7 +35,10 @@ internal sealed class GetProgramEpisodesHandler(RuvarrDbContext dbContext) : IRe
             })
             .ToListAsync(cancellationToken);
 
-        return rows.Select(x => new EpisodeSummary(
+        return rows.Select(x =>
+        {
+            SonarrEpisodeStatus? sonarrStatus = RuvEpisode.CombineSonarrStatus([.. x.TvdbEpisodes.Select(e => e.SonarrStatus)]);
+            return new EpisodeSummary(
             x.Title,
             x.RuvId,
             x.Description,
@@ -52,7 +58,11 @@ internal sealed class GetProgramEpisodesHandler(RuvarrDbContext dbContext) : IRe
                 ? null
                 : new Uri($"https://www.ruv.is/sjonvarp/spila/{Uri.EscapeDataString(x.ProgramSlug)}/{x.ProgramRuvId}/{x.RuvId}"),
             x.Duration,
-            RuvEpisode.CombineSonarrStatus([.. x.TvdbEpisodes.Select(e => e.SonarrStatus)])))
+            sonarrStatus,
+            LibraryStatusRule.From(
+                [.. x.Items.Select(d => new LibraryStatusItem(x.RuvId, d.Status, d.NextRetryAt, d.AwaitingImportSince, d.Created))],
+                sonarrStatus));
+        })
             .ToList();
     }
 }

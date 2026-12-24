@@ -266,4 +266,40 @@ public sealed class GetProgramEpisodesHandlerTests(IntegrationTestFactory factor
         matched.SonarrStatus.ShouldBe(SonarrEpisodeStatus.Missing);
         result.Single(x => x.EpisodeRuvId == "SS-EP2").SonarrStatus.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task SetsTheLibraryStatus_FromTheEpisodesDownloadItemsAndCombinedSonarrStatus()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>>();
+
+        RuvProgram program = RuvProgram.Create(30010, "RÚV1", "Library Status Program", null, multipleEpisodes: true);
+        program.MatchTvdb(TvdbSeries.Create(9301, "Library Status Series"));
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        foreach (string id in new[] { "LS-DOWNLOADED", "LS-UNMATCHED-ITEM", "LS-UNMATCHED" })
+        {
+            program.TryAddEpisode(id, new Uri($"https://example.com/{id}.mp4"), id, "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        program.Episodes.Single(e => e.RuvId == "LS-DOWNLOADED").MatchMultiple(
+            [TvdbEpisode.Create(9401, 1, 1)],
+            SonarrEpisodeStatuses.From(new Dictionary<int, SonarrEpisodeStatus> { [9401] = SonarrEpisodeStatus.Downloaded }),
+            MatchOrigin.Manual);
+        dbContext.Add(new DownloadQueueItemBuilder().WithEpisode(program.Episodes.Single(e => e.RuvId == "LS-UNMATCHED-ITEM")).Build());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<EpisodeSummary> result = await handler.Handle(new GetProgramEpisodesQuery(30010), cancellationToken);
+
+        // Assert
+        result.Single(x => x.EpisodeRuvId == "LS-DOWNLOADED").LibraryStatus!.Status.ShouldBe(LibraryStatus.InLibrary);
+        result.Single(x => x.EpisodeRuvId == "LS-UNMATCHED-ITEM").LibraryStatus!.Status.ShouldBe(LibraryStatus.Pending);
+        result.Single(x => x.EpisodeRuvId == "LS-UNMATCHED").LibraryStatus.ShouldBeNull();
+    }
 }

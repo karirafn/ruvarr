@@ -25,6 +25,15 @@
     white-space: nowrap;
 }
 
+.library-status--words .library-status__text {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+}
+
 @media (max-width: 640px) {
     .library-status__text {
         position: static;

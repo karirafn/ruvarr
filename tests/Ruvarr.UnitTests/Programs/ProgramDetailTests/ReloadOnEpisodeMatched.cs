@@ -23,6 +23,8 @@ namespace Ruvarr.UnitTests.Programs.ProgramDetailTests;
 
 public sealed class ReloadOnEpisodeMatched : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
+
     private const int ProgramRuvId = 42;
 
     // ProgramDetail skips a match event that arrives within 200 ms of its last reload.
@@ -39,6 +41,7 @@ public sealed class ReloadOnEpisodeMatched : BunitContext
     public ReloadOnEpisodeMatched()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_broadcaster);
         Services.AddSingleton<ILogger<ProgramDetail>>(_logger);
         ISettingsStore settings = Substitute.For<ISettingsStore>();
@@ -250,4 +253,10 @@ public sealed class ReloadOnEpisodeMatched : BunitContext
         ForeignName: null,
         RuvRuntimeMinutes: null,
         TmdbMovieId: null);
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
+    }
 }

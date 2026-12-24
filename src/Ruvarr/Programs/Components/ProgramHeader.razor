@@ -52,11 +52,7 @@
                     <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
                 </a>
             }
-            @if (IsRadarrConfigured && Program.RadarrStatus is { } radarrStatus)
-            {
-                (string css, string label) = RadarrPill.Describe(radarrStatus);
-                <span class="status-pill @css">@label</span>
-            }
+            <LibraryStatusBadge Status="Program.LibraryStatus?.WithPercent(DownloadPercent)" ShowWords="true" />
         }
         else
         {
@@ -129,6 +125,9 @@
 
     [Parameter]
     public bool IsRadarrConfigured { get; set; }
+
+    [Parameter]
+    public int? DownloadPercent { get; set; }
 
     [Parameter]
     public EventCallback OnRefresh { get; set; }
