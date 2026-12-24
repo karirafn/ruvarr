@@ -6,6 +6,7 @@ using Ruvarr.Contracts;
 using Ruvarr.Downloads;
 using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
 using Ruvarr.Downloads.Domain;
+using Ruvarr.Downloads.Events;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Testing.Builders;
 
@@ -120,6 +121,49 @@ public sealed class RetryDownloadQueueItemHandlerTests(IntegrationTestFactory fa
             () => saved.NextRetryAt.ShouldBeNull(),
             () => saved.FailureReason.ShouldBeNull(),
             () => saved.RetryCount.ShouldBe(RetrySchedule.MaxRetries + 1));
+    }
+
+    [Fact]
+    public async Task RaisesDownloadRetryScheduledEvent_WithTheEpisodeAndProgramOfTheItem()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope arrangeScope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext arrangeContext = arrangeScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram program = RuvProgram.Create(7, "RUV1", "Test Program", null, multipleEpisodes: true);
+        arrangeContext.Set<RuvProgram>().Add(program);
+        await arrangeContext.SaveChangesAsync(cancellationToken);
+
+        program.TryAddEpisode("EP005", new Uri("https://example.com/ep.mp4"), "Episode 1", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        await arrangeContext.SaveChangesAsync(cancellationToken);
+
+        arrangeContext.Set<DownloadQueueItem>().Add(new DownloadQueueItemBuilder().WithEpisode(program.Episodes[0]).Failed("network error").Build());
+        await arrangeContext.SaveChangesAsync(cancellationToken);
+
+        IDomainEventBroadcaster broadcaster = factory.Services.GetRequiredService<IDomainEventBroadcaster>();
+        using CancellationTokenSource subscriptionCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        subscriptionCts.CancelAfter(TimeSpan.FromSeconds(10));
+        IAsyncEnumerator<DownloadRetryScheduledEvent> events = broadcaster
+            .Subscribe<DownloadRetryScheduledEvent>(subscriptionCts.Token)
+            .GetAsyncEnumerator(subscriptionCts.Token);
+        ValueTask<bool> next = events.MoveNextAsync();
+
+        // Act
+        await using AsyncServiceScope actScope = factory.Services.CreateAsyncScope();
+        IRequestHandler<RetryDownloadQueueItemCommand> handler =
+            actScope.ServiceProvider.GetRequiredService<IRequestHandler<RetryDownloadQueueItemCommand>>();
+        RuvarrResult result = await handler.Handle(new RetryDownloadQueueItemCommand("EP005"), cancellationToken);
+
+        // Assert
+        result.IsSuccess.ShouldBeTrue();
+        (await next).ShouldBeTrue();
+        events.Current.Item.ShouldSatisfyAllConditions(
+            item => item.Episode.ShouldNotBeNull(),
+            item => item.Episode.RuvId.ShouldBe("EP005"),
+            item => item.Episode.Program.RuvId.ShouldBe(7));
+        await events.DisposeAsync();
     }
 
     [Theory]
