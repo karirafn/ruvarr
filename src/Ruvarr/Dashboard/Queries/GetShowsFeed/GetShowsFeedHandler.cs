@@ -29,7 +29,10 @@ internal sealed class GetShowsFeedHandler(RuvarrDbContext dbContext, TimeProvide
     private async Task<IReadOnlyList<FeedDay>> GetYourShowsAsync(DateTime cutoff, CancellationToken cancellationToken)
     {
         List<RuvEpisode> episodes = await dbContext.Set<RuvEpisode>()
-            .AsSplitQuery()
+            // EF Core 11 throws when a split query's results change between its statements, which background
+            // jobs writing episodes and downloads can cause; over the 7-day window a single query returns about
+            // one row per episode, so splitting saves nothing.
+            .AsSingleQuery()
             .Include(e => e.Program)
             .Include(e => e.TvdbEpisodes)
             .Include(e => e.DownloadQueueItems)
