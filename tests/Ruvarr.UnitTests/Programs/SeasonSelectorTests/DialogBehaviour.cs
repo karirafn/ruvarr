@@ -220,6 +220,31 @@ public sealed class DialogBehaviour : BunitContext
     }
 
     [Fact]
+    public async Task ReopenAfterLoadError_ShowsLoadingInsteadOfTheOldError()
+    {
+        // Arrange
+        TaskCompletionSource<IReadOnlyList<TvdbSeriesEpisode>> reload = new();
+        _episodes.Handle(Arg.Any<GetTvdbSeriesEpisodesQuery>(), Arg.Any<CancellationToken>())
+            .Returns(
+                _ => throw new HttpRequestException("down"),
+                _ => reload.Task);
+        IRenderedComponent<SeasonSelector> cut = RenderSelector([]);
+        await OpenAsync(cut);
+        await cut.Find("dialog").TriggerEventAsync("onclose", EventArgs.Empty);
+        JSRuntimeInvocationHandler showDialog = JSInterop.SetupVoid("showDialog", _ => true);
+
+        // Act
+        Task reopen = cut.Find(".season-selector-trigger").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        cut.FindAll("[aria-label='Loading seasons']").Count.ShouldBe(1);
+        cut.FindAll(".season-selector-retry").ShouldBeEmpty();
+        showDialog.SetVoidResult();
+        reload.SetResult(ThreeSeasons);
+        await reopen;
+    }
+
+    [Fact]
     public async Task Empty_OffersOnlyAutomatic()
     {
         // Arrange
