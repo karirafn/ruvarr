@@ -98,8 +98,7 @@
 
     private Task OpenMatchMovieAsync(NewProgram program)
     {
-        string searchText = string.IsNullOrWhiteSpace(program.ForeignName) ? program.Name : program.ForeignName;
-        TmdbMatchInput input = new(searchText, program.RuntimeMinutes, program.TmdbId);
+        TmdbMatchInput input = TmdbMatchInput.For(program.Name, program.ForeignName, program.RuntimeMinutes, program.TmdbId);
         return _matchDialog?.OpenAsync(program.RuvId, null, program.Name, isFixMatch: false, input) ?? Task.CompletedTask;
     }
 

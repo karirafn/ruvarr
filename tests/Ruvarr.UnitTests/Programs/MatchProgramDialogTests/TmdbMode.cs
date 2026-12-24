@@ -48,9 +48,9 @@ public sealed class TmdbMode : BunitContext
         Services.AddSingleton(Substitute.For<IJSRuntime>());
     }
 
-    private static ProgramSummary Program(bool isMovieCandidate, bool isMovieMatch, int? tmdbMovieId = null, string? foreignName = "The Jungle Book", int? ruvRuntimeMinutes = 75) => new(
+    private static ProgramSummary Program(bool isMovieCandidate, bool isMovieMatch, int? tmdbMovieId = null, string? foreignName = "The Jungle Book", int? ruvRuntimeMinutes = 75, string programName = "Skógarlíf") => new(
         Channel: "RÚV",
-        ProgramName: "Skógarlíf",
+        ProgramName: programName,
         ProgramRuvId: RuvId,
         IsMonitored: false,
         HasMissingEpisodes: false,
@@ -240,5 +240,110 @@ public sealed class TmdbMode : BunitContext
 
         // Assert
         await _tmdbSearch.Received(1).Handle(new SearchTmdbMoviesQuery("Jungle Book"), Arg.Any<CancellationToken>());
+    }
+
+    private void StubSearch(string text, params TmdbMovieSuggestion[] rows) =>
+        _tmdbSearch.Handle(new SearchTmdbMoviesQuery(text), Arg.Any<CancellationToken>()).Returns((IReadOnlyList<TmdbMovieSuggestion>)rows);
+
+    private static string SearchBoxValue(IRenderedComponent<MatchProgramDialog> cut) =>
+        cut.Find("input[aria-label='Search TMDB']").GetAttribute("value")!;
+
+    [Fact]
+    public async Task SearchesTheRuvNameWhenTheForeignNameFindsNothing()
+    {
+        // Arrange
+        StubSearch("Íslenskt bíóhaust");
+        StubSearch("Skógarlíf", Jungle2016);
+
+        // Act
+        IRenderedComponent<MatchProgramDialog> cut = await OpenAsync(Program(true, false, foreignName: "Íslenskt bíóhaust"));
+
+        // Assert
+        cut.FindAll(".suggestion-item--movie").Count.ShouldBe(1);
+        SearchBoxValue(cut).ShouldBe("Skógarlíf");
+    }
+
+    [Fact]
+    public async Task ShowsEveryRowTheFallbackSearchReturns()
+    {
+        // Arrange
+        StubSearch("Íslenskt bíóhaust");
+        StubSearch("Skógarlíf", Jungle1967, Jungle2016, Jungle1994);
+
+        // Act
+        IRenderedComponent<MatchProgramDialog> cut = await OpenAsync(Program(true, false, foreignName: "Íslenskt bíóhaust"));
+
+        // Assert
+        cut.FindAll(".suggestion-item--movie").Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task DoesNotSearchTheRuvNameWhenTheForeignNameReturnsRows()
+    {
+        // Act
+        await OpenAsync(Program(true, false));
+
+        // Assert
+        await _tmdbSearch.Received(1).Handle(Arg.Any<SearchTmdbMoviesQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DoesNotFallBackWhenTypedTextFindsNothing()
+    {
+        // Arrange
+        IRenderedComponent<MatchProgramDialog> cut = await OpenAsync(Program(true, false));
+        StubSearch("nothing");
+        await cut.Find("input[aria-label='Search TMDB']").InputAsync(new ChangeEventArgs { Value = "nothing" });
+
+        // Act
+        await cut.Find("input[aria-label='Search TMDB']").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+
+        // Assert
+        await _tmdbSearch.Received(1).Handle(new SearchTmdbMoviesQuery("nothing"), Arg.Any<CancellationToken>());
+        await _tmdbSearch.Received(1).Handle(new SearchTmdbMoviesQuery("The Jungle Book"), Arg.Any<CancellationToken>());
+        await _tmdbSearch.Received(0).Handle(new SearchTmdbMoviesQuery("Skógarlíf"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DoesNotFallBackWhenTheFirstSearchFails()
+    {
+        // Arrange
+        _tmdbSearch.Handle(new SearchTmdbMoviesQuery("The Jungle Book"), Arg.Any<CancellationToken>())
+            .Returns<IReadOnlyList<TmdbMovieSuggestion>>(_ => throw new HttpRequestException("down"));
+
+        // Act
+        IRenderedComponent<MatchProgramDialog> cut = await OpenAsync(Program(true, false));
+
+        // Assert
+        await _tmdbSearch.Received(1).Handle(Arg.Any<SearchTmdbMoviesQuery>(), Arg.Any<CancellationToken>());
+        SearchBoxValue(cut).ShouldBe("The Jungle Book");
+    }
+
+    [Fact]
+    public async Task SearchesOnceWhenTheForeignNameEqualsTheRuvName()
+    {
+        // Arrange
+        StubSearch("Skógarlíf");
+
+        // Act
+        await OpenAsync(Program(true, false, foreignName: " Skógarlíf "));
+
+        // Assert
+        await _tmdbSearch.Received(1).Handle(Arg.Any<SearchTmdbMoviesQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task KeepsTheRuvNameInTheBoxWhenBothSearchesFindNothing()
+    {
+        // Arrange
+        StubSearch("Íslenskt bíóhaust");
+        StubSearch("Skógarlíf");
+
+        // Act
+        IRenderedComponent<MatchProgramDialog> cut = await OpenAsync(Program(true, false, foreignName: "Íslenskt bíóhaust"));
+
+        // Assert
+        SearchBoxValue(cut).ShouldBe("Skógarlíf");
+        cut.FindAll(".suggestion-item--movie").ShouldBeEmpty();
     }
 }

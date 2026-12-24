@@ -311,10 +311,9 @@ else
             return;
         }
 
-        string searchText = string.IsNullOrWhiteSpace(movie.ForeignName) ? movie.ProgramName : movie.ForeignName;
         await _matchProgramDialog.OpenAsync(
             movie.ProgramRuvId, null, movie.ProgramName, false,
-            new TmdbMatchInput(searchText, movie.RuntimeMinutes, movie.TmdbMovieId));
+            TmdbMatchInput.For(movie.ProgramName, movie.ForeignName, movie.RuntimeMinutes, movie.TmdbMovieId));
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
