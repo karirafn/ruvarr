@@ -134,7 +134,7 @@
 
     public async ValueTask FocusAndSelectAsync()
     {
-        await Js.InvokeVoidAsync("selectElementText", _inputRef);
+        await Js.TryInvokeVoidAsync("selectElementText", _inputRef);
     }
 
     public async ValueTask DisposeAsync()
@@ -157,7 +157,7 @@
     {
         if (firstRender)
         {
-            await Js.InvokeVoidAsync("registerComboboxKeys", _inputRef);
+            await Js.TryInvokeVoidAsync("registerComboboxKeys", _inputRef);
         }
     }
 
@@ -388,7 +388,7 @@
             await ScrollToHighlightedAsync();
         }
 
-        await Js.InvokeVoidAsync("focusElement", _inputRef);
+        await Js.TryInvokeVoidAsync("focusElement", _inputRef);
     }
 
     private void HighlightSelected()
@@ -407,7 +407,7 @@
     {
         if (_highlightedId is not null)
         {
-            await Js.InvokeVoidAsync("scrollOptionIntoView", OptionId(_highlightedId.Value));
+            await Js.TryInvokeVoidAsync("scrollOptionIntoView", OptionId(_highlightedId.Value));
         }
     }
 

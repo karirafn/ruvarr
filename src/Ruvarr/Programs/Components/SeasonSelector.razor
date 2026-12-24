@@ -207,7 +207,7 @@
         _announcement = null;
         QueueFocusOnFirstCheckedRow();
 
-        await Js.InvokeVoidAsync("showDialog", _dialog);
+        await Js.TryInvokeVoidAsync("showDialog", _dialog);
 
         if (_seriesSeasons is null)
         {
@@ -260,7 +260,7 @@
 
             int? firstChecked = _selection.Seasons.Where(_seasonInputs.ContainsKey).Cast<int?>().FirstOrDefault();
             ElementReference target = firstChecked is int season ? _seasonInputs[season] : _automaticInput;
-            return Js.InvokeVoidAsync("focusElement", target);
+            return Js.TryInvokeVoidAsync("focusElement", target);
         };
     }
 
@@ -276,7 +276,7 @@
         {
             // The browser already unchecked the box; re-creating the row restores the checked state Blazor renders.
             _automaticRowKey++;
-            _pendingFocus = () => Js.InvokeVoidAsync("focusElement", _automaticInput);
+            _pendingFocus = () => Js.TryInvokeVoidAsync("focusElement", _automaticInput);
             return;
         }
 
@@ -340,11 +340,11 @@
         {
             _saveError ??= result?.Error.Description;
             // Save was disabled while saving, which drops focus; put it back where the user left it.
-            _pendingFocus = () => Js.InvokeVoidAsync("focusElement", _saveButton);
+            _pendingFocus = () => Js.TryInvokeVoidAsync("focusElement", _saveButton);
             return;
         }
 
-        await Js.InvokeVoidAsync("closeDialog", _dialog);
+        await Js.TryInvokeVoidAsync("closeDialog", _dialog);
         await OnSaved.InvokeAsync();
     }
 
@@ -355,7 +355,7 @@
             return;
         }
 
-        await Js.InvokeVoidAsync("closeDialog", _dialog);
+        await Js.TryInvokeVoidAsync("closeDialog", _dialog);
     }
 
     private async Task OnDialogClose()
@@ -364,7 +364,7 @@
         _saveError = null;
         _announcement = null;
         _seasonInputs.Clear();
-        await Js.InvokeVoidAsync("focusElement", _trigger);
+        await Js.TryInvokeVoidAsync("focusElement", _trigger);
     }
 
     public async ValueTask DisposeAsync()
