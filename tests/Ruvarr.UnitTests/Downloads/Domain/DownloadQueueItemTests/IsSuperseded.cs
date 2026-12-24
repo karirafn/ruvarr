@@ -149,4 +149,14 @@ public sealed class IsSuperseded
         // Act & Assert
         sut.IsSuperseded.ShouldBeFalse();
     }
+
+    [Fact]
+    public void IsFalse_WhenAFailedRepairsEpisodeIsDownloaded()
+    {
+        // Arrange
+        DownloadQueueItem sut = new DownloadQueueItemBuilder().WithEpisode(DownloadedEpisode()).AsRepair().Failed("reason").Build();
+
+        // Act & Assert
+        sut.IsSuperseded.ShouldBeFalse();
+    }
 }

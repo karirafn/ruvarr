@@ -140,7 +140,8 @@ internal sealed class DownloadRetryJob(
             return ImportCheck.Confirmed;
         }
 
-        if (item.IsDownloadedInSonarrOrRadarr)
+        // A repair's episode can be reported downloaded because of the misplaced file it is meant to replace.
+        if (!item.IsRepair && item.IsDownloadedInSonarrOrRadarr)
         {
             logger.LogWarning(
                 "{Episode} is downloaded in {Service} but its file {Path} is still in the completed directory",

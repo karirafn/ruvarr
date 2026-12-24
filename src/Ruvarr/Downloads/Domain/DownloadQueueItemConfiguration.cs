@@ -45,6 +45,17 @@ internal sealed class DownloadQueueItemConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.AwaitingImportSince)
             .HasColumnName("awaiting_import_since");
 
+        builder.Property(x => x.IsRepair)
+            .HasColumnName("is_repair")
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        builder.Property(x => x.MoverRedownloadQueuedAt)
+            .HasColumnName("mover_redownload_queued_at");
+
+        builder.Property(x => x.TakerRedownloadQueuedAt)
+            .HasColumnName("taker_redownload_queued_at");
+
         builder.Property(x => x.FailureReason)
             .HasColumnName("failure_reason")
             .HasMaxLength(512);
