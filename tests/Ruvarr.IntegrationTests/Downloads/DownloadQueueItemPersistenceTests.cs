@@ -258,7 +258,7 @@ public sealed class DownloadQueueItemPersistenceTests(IntegrationTestFactory fac
         await using (AsyncServiceScope actScope = factory.Services.CreateAsyncScope())
         {
             RuvarrDbContext actContext = actScope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
-            DownloadQueueItem loaded = await actContext.Set<DownloadQueueItem>().SingleAsync(cancellationToken);
+            DownloadQueueItem loaded = await actContext.Set<DownloadQueueItem>().Include(x => x.Episode).SingleAsync(cancellationToken);
 
             // Act
             loaded.MarkFailed("Sonarr did not import the file");

@@ -51,6 +51,9 @@ internal sealed partial class RuvEpisode
 
     public TimeSpan Duration { get; private set; }
 
+    /// <summary>The first day RÚV no longer serves the episode; <c>null</c> when RÚV gives no date.</summary>
+    public DateOnly? ExpiryDate { get; private set; }
+
     /// <summary>Whether a movie runtime in minutes is within the <see cref="RuntimeWindow"/> of this episode's duration.</summary>
     public bool IsWithinRuntimeWindow(int? runtimeMinutes) => RuntimeWindow.Contains(Duration, runtimeMinutes);
 
@@ -86,7 +89,7 @@ internal sealed partial class RuvEpisode
         }
     }
 
-    public static RuvEpisode Create(RuvProgram program, string id, Uri uri, string title, string description, DateTime firstRun, TimeSpan duration)
+    public static RuvEpisode Create(RuvProgram program, string id, Uri uri, string title, string description, DateTime firstRun, TimeSpan duration, DateOnly? expiryDate = null)
     {
         return new RuvEpisode()
         {
@@ -97,9 +100,14 @@ internal sealed partial class RuvEpisode
             Description = description,
             FirstRun = firstRun,
             Duration = duration,
+            ExpiryDate = NormalizeExpiryDate(expiryDate),
             Created = DateTime.UtcNow,
         };
     }
+
+    // RÚV sends a date in year 9999 for an episode it has no plan to remove.
+    public static DateOnly? NormalizeExpiryDate(DateOnly? expiryDate) =>
+        expiryDate is { Year: 9999 } ? null : expiryDate;
 
     public override string ToString()
     {
@@ -278,6 +286,11 @@ internal sealed partial class RuvEpisode
     {
         ArgumentNullException.ThrowIfNull(uri);
         Uri = uri;
+    }
+
+    public void UpdateExpiryDate(DateOnly? expiryDate)
+    {
+        ExpiryDate = NormalizeExpiryDate(expiryDate);
     }
 
     public void UpdateTitle(string title)

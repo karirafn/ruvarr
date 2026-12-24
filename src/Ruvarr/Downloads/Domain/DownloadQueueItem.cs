@@ -134,7 +134,7 @@ internal sealed class DownloadQueueItem
         if (RetryCount <= RetrySchedule.MaxRetries)
         {
             Status = DownloadQueueStatus.Failed;
-            NextRetryAt = RetrySchedule.ComputeNextRetry(RetryCount);
+            NextRetryAt = RetrySchedule.ComputeNextRetry(RetryCount, Episode.ExpiryDate);
         }
         else
         {

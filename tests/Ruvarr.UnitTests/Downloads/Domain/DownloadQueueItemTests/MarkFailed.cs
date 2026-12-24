@@ -118,6 +118,30 @@ public sealed class MarkFailed
     }
 
     [Fact]
+    public void BringsNextRetryForward_WhenEpisodeExpiresBeforeTheNormalRetry()
+    {
+        // Arrange — the fifth failure takes the 7-day rung, past an expiry date 3 days away
+        DateOnly expiryDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3);
+        DateTime start = expiryDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().WithExpiryDate(expiryDate).Build());
+        for (int i = 1; i < RetrySchedule.MaxRetries; i++)
+        {
+            sut.MarkFailed("reason");
+        }
+
+        DateTime before = DateTime.UtcNow;
+
+        // Act
+        sut.MarkFailed("reason");
+
+        // Assert
+        sut.NextRetryAt.ShouldNotBeNull();
+        sut.NextRetryAt.Value.ShouldBeInRange(
+            before + ((start - before) / 2),
+            DateTime.UtcNow + ((start - DateTime.UtcNow) / 2));
+    }
+
+    [Fact]
     public void AccumulatesRetryCount_AcrossMultipleFailures()
     {
         // Arrange

@@ -165,7 +165,7 @@ public sealed class RequeueAsync
         await RequeueAndReloadAsync(RadarrFolderCheckStatus.Passing);
         using (RuvarrDbContext failContext = CreateDbContext())
         {
-            DownloadQueueItem requeued = await failContext.Set<DownloadQueueItem>().SingleAsync(TestContext.Current.CancellationToken);
+            DownloadQueueItem requeued = await failContext.Set<DownloadQueueItem>().Include(x => x.Episode).SingleAsync(TestContext.Current.CancellationToken);
             requeued.MarkFailed("Radarr can't see the download folder", DownloadFailureKind.RadarrCannotSeeDownloadFolder);
             await failContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         }

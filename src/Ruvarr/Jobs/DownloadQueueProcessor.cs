@@ -58,7 +58,10 @@ internal sealed class DownloadQueueProcessor(
             // and is never picked, so it cannot block the queue for the other kind.
             .Where(x => (sonarrConfigured && x.Episode.Program.Movie == null)
                 || (radarrConfigured && x.Episode.Program.Movie != null))
-            .OrderBy(x => x.Created)
+            // RÚV removes an episode on its expiry date, so the soonest to go is downloaded first.
+            .OrderBy(x => x.Episode.ExpiryDate == null)
+            .ThenBy(x => x.Episode.ExpiryDate)
+            .ThenBy(x => x.Created)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (item is null)

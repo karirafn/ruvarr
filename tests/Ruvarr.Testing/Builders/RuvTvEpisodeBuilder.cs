@@ -10,6 +10,7 @@ internal sealed class RuvTvEpisodeBuilder
     private DateTime _firstRun = DateTime.UtcNow;
     private int _duration = 1800;
     private Uri _file = new("https://ruv.is/stream.m3u8");
+    private DateOnly? _fileExpires;
 
     public RuvTvEpisodeBuilder WithId(string id)
     {
@@ -47,11 +48,18 @@ internal sealed class RuvTvEpisodeBuilder
         return this;
     }
 
+    public RuvTvEpisodeBuilder WithFileExpires(DateOnly? fileExpires)
+    {
+        _fileExpires = fileExpires;
+        return this;
+    }
+
     public RuvTvEpisode Build() => new(
         Id: _id,
         FirstRun: _firstRun,
         Duration: _duration,
         Title: _title,
         Description: _description,
-        File: _file);
+        File: _file,
+        FileExpires: _fileExpires);
 }

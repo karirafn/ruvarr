@@ -328,11 +328,11 @@ internal sealed partial class RuvProgram
 
     /// <summary>
     /// Adds a new episode or, when an episode with the same RuvId already exists, updates its title
-    /// if it differs and its stream address if it differs. A blank title never overwrites a stored title. A new episode with a blank title takes
+    /// if it differs, its stream address if it differs and its expiry date if it differs. A blank title never overwrites a stored title. A new episode with a blank title takes
     /// <see cref="Name"/> on a single-episode program and is rejected on a multi-episode one.
     /// Returns true only when a new episode is added.
     /// </summary>
-    public bool TryAddEpisode(string id, Uri uri, string? title, string description, DateTime firstRun, TimeSpan duration)
+    public bool TryAddEpisode(string id, Uri uri, string? title, string description, DateTime firstRun, TimeSpan duration, DateOnly? fileExpires = null)
     {
         bool untitled = string.IsNullOrWhiteSpace(title);
 
@@ -349,6 +349,11 @@ internal sealed partial class RuvProgram
                 existing.UpdateUri(uri);
             }
 
+            if (existing.ExpiryDate != RuvEpisode.NormalizeExpiryDate(fileExpires))
+            {
+                existing.UpdateExpiryDate(fileExpires);
+            }
+
             return false;
         }
 
@@ -360,7 +365,7 @@ internal sealed partial class RuvProgram
 
         string episodeTitle = untitled ? Name : title!;
 
-        RuvEpisode episode = RuvEpisode.Create(this, id, uri, episodeTitle, description, firstRun, duration);
+        RuvEpisode episode = RuvEpisode.Create(this, id, uri, episodeTitle, description, firstRun, duration, fileExpires);
         _episodes.Add(episode);
 
         if (Series is not null)
