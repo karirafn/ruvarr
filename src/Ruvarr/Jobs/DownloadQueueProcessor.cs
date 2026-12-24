@@ -125,6 +125,21 @@ internal sealed class DownloadQueueProcessor(
                 return;
             }
 
+            // Embedded before trimming, so the trim shifts the subtitles along with the picture.
+            if (item.Episode.SubtitlesUri is { } subtitlesUri)
+            {
+                try
+                {
+                    await ffmpeg.EmbedSubtitlesAsync(incompletePath, subtitlesUri, cancellationToken);
+                }
+#pragma warning disable CA1031 // The video is worth importing without its subtitles
+                catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+                {
+                    logger.LogWarning(ex, "Embedding subtitles failed for {Episode}. Continuing without subtitles", item.Episode.ToString());
+                }
+            }
+
             try
             {
                 TimeSpan? trimPoint = await ffmpeg.DetectTrimPointAsync(incompletePath, cancellationToken);
