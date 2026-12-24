@@ -49,9 +49,11 @@ internal sealed class DownloadQueueItem
 
     public bool CanDismiss => Status is DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted;
 
-    public bool IsSuperseded => CanDismiss && (Kind == DownloadKind.Movie
+    public bool IsSuperseded => CanDismiss && IsDownloadedInSonarrOrRadarr;
+
+    public bool IsDownloadedInSonarrOrRadarr => Kind == DownloadKind.Movie
         ? Episode.Program.Movie!.RadarrStatus == RadarrMovieStatus.Downloaded
-        : Episode.SonarrStatus == SonarrEpisodeStatus.Downloaded);
+        : Episode.SonarrStatus == SonarrEpisodeStatus.Downloaded;
 
     public static DownloadQueueItem Create(RuvEpisode episode) => new()
     {
