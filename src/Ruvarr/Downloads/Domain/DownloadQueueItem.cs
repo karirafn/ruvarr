@@ -42,6 +42,15 @@ internal sealed class DownloadQueueItem
 
     public IReadOnlyList<ImportedEpisode> ImportedEpisodes => _importedEpisodes.AsReadOnly();
 
+    // A repair downloads an episode again because its file sits under another episode's number in Sonarr,
+    // so Sonarr reporting the episode downloaded says nothing about this item.
+    public bool IsRepair { get; private init; }
+
+    // Set on a misplaced file's item once its mover or taker was queued, so each is queued at most once.
+    public DateTime? MoverRedownloadQueuedAt { get; private set; }
+
+    public DateTime? TakerRedownloadQueuedAt { get; private set; }
+
     // A program that holds a TMDB match is in the movie pipeline whatever its candidacy (ADR 0019).
     public DownloadKind Kind => Episode.Program.Movie is null ? DownloadKind.Episode : DownloadKind.Movie;
 
@@ -53,7 +62,7 @@ internal sealed class DownloadQueueItem
 
     public bool CanDismiss => Status is DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted;
 
-    public bool IsSuperseded => CanDismiss && IsDownloadedInSonarrOrRadarr;
+    public bool IsSuperseded => CanDismiss && !IsRepair && IsDownloadedInSonarrOrRadarr;
 
     public bool IsDownloadedInSonarrOrRadarr => Kind == DownloadKind.Movie
         ? Episode.Program.Movie!.RadarrStatus == RadarrMovieStatus.Downloaded
@@ -64,6 +73,17 @@ internal sealed class DownloadQueueItem
         Episode = episode,
         Created = DateTime.UtcNow,
     };
+
+    public static DownloadQueueItem CreateRepair(RuvEpisode episode) => new()
+    {
+        Episode = episode,
+        Created = DateTime.UtcNow,
+        IsRepair = true,
+    };
+
+    public void MarkMoverRedownloadQueued() => MoverRedownloadQueuedAt ??= DateTime.UtcNow;
+
+    public void MarkTakerRedownloadQueued() => TakerRedownloadQueuedAt ??= DateTime.UtcNow;
 
     // The caller checks the file system: the recorded name locates a finished file even after a re-match
     // changed what ToFilename returns, so it is kept while that file is still in the completed directory.

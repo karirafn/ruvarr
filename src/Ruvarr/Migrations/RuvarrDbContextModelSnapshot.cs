@@ -15,7 +15,7 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224164521_AddImportedEpisodes";
+    public override string LastMigrationId => "20261224174544_AddMisplacedFileRepair";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -57,6 +57,16 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasColumnName("file_name");
 
+                b.Property<bool>("IsRepair")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(false)
+                    .HasColumnName("is_repair");
+
+                b.Property<DateTime?>("MoverRedownloadQueuedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("mover_redownload_queued_at");
+
                 b.Property<DateTime?>("NextRetryAt")
                     .HasColumnType("TEXT")
                     .HasColumnName("next_retry_at");
@@ -71,6 +81,10 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("TEXT")
                     .HasColumnName("status");
+
+                b.Property<DateTime?>("TakerRedownloadQueuedAt")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("taker_redownload_queued_at");
 
                 b.Property<int>("episode_id")
                     .HasColumnType("INTEGER")

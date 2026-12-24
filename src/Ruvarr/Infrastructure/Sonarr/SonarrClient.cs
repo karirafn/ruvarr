@@ -13,7 +13,7 @@ internal sealed class SonarrClient(ILogger<SonarrClient> logger, HttpClient http
         GetMany<Series>("api/v3/series", cancellationToken);
 
     public Task<Result<IReadOnlyList<SonarrEpisode>>> GetEpisodesAsync(int seriesId, CancellationToken cancellationToken = default) =>
-        GetMany<SonarrEpisode>($"api/v3/episode?seriesId={seriesId}", cancellationToken);
+        GetMany<SonarrEpisode>($"api/v3/episode?seriesId={seriesId}&includeEpisodeFile=true", cancellationToken);
 
     public async Task<Result<IReadOnlyCollection<MissingEpisode>>> GetMissingEpisodesAsync(int pageSize = int.MaxValue, CancellationToken cancellationToken = default)
     {

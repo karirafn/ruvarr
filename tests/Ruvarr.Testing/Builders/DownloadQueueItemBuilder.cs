@@ -9,6 +9,7 @@ internal sealed class DownloadQueueItemBuilder
     private string _failedReason = "test reason";
     private ItemState _state = ItemState.Pending;
     private DownloadFailureKind _failureKind = DownloadFailureKind.Unclassified;
+    private bool _repair;
 
     private enum ItemState
     {
@@ -22,6 +23,12 @@ internal sealed class DownloadQueueItemBuilder
     public DownloadQueueItemBuilder WithEpisode(RuvEpisode episode)
     {
         _episode = episode;
+        return this;
+    }
+
+    public DownloadQueueItemBuilder AsRepair()
+    {
+        _repair = true;
         return this;
     }
 
@@ -80,7 +87,7 @@ internal sealed class DownloadQueueItemBuilder
 
     public DownloadQueueItem Build()
     {
-        DownloadQueueItem item = DownloadQueueItem.Create(_episode);
+        DownloadQueueItem item = _repair ? DownloadQueueItem.CreateRepair(_episode) : DownloadQueueItem.Create(_episode);
 
         switch (_state)
         {

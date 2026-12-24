@@ -71,9 +71,9 @@ public sealed class UnconfirmedImport : IDisposable
         return items.Single(x => x.Created == item.Created && x.FileName == item.FileName);
     }
 
-    private static DownloadQueueItem AcceptedImport(RuvEpisode episode)
+    private static DownloadQueueItem AcceptedImport(RuvEpisode episode, bool repair = false)
     {
-        DownloadQueueItem item = DownloadQueueItem.Create(episode);
+        DownloadQueueItem item = repair ? DownloadQueueItem.CreateRepair(episode) : DownloadQueueItem.Create(episode);
         item.MarkDownloading();
         item.MarkImportRequested();
         item.MarkDownloaded();
@@ -198,6 +198,46 @@ public sealed class UnconfirmedImport : IDisposable
         DownloadQueueItem stored = await ReadItemAsync(item);
         stored.Status.ShouldBe(DownloadQueueStatus.Complete);
         stored.AwaitingImportSince.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task WhenARepairsFileIsStillThere_AndSonarrReportsTheEpisodeDownloaded_MarksTheItemFailed()
+    {
+        // Arrange
+        RuvProgram program = EpisodeProgram(SonarrEpisodeStatus.Downloaded);
+        DownloadQueueItem item = AcceptedImport(program.Episodes[0], repair: true);
+        GivenLeftoverFile(item);
+        await SeedAsync(program, item, PastTheWait);
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        DownloadQueueItem stored = await ReadItemAsync(item);
+        stored.ShouldSatisfyAllConditions(
+            () => stored.Status.ShouldBe(DownloadQueueStatus.Failed),
+            () => stored.FailureReason.ShouldBe("Sonarr did not import the file"));
+    }
+
+    [Fact]
+    public async Task WhenARepairIsFailed_AndSonarrReportsTheEpisodeDownloaded_KeepsTheItem()
+    {
+        // Arrange
+        RuvProgram program = EpisodeProgram(SonarrEpisodeStatus.Downloaded);
+        DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(program.Episodes[0]).AsRepair().Failed("reason").Build();
+        using (RuvarrDbContext dbContext = CreateDbContext())
+        {
+            dbContext.Set<RuvProgram>().Add(program);
+            dbContext.Set<DownloadQueueItem>().Add(item);
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        DownloadQueueItem stored = await ReadItemAsync(item);
+        stored.Status.ShouldBe(DownloadQueueStatus.Failed);
     }
 
     [Fact]
