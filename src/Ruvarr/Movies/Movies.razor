@@ -173,7 +173,7 @@ else
     protected override Task OnInitializedAsync()
     {
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
-        _percent = EpisodeTrack.PercentOf(Activity.Current);
+        _percent = Activity.Current.DownloadPercent;
         _ = WatchActivityAsync();
         _ = ReloadOnAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
@@ -205,7 +205,7 @@ else
         {
             await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
             {
-                int? percent = EpisodeTrack.PercentOf(change.Snapshot);
+                int? percent = change.Snapshot.DownloadPercent;
                 if (percent != _percent)
                 {
                     await InvokeAsync(() =>
