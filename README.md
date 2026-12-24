@@ -110,6 +110,15 @@ Deployment configuration:
 
 SQLite, stored in `data/ruvarr.db`. Migrations run automatically on startup.
 
+Before applying migrations to an existing database, Ruvarr writes a backup to `data/backups/`, named `ruvarr-<last applied migration>-<UTC time as yyyyMMddHHmmss>.db`. The newest three backups are kept and older ones are deleted. No backup is written for a new database, or when no migration is pending. If the backup can't be written, no migration is applied and startup fails.
+
+To restore a backup after a failed migration:
+
+1. Stop the container.
+2. Replace `data/ruvarr.db` with the backup file, renamed to `ruvarr.db`.
+3. Delete `data/ruvarr.db-wal` and `data/ruvarr.db-shm` if they exist.
+4. Start the image built from a commit before the failed migration, by its commit SHA tag (`ghcr.io/karirafn/ruvarr:<commit sha>`). Starting the same image again would apply the migration again.
+
 ## Tests
 
 ```bash
