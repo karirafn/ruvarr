@@ -172,7 +172,7 @@
         _selectedQualityProfileId = null;
 
         await InvokeAsync(StateHasChanged);
-        await Js.InvokeVoidAsync("showDialog", _dialog);
+        await Js.TryInvokeVoidAsync("showDialog", _dialog);
 
         await LoadSonarrConfigAsync();
     }
@@ -255,7 +255,7 @@
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
     private async Task CloseAsync()
     {
-        await Js.InvokeVoidAsync("closeDialog", _dialog);
+        await Js.TryInvokeVoidAsync("closeDialog", _dialog);
     }
 
     private void OnDialogClose()

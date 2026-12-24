@@ -31,7 +31,7 @@
             return;
         }
 
-        string? current = await JS.InvokeAsync<string?>("getTheme");
+        string? current = await JS.TryInvokeAsync<string?>("getTheme");
         if (current is "light" or "dark" && current != _selected)
         {
             _selected = current;
@@ -42,6 +42,6 @@
     private async Task Select(string value)
     {
         _selected = value;
-        await JS.InvokeVoidAsync("setTheme", value);
+        await JS.TryInvokeVoidAsync("setTheme", value);
     }
 }

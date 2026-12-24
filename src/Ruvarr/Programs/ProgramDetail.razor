@@ -326,6 +326,6 @@ else
         {
             // Clipboard access may be denied; still open the page
         }
-        await Js.InvokeVoidAsync("open", "https://thetvdb.com/series/create", "_blank");
+        await Js.TryInvokeVoidAsync("open", "https://thetvdb.com/series/create", "_blank");
     }
 }

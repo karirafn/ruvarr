@@ -190,13 +190,13 @@ else
     {
         if (firstRender)
         {
-            await JS.InvokeVoidAsync("startScrollTracking");
+            await JS.TryInvokeVoidAsync("startScrollTracking");
         }
 
         if (_shouldRestoreScroll && _dataLoaded)
         {
             _shouldRestoreScroll = false;
-            await JS.InvokeVoidAsync("setScrollY", FilterState.ScrollPositionY);
+            await JS.TryInvokeVoidAsync("setScrollY", FilterState.ScrollPositionY);
         }
     }
 
