@@ -6,6 +6,7 @@ using Quartz;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Extensions;
 using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Tmdb;
 using Ruvarr.Programs.Domain;
@@ -19,7 +20,7 @@ using TMDbLib.Objects.Search;
 namespace Ruvarr.Jobs;
 
 /// <summary>
-/// Matches a movie candidate to TMDB without guessing: of the results whose title equals the search text, exactly one
+/// Matches a movie candidate to TMDB without guessing: of the results whose title equals the search text (ignoring letter case, punctuation and extra spaces), exactly one
 /// may have a runtime within ±10 % of the RÚV broadcast (see <see cref="RuvEpisode.IsWithinRuntimeWindow"/>), and it
 /// must have a release date. Anything else waits for the next lookup or a manual match.
 /// </summary>
@@ -147,7 +148,8 @@ internal sealed class TmdbMovieLookupJob(
     {
         List<int> ids = [.. results
             .Where(x => x.MediaType == MediaType.Movie)
-            .Where(x => x.Title == searchText || x.OriginalTitle == searchText)
+            .Where(x => (x.Title is not null && x.Title.EqualsSanitized(searchText))
+                || (x.OriginalTitle is not null && x.OriginalTitle.EqualsSanitized(searchText)))
             .Select(x => x.Id)];
 
         if (ids is not [] || results.Count != 1)
@@ -164,7 +166,7 @@ internal sealed class TmdbMovieLookupJob(
             ?.Data
             ?.Name;
 
-        if (!string.IsNullOrWhiteSpace(icelandicName) && icelandicName == searchText)
+        if (!string.IsNullOrWhiteSpace(icelandicName) && icelandicName.EqualsSanitized(searchText))
         {
             logger.LogDebug("Matched TMDB icelandic translation '{Name}'", searchText);
             ids.Add(results[0].Id);
