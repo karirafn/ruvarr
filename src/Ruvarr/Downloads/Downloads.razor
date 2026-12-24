@@ -38,7 +38,7 @@ else
                 <th scope="col">Title</th>
                 <th scope="col">Status</th>
                 <th scope="col">Reason</th>
-                <th scope="col">Retries</th>
+                <th scope="col">Tries</th>
                 <th scope="col">Next retry</th>
                 <th scope="col"><span class="visually-hidden">Actions</span></th>
             </tr>
@@ -69,7 +69,7 @@ else
                                 </span>
                                 break;
                             case DownloadQueueStatus.Exhausted:
-                                <span class="status-pill status-pill--exhausted">
+                                <span class="status-pill status-pill--failing">
                                     <Icon Type="IconType.Warning" Class="icon" /> Exhausted
                                 </span>
                                 break;
@@ -100,10 +100,14 @@ else
                             <span class="unmatched-dash">—</span>
                         }
                     </td>
-                    <td class="downloads-retries">
-                        @if (item.Status is DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted)
+                    <td class="downloads-tries">
+                        @if (item.Status is DownloadQueueStatus.Failed)
                         {
-                            <span class="downloads-retries__count">@item.RetryCount<span class="downloads-retries__cap">/@RetrySchedule.MaxRetries</span></span>
+                            <span class="downloads-tries__count">@item.RetryCount</span><span class="downloads-tries__cap"> of @RetrySchedule.MaxTries</span>
+                        }
+                        else if (item.Status is DownloadQueueStatus.Exhausted)
+                        {
+                            <span class="downloads-tries__count">@item.RetryCount</span>
                         }
                         else
                         {

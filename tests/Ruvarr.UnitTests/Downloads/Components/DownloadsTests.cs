@@ -316,12 +316,58 @@ public sealed class DownloadsTests : BunitContext
         });
     }
 
+    [Fact]
+    public async Task TriesCell_ShowsCountOutOfSix_ForFailedItem()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one", retryCount: 1));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find("td.downloads-tries").TextContent.Trim().ShouldBe("1 of 6"));
+    }
+
+    [Fact]
+    public async Task TriesCell_ShowsOnlyCount_ForExhaustedItem()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Exhausted, "Episode one", retryCount: 6));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find("td.downloads-tries").TextContent.Trim().ShouldBe("6"));
+    }
+
+    [Fact]
+    public async Task ExhaustedPill_UsesFailingClass()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Exhausted, "Episode one", retryCount: 6));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement pill = cut.Find("tbody .status-pill");
+            pill.ClassList.ShouldContain("status-pill--failing");
+            pill.TextContent.Trim().ShouldBe("Exhausted");
+        });
+    }
+
     private void ReturnsQueue(params DownloadQueueItemSummary[] items) =>
         _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>())
             .Returns(items);
 
-    private static DownloadQueueItemSummary Item(string episodeRuvId, DownloadQueueStatus status, string title) =>
-        new(episodeRuvId, 42, "Show", title, status, null, 1, null, DateTime.UtcNow);
+    private static DownloadQueueItemSummary Item(string episodeRuvId, DownloadQueueStatus status, string title, int retryCount = 1) =>
+        new(episodeRuvId, 42, "Show", title, status, null, retryCount, null, DateTime.UtcNow);
 
     private static List<string> ButtonClasses(IElement row) =>
         [.. row.QuerySelectorAll("button").Select(b => b.ClassList.First(c => c.StartsWith("downloads-", StringComparison.Ordinal)))];
