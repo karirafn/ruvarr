@@ -5,7 +5,7 @@ namespace Ruvarr.Infrastructure.FFmpeg;
 
 internal static partial class FfmpegStderrParser
 {
-    [GeneratedRegex(@"size=\s*(\d+)\s*kB", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"size=\s*(\d+)\s*(?:kB|KiB)", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex SizePattern();
 
     [GeneratedRegex(@"time=\s*(\d{2}):(\d{2}):(\d{2})\.(\d{2})", RegexOptions.None, matchTimeoutMilliseconds: 1000)]

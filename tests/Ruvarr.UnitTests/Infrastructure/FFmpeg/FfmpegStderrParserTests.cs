@@ -37,6 +37,21 @@ public sealed class FfmpegStderrParserTests
     }
 
     [Fact]
+    public void ParsesFfmpeg8KibibyteProgressLine()
+    {
+        // Arrange
+        const string line = "frame=  600 fps=0.0 q=-1.0 Lsize=     755KiB time=00:00:24.02 bitrate= 257.4kbits/s speed=1.51e+03x elapsed=0:00:00.01";
+
+        // Act
+        FfmpegProgressData? result = FfmpegStderrParser.TryParse(line);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.BytesDownloaded.ShouldBe(755L * 1024);
+        result.Time.ShouldBe(new TimeSpan(0, 0, 0, 24, 20));
+    }
+
+    [Fact]
     public void ReturnsNull_WhenLineHasNoSizeField()
     {
         // Arrange
