@@ -15,6 +15,7 @@ using Ruvarr.Downloads.Events;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Movies.Filters;
 using Ruvarr.Movies.Queries.GetMovies;
+using Ruvarr.Programs.Events;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 using Ruvarr.Testing.Logging;
@@ -237,6 +238,21 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("Imported"), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void ReloadsTheStatus_WhenARadarrStatusChanges()
+    {
+        // Arrange
+        GivenMovies(Movie(radarr: RadarrMovieStatus.Missing));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        GivenMovies(Movie(radarr: RadarrMovieStatus.Downloaded));
+
+        // Act
+        _h.Broadcaster.Publish(new MovieRadarrStatusChangedEvent(new TmdbMovieBuilder().Build()));
+
+        // Assert
+        cut.WaitForAssertion(() => Row(cut).TextContent.ShouldContain("Downloaded"), TimeSpan.FromSeconds(10));
     }
 
     [Fact]

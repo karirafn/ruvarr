@@ -48,8 +48,7 @@ public sealed class UpdateRadarrStatus
         movie.UpdateRadarrStatus(RadarrMovieStatus.Missing);
 
         // Assert
-        movie.DomainEvents.ShouldHaveSingleItem()
-            .ShouldBeOfType<MovieMissingEvent>()
+        movie.DomainEvents.OfType<MovieMissingEvent>().ShouldHaveSingleItem()
             .Movie.ShouldBeSameAs(movie);
     }
 
@@ -75,6 +74,44 @@ public sealed class UpdateRadarrStatus
     {
         // Arrange
         TmdbMovie movie = new TmdbMovieBuilder().Build();
+
+        // Act
+        movie.UpdateRadarrStatus(status);
+
+        // Assert
+        movie.DomainEvents.OfType<MovieMissingEvent>().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(RadarrMovieStatus.NotTracked, RadarrMovieStatus.Missing)]
+    [InlineData(RadarrMovieStatus.NotTracked, RadarrMovieStatus.Downloaded)]
+    [InlineData(RadarrMovieStatus.Missing, RadarrMovieStatus.Downloaded)]
+    [InlineData(RadarrMovieStatus.Downloaded, RadarrMovieStatus.NotTracked)]
+    public void ChangedStatus_RaisesStatusChangedEvent(RadarrMovieStatus previous, RadarrMovieStatus next)
+    {
+        // Arrange
+        TmdbMovie movie = new TmdbMovieBuilder().Build();
+        movie.UpdateRadarrStatus(previous);
+        movie.ClearDomainEvents();
+
+        // Act
+        movie.UpdateRadarrStatus(next);
+
+        // Assert
+        movie.DomainEvents.OfType<MovieRadarrStatusChangedEvent>().ShouldHaveSingleItem()
+            .Movie.ShouldBeSameAs(movie);
+    }
+
+    [Theory]
+    [InlineData(RadarrMovieStatus.NotTracked)]
+    [InlineData(RadarrMovieStatus.Missing)]
+    [InlineData(RadarrMovieStatus.Downloaded)]
+    public void UnchangedStatus_RaisesNoStatusChangedEvent(RadarrMovieStatus status)
+    {
+        // Arrange
+        TmdbMovie movie = new TmdbMovieBuilder().Build();
+        movie.UpdateRadarrStatus(status);
+        movie.ClearDomainEvents();
 
         // Act
         movie.UpdateRadarrStatus(status);

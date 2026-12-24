@@ -236,6 +236,11 @@ internal sealed partial class RuvEpisode
         }
 
         RaiseEpisodeMissingOnTransition(previousStatus);
+
+        if (previousStatus != SonarrStatus)
+        {
+            _domainEvents.Add(new EpisodeSonarrStatusChangedEvent(this));
+        }
     }
 
     private void RaiseEpisodeMissingOnTransition(SonarrEpisodeStatus? previousStatus)
