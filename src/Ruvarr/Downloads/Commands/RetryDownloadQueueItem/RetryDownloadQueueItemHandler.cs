@@ -12,6 +12,8 @@ internal sealed class RetryDownloadQueueItemHandler(RuvarrDbContext dbContext)
     public async Task<RuvarrResult> Handle(RetryDownloadQueueItemCommand command, CancellationToken cancellationToken)
     {
         DownloadQueueItem? item = await dbContext.Set<DownloadQueueItem>()
+            .Include(x => x.Episode)
+                .ThenInclude(x => x.Program)
             .Where(x => x.Episode.RuvId == command.EpisodeRuvId)
             .Where(x => x.Status != DownloadQueueStatus.Complete)
             .SingleOrDefaultAsync(cancellationToken);
