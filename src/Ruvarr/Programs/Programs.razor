@@ -25,76 +25,21 @@
 <div class="filter-panel">
     <input type="text" class="filter-search" placeholder="Search programs" aria-label="Search programs" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Program filters">
-        <button class="filter-chip @(FilterState.FilterMatch != MatchFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterMatch != MatchFilter.All)"
-                type="button"
-                @onclick="ToggleMatchFilter">
-            Match <b>@(FilterState.FilterMatch switch
-            {
-                MatchFilter.Matched => "Matched",
-                MatchFilter.Unmatched => "Unmatched",
-                _ => "All"
-            })</b>
-        </button>
-        <button class="filter-chip @(FilterState.FilterMonitored != MonitoredFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterMonitored != MonitoredFilter.All)"
-                type="button"
-                @onclick="ToggleMonitored">
-            Monitored <b>@(FilterState.FilterMonitored switch
-            {
-                MonitoredFilter.Monitored => "Yes",
-                MonitoredFilter.NotMonitored => "No",
-                _ => "All"
-            })</b>
-        </button>
-        <button class="filter-chip @(FilterState.FilterMissingEpisodes != MissingEpisodesFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterMissingEpisodes != MissingEpisodesFilter.All)"
-                type="button"
-                @onclick="ToggleMissing">
-            Missing <b>@(FilterState.FilterMissingEpisodes switch
-            {
-                MissingEpisodesFilter.MissingEpisodes => "Yes",
-                MissingEpisodesFilter.NotMissingEpisodes => "No",
-                _ => "All"
-            })</b>
-        </button>
-        <button class="filter-chip @(FilterState.FilterPendingLookup != PendingLookupFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterPendingLookup != PendingLookupFilter.All)"
-                type="button"
-                @onclick="TogglePendingLookup">
-            Pending <b>@(FilterState.FilterPendingLookup switch
-            {
-                PendingLookupFilter.PendingLookup => "Yes",
-                PendingLookupFilter.NotPendingLookup => "No",
-                _ => "All"
-            })</b>
-        </button>
-        <button class="filter-chip @(FilterState.FilterForeignName != ForeignNameFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterForeignName != ForeignNameFilter.All)"
-                type="button"
-                @onclick="ToggleForeignName">
-            Foreign name <b>@(FilterState.FilterForeignName switch
-            {
-                ForeignNameFilter.HasForeignName => "Yes",
-                ForeignNameFilter.NoForeignName => "No",
-                _ => "All"
-            })</b>
-        </button>
+        <FilterSelect Label="Match" @bind-Value="FilterState.FilterMatch" @bind-Value:after="LoadProgramsAsync"
+                      Options="@([(MatchFilter.All, "All"), (MatchFilter.Matched, "Matched"), (MatchFilter.Unmatched, "Unmatched")])" />
+        <FilterSelect Label="Monitored" @bind-Value="FilterState.FilterMonitored" @bind-Value:after="LoadProgramsAsync"
+                      Options="@([(MonitoredFilter.All, "All"), (MonitoredFilter.Monitored, "Yes"), (MonitoredFilter.NotMonitored, "No")])" />
+        <FilterSelect Label="Missing" @bind-Value="FilterState.FilterMissingEpisodes" @bind-Value:after="LoadProgramsAsync"
+                      Options="@([(MissingEpisodesFilter.All, "All"), (MissingEpisodesFilter.MissingEpisodes, "Yes"), (MissingEpisodesFilter.NotMissingEpisodes, "No")])" />
+        <FilterSelect Label="Pending" @bind-Value="FilterState.FilterPendingLookup" @bind-Value:after="LoadProgramsAsync"
+                      Options="@([(PendingLookupFilter.All, "All"), (PendingLookupFilter.PendingLookup, "Yes"), (PendingLookupFilter.NotPendingLookup, "No")])" />
+        <FilterSelect Label="Foreign name" @bind-Value="FilterState.FilterForeignName" @bind-Value:after="LoadProgramsAsync"
+                      Options="@([(ForeignNameFilter.All, "All"), (ForeignNameFilter.HasForeignName, "Yes"), (ForeignNameFilter.NoForeignName, "No")])" />
     </div>
     <span class="filter-divider"></span>
     <div class="filter-group" role="group" aria-label="Episode filters">
-        <button class="filter-chip @(FilterState.FilterEpisodeMatch != EpisodeMatchFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterEpisodeMatch != EpisodeMatchFilter.All)"
-                type="button"
-                @onclick="ToggleEpisodeMatchFilter">
-            Episodes <b>@(FilterState.FilterEpisodeMatch switch
-            {
-                EpisodeMatchFilter.FullyMatched => "All matched",
-                EpisodeMatchFilter.PartiallyMatched => "Partial",
-                EpisodeMatchFilter.NoneMatched => "None",
-                _ => "All"
-            })</b>
-        </button>
+        <FilterSelect Label="Episodes" @bind-Value="FilterState.FilterEpisodeMatch" @bind-Value:after="LoadProgramsAsync"
+                      Options="@([(EpisodeMatchFilter.All, "All"), (EpisodeMatchFilter.FullyMatched, "All matched"), (EpisodeMatchFilter.PartiallyMatched, "Partial"), (EpisodeMatchFilter.NoneMatched, "None")])" />
     </div>
     <span class="filter-divider"></span>
     <select class="filter-select" @bind="FilterState.FilterChannel" @bind:after="ResetScrollPosition">
@@ -385,73 +330,6 @@ else
         }
 
         await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task ToggleMatchFilter()
-    {
-        FilterState.FilterMatch = FilterState.FilterMatch switch
-        {
-            MatchFilter.All => MatchFilter.Matched,
-            MatchFilter.Matched => MatchFilter.Unmatched,
-            _ => MatchFilter.All
-        };
-        await LoadProgramsAsync();
-    }
-
-    private async Task ToggleMonitored()
-    {
-        FilterState.FilterMonitored = FilterState.FilterMonitored switch
-        {
-            MonitoredFilter.All => MonitoredFilter.Monitored,
-            MonitoredFilter.Monitored => MonitoredFilter.NotMonitored,
-            _ => MonitoredFilter.All
-        };
-        await LoadProgramsAsync();
-    }
-
-    private async Task ToggleMissing()
-    {
-        FilterState.FilterMissingEpisodes = FilterState.FilterMissingEpisodes switch
-        {
-            MissingEpisodesFilter.All => MissingEpisodesFilter.MissingEpisodes,
-            MissingEpisodesFilter.MissingEpisodes => MissingEpisodesFilter.NotMissingEpisodes,
-            _ => MissingEpisodesFilter.All
-        };
-        await LoadProgramsAsync();
-    }
-
-    private async Task TogglePendingLookup()
-    {
-        FilterState.FilterPendingLookup = FilterState.FilterPendingLookup switch
-        {
-            PendingLookupFilter.All => PendingLookupFilter.PendingLookup,
-            PendingLookupFilter.PendingLookup => PendingLookupFilter.NotPendingLookup,
-            _ => PendingLookupFilter.All
-        };
-        await LoadProgramsAsync();
-    }
-
-    private async Task ToggleEpisodeMatchFilter()
-    {
-        FilterState.FilterEpisodeMatch = FilterState.FilterEpisodeMatch switch
-        {
-            EpisodeMatchFilter.All => EpisodeMatchFilter.FullyMatched,
-            EpisodeMatchFilter.FullyMatched => EpisodeMatchFilter.PartiallyMatched,
-            EpisodeMatchFilter.PartiallyMatched => EpisodeMatchFilter.NoneMatched,
-            _ => EpisodeMatchFilter.All
-        };
-        await LoadProgramsAsync();
-    }
-
-    private async Task ToggleForeignName()
-    {
-        FilterState.FilterForeignName = FilterState.FilterForeignName switch
-        {
-            ForeignNameFilter.All => ForeignNameFilter.HasForeignName,
-            ForeignNameFilter.HasForeignName => ForeignNameFilter.NoForeignName,
-            _ => ForeignNameFilter.All
-        };
-        await LoadProgramsAsync();
     }
 
     internal static bool MatchesSearch(string programName, string searchText) =>

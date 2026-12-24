@@ -260,4 +260,24 @@ public sealed class MoviesPageTests : BunitContext
         await base.DisposeAsyncCore();
         await _h.DisposeAsync();
     }
+
+    [Fact]
+    public void ChoosingAMatchFilterValue_QueriesOnceWithThatFilter_AndMarksTheChipActive()
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        _moviesHandler.ClearReceivedCalls();
+
+        // Act
+        cut.Find("select[aria-label='Match filter']").Change(MovieMatchFilter.Unmatched.ToString());
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            _moviesHandler.ReceivedCalls().Count().ShouldBe(1);
+            _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsMatched == false), Arg.Any<CancellationToken>());
+            cut.Find("select[aria-label='Match filter']").ParentElement!.ClassList.ShouldContain("filter-chip--active");
+        });
+    }
 }

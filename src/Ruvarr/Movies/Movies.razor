@@ -40,40 +40,12 @@
 <div class="filter-panel">
     <input type="text" class="filter-search" placeholder="Search movies" aria-label="Search movies" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Movie filters">
-        <button class="filter-chip @(FilterState.FilterMatch != MovieMatchFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterMatch != MovieMatchFilter.All)"
-                type="button"
-                @onclick="ToggleMatchFilter">
-            Match <b>@(FilterState.FilterMatch switch
-            {
-                MovieMatchFilter.Matched => "Matched",
-                MovieMatchFilter.Unmatched => "Unmatched",
-                _ => "All"
-            })</b>
-        </button>
-        <button class="filter-chip @(FilterState.FilterRadarr != RadarrStatusFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterRadarr != RadarrStatusFilter.All)"
-                type="button"
-                @onclick="ToggleRadarrFilter">
-            Radarr <b>@(FilterState.FilterRadarr switch
-            {
-                RadarrStatusFilter.Downloaded => "Downloaded",
-                RadarrStatusFilter.Missing => "Missing",
-                RadarrStatusFilter.NotTracked => "Not tracked",
-                _ => "All"
-            })</b>
-        </button>
-        <button class="filter-chip @(FilterState.FilterPending != MoviePendingFilter.All ? "filter-chip--active" : "")"
-                aria-pressed="@(FilterState.FilterPending != MoviePendingFilter.All)"
-                type="button"
-                @onclick="TogglePendingFilter">
-            Pending <b>@(FilterState.FilterPending switch
-            {
-                MoviePendingFilter.Pending => "Yes",
-                MoviePendingFilter.NotPending => "No",
-                _ => "All"
-            })</b>
-        </button>
+        <FilterSelect Label="Match" @bind-Value="FilterState.FilterMatch" @bind-Value:after="LoadAsync"
+                      Options="@([(MovieMatchFilter.All, "All"), (MovieMatchFilter.Matched, "Matched"), (MovieMatchFilter.Unmatched, "Unmatched")])" />
+        <FilterSelect Label="Radarr" @bind-Value="FilterState.FilterRadarr" @bind-Value:after="LoadAsync"
+                      Options="@([(RadarrStatusFilter.All, "All"), (RadarrStatusFilter.Downloaded, "Downloaded"), (RadarrStatusFilter.Missing, "Missing"), (RadarrStatusFilter.NotTracked, "Not tracked")])" />
+        <FilterSelect Label="Pending" @bind-Value="FilterState.FilterPending" @bind-Value:after="LoadAsync"
+                      Options="@([(MoviePendingFilter.All, "All"), (MoviePendingFilter.Pending, "Yes"), (MoviePendingFilter.NotPending, "No")])" />
     </div>
     <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
 </div>
@@ -331,40 +303,6 @@ else
 
         _dataLoaded = true;
         await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task ToggleMatchFilter()
-    {
-        FilterState.FilterMatch = FilterState.FilterMatch switch
-        {
-            MovieMatchFilter.All => MovieMatchFilter.Matched,
-            MovieMatchFilter.Matched => MovieMatchFilter.Unmatched,
-            _ => MovieMatchFilter.All
-        };
-        await LoadAsync();
-    }
-
-    private async Task ToggleRadarrFilter()
-    {
-        FilterState.FilterRadarr = FilterState.FilterRadarr switch
-        {
-            RadarrStatusFilter.All => RadarrStatusFilter.Downloaded,
-            RadarrStatusFilter.Downloaded => RadarrStatusFilter.Missing,
-            RadarrStatusFilter.Missing => RadarrStatusFilter.NotTracked,
-            _ => RadarrStatusFilter.All
-        };
-        await LoadAsync();
-    }
-
-    private async Task TogglePendingFilter()
-    {
-        FilterState.FilterPending = FilterState.FilterPending switch
-        {
-            MoviePendingFilter.All => MoviePendingFilter.Pending,
-            MoviePendingFilter.Pending => MoviePendingFilter.NotPending,
-            _ => MoviePendingFilter.All
-        };
-        await LoadAsync();
     }
 
     // The query knows which episode downloads; ActivityMonitor knows how far. Ruvarr runs one download at a time.

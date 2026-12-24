@@ -593,6 +593,30 @@
         color: var(--color-text);
     }
 
+    .filter-chip--select {
+        position: relative;
+    }
+
+    /* The select covers the whole chip, so a click anywhere opens the native list. */
+    .filter-chip--select select {
+        position: absolute;
+        inset: 0;
+        inline-size: 100%;
+        opacity: 0;
+        cursor: pointer;
+        font-size: var(--text-md);
+    }
+
+    .filter-chip--select select option {
+        background-color: var(--color-surface-raised);
+        color: var(--color-text);
+    }
+
+    .filter-chip--select:has(select:focus-visible) {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 1px;
+    }
+
     .filter-chip::after {
         content: "▾" / "";
         font-size: var(--text-xs);
