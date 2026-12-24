@@ -71,12 +71,12 @@ internal sealed class TmdbMovieLookupJob(
             ? await SearchAsync(foreignName!, episode, requireIcelandicEvidence: false, cancellationToken)
             : await SearchAsync(program.Name, episode, requireIcelandicEvidence: false, cancellationToken);
 
-        if (searchForeignFirst && outcome.Status == SearchStatus.NoMatch)
+        if (searchForeignFirst && outcome is NoMatch)
         {
             outcome = await SearchAsync(program.Name, episode, requireIcelandicEvidence: true, cancellationToken);
         }
 
-        if (outcome.Match is not { ReleaseDate: DateTime releaseDate } match)
+        if (outcome is not Matched { Movie: { ReleaseDate: DateTime releaseDate } match })
         {
             await ScheduleLookupAsync(program, cancellationToken);
             return;
@@ -98,14 +98,13 @@ internal sealed class TmdbMovieLookupJob(
         }
     }
 
-    private enum SearchStatus
-    {
-        Failed,
-        NoMatch,
-        Matched,
-    }
+    private closed record class SearchOutcome;
 
-    private readonly record struct SearchOutcome(SearchStatus Status, Movie? Match = null);
+    private sealed record Failed : SearchOutcome;
+
+    private sealed record NoMatch : SearchOutcome;
+
+    private sealed record Matched(Movie Movie) : SearchOutcome;
 
     private async Task<SearchOutcome> SearchAsync(
         string searchText, RuvEpisode episode, bool requireIcelandicEvidence, CancellationToken cancellationToken)
@@ -115,7 +114,7 @@ internal sealed class TmdbMovieLookupJob(
 
         if (result?.Results is null)
         {
-            return new SearchOutcome(SearchStatus.Failed);
+            return new Failed();
         }
 
         List<int> sameTitleIds = await FindSameTitleIdsAsync(result.Results, searchText, requireIcelandicEvidence, cancellationToken);
@@ -132,7 +131,7 @@ internal sealed class TmdbMovieLookupJob(
             {
                 // Dropping the failed result could leave a single survivor and match it by elimination, which is a guess.
                 logger.LogWarning(ex, "TMDB details for movie {TmdbId} failed; rescheduling the lookup for '{Name}'", id, searchText);
-                return new SearchOutcome(SearchStatus.Failed);
+                return new Failed();
             }
 
             if (details is not null && episode.IsWithinRuntimeWindow(details.Runtime))
@@ -146,10 +145,10 @@ internal sealed class TmdbMovieLookupJob(
             logger.LogDebug(
                 "{Count} same-title TMDB result(s) for '{Name}' are within the runtime window of {Minutes} min",
                 inWindow.Count, searchText, episode.Duration.TotalMinutes);
-            return new SearchOutcome(SearchStatus.NoMatch);
+            return new NoMatch();
         }
 
-        return new SearchOutcome(SearchStatus.Matched, match);
+        return new Matched(match);
     }
 
     private async Task RefreshRadarrStatusAsync(TmdbMovie movie, CancellationToken cancellationToken)

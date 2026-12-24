@@ -106,12 +106,25 @@ public sealed class RuvNameFallback : IDisposable
     }
 
     [Fact]
-    public async Task DoesNotMatch_AndReschedules_WhenTheNameResultOnlyHasAnEqualTitle()
+    public async Task DoesNotMatch_AndReschedules_WhenTheSingleNameResultOnlyHasAnEqualTitle()
     {
         await AddCandidateAsync(Strand);
         Search(Strand);
-        Search(Name, Hit(1, Name, "Days", "en"), Hit(2, Name, Name, "en"));
+        Search(Name, Hit(1, Name, "Days", "en"));
         Details(1);
+
+        RuvProgram program = await RunAsync();
+
+        program.Movie.ShouldBeNull();
+        program.NextLookup.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task DoesNotMatch_AndReschedules_WhenTheSingleNameResultHasAnEqualOriginalTitleInAnotherLanguage()
+    {
+        await AddCandidateAsync(Strand);
+        Search(Strand);
+        Search(Name, Hit(2, "Days", Name, "en"));
         Details(2);
 
         RuvProgram program = await RunAsync();
@@ -185,6 +198,7 @@ public sealed class RuvNameFallback : IDisposable
         RuvProgram program = await RunAsync();
 
         program.Movie!.TmdbId.ShouldBe(9);
+        await _tmdb.Received(1).SearchMovieAsync(Name, Arg.Any<CancellationToken>());
     }
 
     [Fact]
