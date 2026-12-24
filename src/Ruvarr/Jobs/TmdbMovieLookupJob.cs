@@ -67,14 +67,37 @@ internal sealed class TmdbMovieLookupJob(
         bool searchForeignFirst = !string.IsNullOrEmpty(foreignName)
             && !string.Equals(foreignName, program.Name.Trim(), StringComparison.Ordinal);
 
-        SearchOutcome outcome = searchForeignFirst
-            ? await SearchAsync(foreignName!, episode, requireIcelandicEvidence: false, cancellationToken)
-            : await SearchAsync(program.Name, episode, requireIcelandicEvidence: false, cancellationToken);
-
-        if (searchForeignFirst && outcome is NoMatch)
+        SearchOutcome outcome;
+        try
         {
-            outcome = await SearchAsync(program.Name, episode, requireIcelandicEvidence: true, cancellationToken);
+            outcome = searchForeignFirst
+                ? await SearchAsync(foreignName!, episode, requireIcelandicEvidence: false, cancellationToken)
+                : await SearchAsync(program.Name, episode, requireIcelandicEvidence: false, cancellationToken);
+
+            if (searchForeignFirst && outcome is NoMatch)
+            {
+                outcome = await SearchAsync(program.Name, episode, requireIcelandicEvidence: true, cancellationToken);
+            }
         }
+#pragma warning disable S2139 // The rethrow is required so JobExecutionListener records the failure for the dashboard.
+        catch (Exception ex) when (
+            (ex is APIException and not TMDbAuthenticationException)
+            || ex is GeneralHttpException
+            || ex is HttpRequestException
+            // TMDbLib's own HttpClient reports a timeout as a cancellation while the job token is still live.
+            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // An invalid key fails every program alike, so it is left alone and retried as soon as the key is corrected.
+            program.PostponeLookup();
+            await dbContext.SaveChangesAsync(cancellationToken);
+            logger.LogWarning(
+                ex,
+                "TMDB lookup for '{Program}' failed; postponed to {Timestamp}",
+                program.Name,
+                program.NextLookup?.ToString("yyyy-MM-dd - HH:mm", CultureInfo.InvariantCulture));
+            throw;
+        }
+#pragma warning restore S2139
 
         if (outcome is not Matched { Movie: { ReleaseDate: DateTime releaseDate } match })
         {
