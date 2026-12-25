@@ -1,18 +1,18 @@
 @using System.Reflection
 @using System.Text.RegularExpressions
 
-@if (_sha is { } sha)
+@if (_build is { Sha: { } sha } build)
 {
     <a class="build-version"
        href="https://github.com/karirafn/ruvarr/commit/@sha"
        target="_blank"
        rel="noopener noreferrer"
-       title="Build @sha, view commit on GitHub"
-       aria-label="Build @sha, view commit on GitHub">@sha[..7]</a>
+       title="Version @build.Version, commit @sha, view on GitHub"
+       aria-label="Version @build.Version, commit @sha, view on GitHub">@build.Version</a>
 }
-else
+else if (_build is { } plain)
 {
-    <span class="build-version">dev</span>
+    <span class="build-version">@plain.Version</span>
 }
 
 @code {
@@ -21,23 +21,31 @@ else
 
     private static readonly Regex ShaPattern = new("^[0-9a-f]{7,40}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    private string? _sha;
+    private Build? _build;
 
     [Parameter]
     public string? InformationalVersion { get; set; }
 
-    protected override void OnParametersSet() => _sha = Parse(InformationalVersion ?? DefaultInformationalVersion);
+    protected override void OnParametersSet() => _build = Parse(InformationalVersion ?? DefaultInformationalVersion);
 
-    // The SDK appends SourceRevisionId to InformationalVersion as "+<sha>"; anything else means no real build SHA.
-    internal static string? Parse(string? informationalVersion)
+    internal sealed record Build(string Version, string? Sha);
+
+    // The SDK writes InformationalVersion as "<Version>+<SourceRevisionId>"; a suffix that is not a commit SHA links nowhere.
+    internal static Build? Parse(string? informationalVersion)
     {
-        int plus = informationalVersion?.IndexOf('+') ?? -1;
-        if (plus < 0)
+        if (informationalVersion is null)
         {
             return null;
         }
 
-        string candidate = informationalVersion![(plus + 1)..].ToLowerInvariant();
-        return ShaPattern.IsMatch(candidate) ? candidate : null;
+        int plus = informationalVersion.IndexOf('+');
+        if (plus < 0)
+        {
+            return new Build(informationalVersion, null);
+        }
+
+        string version = informationalVersion[..plus];
+        string candidate = informationalVersion[(plus + 1)..].ToLowerInvariant();
+        return new Build(version, ShaPattern.IsMatch(candidate) ? candidate : null);
     }
 }
