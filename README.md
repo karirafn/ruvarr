@@ -86,9 +86,9 @@ The app will be available at `http://localhost:8080`.
 1. Copy `unraid/ruvarr.xml` to `/boot/config/plugins/dockerMan/templates-user/my-ruvarr.xml`.
 2. Docker tab → Add Container → Template `ruvarr` → Apply.
 3. For updates, either use the Docker tab's "check for updates" or install the "Auto Update Applications" plugin from Apps.
-4. To pin a specific build, change the Repository tag from `main` to a commit SHA. A SHA tag exists for every published image. A SHA tag names the code version, not an exact image: it can be rebuilt on newer base packages by the weekly rebuild. To get an exact image, pin the digest instead: `ghcr.io/karirafn/ruvarr@sha256:<digest>`.
+4. To pin a specific build, change the Repository tag from `main` to a version, such as `ghcr.io/karirafn/ruvarr:2026.12.24`. Every published image gets a version tag, and a version tag names exactly one image: it is never moved or rebuilt. The app shows its version at the bottom of the menu, linked to the commit it was built from.
 
-`ghcr.io/karirafn/ruvarr:main` is published nightly at 00:00 UTC, and only when files that go into the image changed. It is also rebuilt without the build cache every Sunday at 01:00 UTC, so security updates to the .NET base image and FFmpeg arrive without a code change. Running the "nightly-image" workflow from the Actions tab (`workflow_dispatch`) publishes subject to the same change check, unless the `refresh_base` input is on, which forces a rebuild without the cache.
+`ghcr.io/karirafn/ruvarr:main` is published nightly at 00:00 UTC, and only when files that go into the image changed. It is also rebuilt without the build cache every Sunday at 01:00 UTC, so security updates to the .NET base image and FFmpeg arrive without a code change. Running the "nightly-image" workflow from the Actions tab (`workflow_dispatch`) publishes subject to the same change check, unless the `refresh_base` input is on, which forces a rebuild without the cache. Each published image is versioned by its UTC build date (`2026.12.24`). When an image for that date already exists, the next one that day gets a counter: `2026.12.24.2`, then `2026.12.24.3`, and so on. The version is also the image's `org.opencontainers.image.version` label, and the commit is its `org.opencontainers.image.revision` label.
 
 ## Configuration
 
@@ -117,7 +117,7 @@ To restore a backup after a failed migration:
 1. Stop the container.
 2. Replace `data/ruvarr.db` with the backup file, renamed to `ruvarr.db`.
 3. Delete `data/ruvarr.db-wal` and `data/ruvarr.db-shm` if they exist.
-4. Start the image built from a commit before the failed migration, by its commit SHA tag (`ghcr.io/karirafn/ruvarr:<commit sha>`). Starting the same image again would apply the migration again.
+4. Start an image whose version was published before the failed migration, by its version tag (`ghcr.io/karirafn/ruvarr:<version>`). Starting the same image again would apply the migration again. Images published before versioning by date have only commit SHA tags (`ghcr.io/karirafn/ruvarr:<commit sha>`); start one of those to go back further.
 
 ## Tests
 

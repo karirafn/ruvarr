@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <UserSecretsId>b1e7724b-8ae0-48bc-be48-bf7f39922201</UserSecretsId>
+    <!-- Published images pass the build date as Version; any other build shows this. -->
+    <Version>0.0.0-dev</Version>
   </PropertyGroup>
 
   <ItemGroup>

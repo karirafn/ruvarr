@@ -6,10 +6,12 @@ COPY src/Ruvarr/Ruvarr.csproj src/Ruvarr/
 RUN dotnet restore src/Ruvarr/Ruvarr.csproj
 
 COPY src/ src/
-# The SDK writes SourceRevisionId into InformationalVersion, which the UI shows as the build version.
+# The SDK writes Version and SourceRevisionId into InformationalVersion as "<version>+<sha>", which the UI shows.
 # .git/ is in .dockerignore, so the build cannot read the commit itself and needs it passed in.
+# An empty -p:Version= fails the build (MSB4044), so Version is passed only when set; otherwise the csproj default applies.
 ARG GIT_SHA
-RUN dotnet publish src/Ruvarr -c Release -o /app/publish -p:SourceRevisionId=$GIT_SHA
+ARG VERSION
+RUN dotnet publish src/Ruvarr -c Release -o /app/publish -p:SourceRevisionId=$GIT_SHA ${VERSION:+-p:Version=$VERSION}
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl && rm -rf /var/lib/apt/lists/*
