@@ -1,9 +1,11 @@
 name: nightly-image
 
 on:
+  # GitHub delays scheduled runs, most at the start of an hour, so these start at minute 17
+  # and early enough that the image is published before the server's 03:00 UTC update.
   schedule:
-    - cron: '0 0 * * *'
-    - cron: '0 1 * * 0'
+    - cron: '17 20 * * *'
+    - cron: '17 21 * * 6'
   workflow_dispatch:
     inputs:
       refresh_base:
@@ -25,7 +27,7 @@ jobs:
 
     env:
       # Must match the weekly cron line above; github.event.schedule holds the line that started the run.
-      REFRESH_BASE: ${{ github.event.schedule == '0 1 * * 0' || inputs.refresh_base == true }}
+      REFRESH_BASE: ${{ github.event.schedule == '17 21 * * 6' || inputs.refresh_base == true }}
 
     permissions:
       contents: read
