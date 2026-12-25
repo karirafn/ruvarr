@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using Ruvarr;
+using Ruvarr.Contracts;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
@@ -48,7 +49,9 @@ RuvarrSettings settings = new(
     SonarrBaseAddress: "http://127.0.0.1:1",
     SonarrApiKey: "seed-sonarr-key",
     TvdbApiKey: "seed-tvdb-key",
-    TmdbApiKey: "seed-tmdb-key");
+    TmdbApiKey: "seed-tmdb-key",
+    RadarrBaseAddress: "http://127.0.0.1:1",
+    RadarrApiKey: "seed-radarr-key");
 await File.WriteAllTextAsync(
     settingsPath,
     JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
@@ -98,14 +101,51 @@ foreach ((int id, string name, string? foreign, int count) in programs)
     }
 }
 
+(int Id, string Name, int Year, int TmdbId, RadarrMovieStatus Status)[] movies =
+[
+    (1006, "Bíódagar", 1994, 9001, RadarrMovieStatus.Downloaded),
+    (1007, "Djúpið", 2012, 9002, RadarrMovieStatus.Missing),
+];
+
+List<RuvEpisode> movieEpisodes = [];
+foreach ((int id, string name, int year, int tmdbId, RadarrMovieStatus status) in movies)
+{
+    RuvProgram program = new RuvProgramBuilder()
+        .WithRuvId(id)
+        .WithChannel("RÚV")
+        .WithName(name)
+        .WithMultipleEpisodes(false)
+        .WithMovieCandidate()
+        .WithSlug($"seed-{id}")
+        .WithDescription($"Sample movie {name} for visual review.")
+        .Build();
+    TmdbMovie movie = new TmdbMovieBuilder().WithId(tmdbId).WithName(name).WithYear(year).Build();
+    program.MatchTmdb(movie);
+    movie.UpdateRadarrStatus(RadarrMovieLookup.Held(status));
+    db.Add(program);
+
+    RuvEpisode episode = new RuvEpisodeBuilder()
+        .WithProgram(program)
+        .WithRuvId($"{id}01")
+        .WithTitle(name)
+        .WithDescription($"Movie {name}.")
+        .WithFirstRun(now.AddDays(-1))
+        .Build();
+    movieEpisodes.Add(episode);
+}
+
 db.AddRange(episodes);
+db.AddRange(movieEpisodes);
 
 db.AddRange(
     new DownloadQueueItemBuilder().WithEpisode(episodes[0]).Downloaded().Build(),
     new DownloadQueueItemBuilder().WithEpisode(episodes[2]).Failed("Seeded failure: stream unavailable").Build(),
     new DownloadQueueItemBuilder().WithEpisode(episodes[4]).Exhausted().Build(),
-    new DownloadQueueItemBuilder().WithEpisode(episodes[6]).Interrupted().Build());
+    new DownloadQueueItemBuilder().WithEpisode(episodes[6]).Interrupted().Build(),
+    new DownloadQueueItemBuilder().WithEpisode(movieEpisodes[0]).Downloaded().Build());
 
 await db.SaveChangesAsync();
-await Console.Out.WriteLineAsync($"Seeded {programs.Length} programs and {episodes.Count} episodes into {dbPath}");
+await Console.Out.WriteLineAsync($"Seeded {programs.Length + movies.Length} programs and {episodes.Count + movieEpisodes.Count} episodes into {dbPath}");
+await Console.Out.WriteLineAsync(
+    $"Seeded movie programs: {string.Join(", ", movies.Select(m => m.Id))} (open /program/<id>)");
 return 0;
