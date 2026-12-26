@@ -51,6 +51,14 @@ internal sealed class DownloadQueueItem
 
     public DateTime? TakerRedownloadQueuedAt { get; private set; }
 
+    // Seconds RÚV's stream ran beyond its listed length; null when the playlist couldn't be read or trimming never ran.
+    public double? Surplus { get; private set; }
+
+    // Seconds removed from each end of the file: 0 when trimming ran and cut nothing, null when it never ran.
+    public double? StartCut { get; private set; }
+
+    public double? EndCut { get; private set; }
+
     // A program that holds a TMDB match is in the movie pipeline whatever its candidacy (ADR 0019).
     public DownloadKind Kind => Episode.Program.Movie is null ? DownloadKind.Episode : DownloadKind.Movie;
 
@@ -96,6 +104,16 @@ internal sealed class DownloadQueueItem
 
         Status = DownloadQueueStatus.Downloading;
         _domainEvents.Add(new DownloadStartedEvent(this));
+    }
+
+    public void RecordTrim(double? surplus, double startCut, double endCut)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(startCut);
+        ArgumentOutOfRangeException.ThrowIfNegative(endCut);
+
+        Surplus = surplus;
+        StartCut = startCut;
+        EndCut = endCut;
     }
 
     public void MarkImportRequested() => MarkImportRequested([]);

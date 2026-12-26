@@ -139,6 +139,9 @@ internal sealed class DownloadQueueProcessor(
                 }
             }
 
+            // After embedding, so the cut shortens the subtitles along with the picture and sound.
+            await TrimLeftoversAsync(item, incompletePath, cancellationToken);
+
             try
             {
                 completedPath = DownloadFileStore.MoveToCompleted(settings, kind, fileName);
@@ -178,5 +181,60 @@ internal sealed class DownloadQueueProcessor(
 
         item.MarkDownloaded();
         await dbContext.SaveChangesAsync(outcomeWrite);
+    }
+
+    private async Task TrimLeftoversAsync(DownloadQueueItem item, string incompletePath, CancellationToken cancellationToken)
+    {
+        string episode = item.Episode.ToString();
+        double listedSeconds = item.Episode.Duration.TotalSeconds;
+        double? streamSeconds = await streamInspector.ReadStreamDurationAsync(item.Episode.Uri, cancellationToken);
+
+        TrimDecision gate = TrimRule.Gate(listedSeconds, streamSeconds);
+        if (gate.SkipReason is { } gateReason)
+        {
+            logger.LogInformation(
+                "Not trimming {Episode}: surplus {Surplus}s, {Reason}",
+                episode, gate.Surplus, gateReason);
+            item.RecordTrim(gate.Surplus, 0, 0);
+            return;
+        }
+
+        try
+        {
+            EdgeMeasurements measurements = await ffmpeg.MeasureEdgesAsync(incompletePath, cancellationToken);
+            TrimDecision decision = TrimRule.Decide(listedSeconds, streamSeconds, measurements);
+            if (!decision.CutsAnything)
+            {
+                logger.LogInformation(
+                    "Not trimming {Episode}: surplus {Surplus}s, {Reason}",
+                    episode, decision.Surplus, decision.SkipReason);
+                item.RecordTrim(decision.Surplus, 0, 0);
+                return;
+            }
+
+            TrimOutcome outcome = await ffmpeg.TrimAsync(
+                incompletePath, decision.StartCut ?? 0, decision.EndCut ?? 0, cancellationToken);
+
+            if (outcome is TrimOutcome.Trimmed trimmed)
+            {
+                logger.LogInformation(
+                    "Trimmed {Episode}: surplus {Surplus}s, cut {StartCut}s from the start and {EndCut}s from the end",
+                    episode, decision.Surplus, trimmed.StartCut, trimmed.EndCut);
+                item.RecordTrim(decision.Surplus, trimmed.StartCut, trimmed.EndCut);
+                return;
+            }
+
+            logger.LogWarning(
+                "Could not trim {Episode} (surplus {Surplus}s, start cut {StartCut}s, end cut {EndCut}s): {Reason}. Continuing untrimmed",
+                episode, decision.Surplus, decision.StartCut, decision.EndCut, ((TrimOutcome.Untrimmed)outcome).Reason);
+            item.RecordTrim(decision.Surplus, 0, 0);
+        }
+#pragma warning disable CA1031 // An untrimmed file is still worth importing
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(ex, "Trimming failed for {Episode} (surplus {Surplus}s). Continuing untrimmed", episode, gate.Surplus);
+            item.RecordTrim(gate.Surplus, 0, 0);
+        }
     }
 }
