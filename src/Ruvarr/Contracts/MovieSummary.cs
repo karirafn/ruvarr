@@ -11,4 +11,6 @@ public sealed record MovieSummary(
     int? TmdbMovieId,
     DateTime? NextLookup,
     RadarrMovieStatus? RadarrStatus,
-    LibraryStatusView? LibraryStatus);
+    LibraryStatusView? LibraryStatus,
+    string Channel,
+    Uri? RuvUrl);

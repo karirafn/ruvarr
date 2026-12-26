@@ -12,10 +12,14 @@
 @using Ruvarr.Movies.Filters
 @using Ruvarr.Movies.Queries.GetMovies
 @using Ruvarr.Programs.Components
+@using Ruvarr.ProgramRefreshQueue.Notifiers
+@using Ruvarr.Programs.Commands.RefreshProgram
 @using Ruvarr.Programs.Events
+@using Ruvarr.Programs.Filters
 @using Ruvarr.Settings
 @inject IServiceScopeFactory ScopeFactory
 @inject IDomainEventBroadcaster Broadcaster
+@inject ProgramRefreshNotifier RefreshNotifier
 @inject MoviesFilterState FilterState
 @inject ISettingsStore SettingsStore
 @inject ActivityMonitor Activity
@@ -38,6 +42,7 @@
     </div>
 }
 
+@{ int moreCount = FilterState.ActiveMoreFilterCount; bool moreActive = moreCount > 0; }
 <div class="filter-panel">
     <input type="text" class="filter-search" placeholder="Search movies" aria-label="Search movies" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Movie filters">
@@ -49,8 +54,20 @@
                       Options="@([(LibraryStatusFilter.All, "All"), (LibraryStatusFilter.InLibrary, "In library"), (LibraryStatusFilter.Downloading, "Downloading"), (LibraryStatusFilter.Failed, "Failed"), (LibraryStatusFilter.Missing, "Missing"), (LibraryStatusFilter.NotTracked, "Not tracked")])" />
         <FilterSelect Label="Pending" @bind-Value="FilterState.FilterPending" @bind-Value:after="LoadAsync"
                       Options="@([(MoviePendingFilter.All, "All"), (MoviePendingFilter.Pending, "Yes"), (MoviePendingFilter.NotPending, "No")])" />
+        <button type="button" class="filter-chip filter-toggle @(moreActive ? "filter-chip--active" : "")" aria-expanded="@(_moreFiltersOpen ? "true" : "false")" aria-controls="movies-more-filters" @onclick="() => _moreFiltersOpen = !_moreFiltersOpen">More filters @if (moreCount > 0) { <b>@moreCount</b> }</button>
     </div>
     <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
+    <div id="movies-more-filters" class="filter-more" role="group" aria-label="More filters" hidden="@(!_moreFiltersOpen)">
+        <FilterSelect Label="Foreign name" @bind-Value="FilterState.FilterForeignName" @bind-Value:after="LoadAsync"
+                      Options="@([(ForeignNameFilter.All, "All"), (ForeignNameFilter.HasForeignName, "Yes"), (ForeignNameFilter.NoForeignName, "No")])" />
+        <select class="filter-select" aria-label="Channel filter" @bind="FilterState.FilterChannel" @bind:after="ResetScrollPosition">
+            <option value="">All channels</option>
+            @foreach (string channel in _channels)
+            {
+                <option value="@channel">@channel</option>
+            }
+        </select>
+    </div>
 </div>
 
 @if (_movies is null)
@@ -61,7 +78,8 @@ else
 {
     bool radarrConfigured = SettingsStore.Current.IsRadarrConfigured;
     List<MovieSummary> visible = [.. _movies
-        .Where(m => !FilterState.HasSearchText || MatchesSearch(m, FilterState.SearchText))];
+        .Where(m => !FilterState.HasSearchText || MatchesSearch(m, FilterState.SearchText))
+        .Where(m => string.IsNullOrEmpty(FilterState.FilterChannel) || m.Channel == FilterState.FilterChannel)];
 
     if (visible.Count == 0)
     {
@@ -108,7 +126,14 @@ else
                             <td role="cell" class="list-match" data-label="TMDB">
                                 @if (movie.TmdbTitle is not null)
                                 {
-                                    @FormatTmdb(movie)
+                                    if (movie.TmdbMovieId is { } tmdbId)
+                                    {
+                                        <a class="series-link" href="https://www.themoviedb.org/movie/@tmdbId" target="_blank" rel="noopener noreferrer" title="View on TMDB">@FormatTmdb(movie)</a>
+                                    }
+                                    else
+                                    {
+                                        @FormatTmdb(movie)
+                                    }
                                 }
                                 else if (movie.NextLookup is { } next)
                                 {
@@ -123,25 +148,67 @@ else
                             @{ LibraryStatusView? status = radarrConfigured ? WithPercent(movie.LibraryStatus) : null; }
                             <td role="cell" class="list-table__status movies-status" data-label="Status"><LibraryStatusBadge Status="status" /></td>
                             <td role="cell" class="list-actions">
-                                @if (movie.TmdbTitle is null)
-                                {
-                                    <button type="button" class="icon-button" title="Match movie" aria-label="Match movie" @onclick="() => OpenMatchDialog(movie)">
+                                <div class="row-actions">
+                                    @if (radarrConfigured && movie is { TmdbMovieId: not null, RadarrStatus: RadarrMovieStatus.NotTracked })
+                                    {
+                                        <button type="button" class="icon-button icon-button--add" title="Add to Radarr" aria-label="Add to Radarr" @onclick="() => OpenAddToRadarrDialog(movie)">
+                                            <BrandIcon Type="BrandIconType.Radarr" Class="icon" />
+                                            <Icon Type="IconType.Plus" Class="icon-button__plus" />
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="icon-button row-action-slot--empty" aria-hidden="true">
+                                            <BrandIcon Type="BrandIconType.Radarr" Class="icon" />
+                                        </span>
+                                    }
+                                    @if (status is { RetryEpisodeRuvId: { } retryEpisode })
+                                    {
+                                        <button type="button" class="icon-button" title="Retry download" aria-label="Retry download" @onclick="() => RetryAsync(retryEpisode)">
+                                            <Icon Type="IconType.Download" Class="icon" />
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="icon-button row-action-slot--empty" aria-hidden="true">
+                                            <Icon Type="IconType.Download" Class="icon" />
+                                        </span>
+                                    }
+                                    @{ string matchLabel = movie.TmdbTitle is null ? "Match movie" : "Fix Match"; }
+                                    <button type="button" class="icon-button" title="@matchLabel" aria-label="@matchLabel" @onclick="() => OpenMatchDialog(movie)">
                                         <Icon Type="IconType.Link" Class="icon" />
                                     </button>
-                                }
-                                @if (radarrConfigured && movie is { TmdbMovieId: not null, RadarrStatus: RadarrMovieStatus.NotTracked })
-                                {
-                                    <button type="button" class="icon-button icon-button--add" title="Add to Radarr" aria-label="Add to Radarr" @onclick="() => OpenAddToRadarrDialog(movie)">
-                                        <BrandIcon Type="BrandIconType.Radarr" Class="icon" />
-                                        <Icon Type="IconType.Plus" Class="icon-button__plus" />
-                                    </button>
-                                }
-                                @if (status is { RetryEpisodeRuvId: { } retryEpisode })
-                                {
-                                    <button type="button" class="icon-button" title="Retry" aria-label="Retry" @onclick="() => RetryAsync(retryEpisode)">
-                                        <Icon Type="IconType.Refresh" Class="icon" />
-                                    </button>
-                                }
+                                    @if (movie.RuvUrl is not null)
+                                    {
+                                        <a class="icon-button" data-brand="ruv" href="@movie.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
+                                            <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="icon-button row-action-slot--empty" aria-hidden="true">
+                                            <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+                                        </span>
+                                    }
+                                    @if (_refreshQueue.TryGetValue(movie.ProgramRuvId, out ProgramRefreshStatus refreshStatus) && refreshStatus == ProgramRefreshStatus.Processing)
+                                    {
+                                        <span class="icon-button" title="Refreshing">
+                                            <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Refreshing" />
+                                        </span>
+                                    }
+                                    else if (_refreshQueue.ContainsKey(movie.ProgramRuvId) || _pendingRefresh.Contains(movie.ProgramRuvId))
+                                    {
+                                        <span class="icon-button" title="Queued for refresh">
+                                            <Icon Type="IconType.Clock" Class="icon" AriaLabel="Pending" />
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="icon-button" @onclick="() => RefreshProgram(movie.ProgramRuvId)" title="Refresh" aria-label="Refresh">
+                                            <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Refresh" />
+                                        </button>
+                                    }
+                                </div>
                             </td>
                         </tr>
                     </Virtualize>
@@ -159,12 +226,19 @@ else
     private bool _shouldRestoreScroll;
     private bool _dataLoaded;
     private int? _percent;
+    private bool _moreFiltersOpen;
+    private List<string> _channels = [];
+    private readonly HashSet<int> _pendingRefresh = [];
+    private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
 
     protected override Task OnInitializedAsync()
     {
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
         _percent = Activity.Current.DownloadPercent;
+        // Every subscription is made before the first load starts, so an event published right after it is not missed.
         _ = WatchActivityAsync();
+        _ = WatchRefreshQueueAsync();
+        _ = ReloadOnAsync(Broadcaster.Subscribe<ProgramCreatedEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadCompletedEvent>(_cts.Token));
@@ -211,6 +285,37 @@ else
         {
             // Page left
         }
+    }
+
+    private async Task WatchRefreshQueueAsync()
+    {
+        try
+        {
+            await foreach (QueueChangedEvent<ProgramRefreshQueueItemSummary> _ in Broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(_cts.Token))
+            {
+                _refreshQueue = RefreshNotifier.Items.ToDictionary(x => x.RuvId, x => x.Status);
+                foreach (int ruvId in _pendingRefresh.Where(id => _refreshQueue.ContainsKey(id)).ToList())
+                {
+                    _pendingRefresh.Remove(ruvId);
+                }
+
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task RefreshProgram(int ruvId)
+    {
+        _pendingRefresh.Add(ruvId);
+        await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider
+            .GetRequiredService<IRequestHandler<RefreshProgramCommand>>()
+            .Handle(new RefreshProgramCommand(ruvId), _cts.Token);
     }
 
     private readonly ReloadThrottle _statusReload = new();
@@ -293,6 +398,12 @@ else
                 MovieTypeFilter.Films => true,
                 MovieTypeFilter.Documentaries => false,
                 _ => null
+            },
+            FilterState.FilterForeignName switch
+            {
+                ForeignNameFilter.HasForeignName => true,
+                ForeignNameFilter.NoForeignName => false,
+                _ => null
             });
 
         await using (AsyncServiceScope scope = ScopeFactory.CreateAsyncScope())
@@ -304,6 +415,12 @@ else
         }
 
         _dataLoaded = true;
+        _channels = [.. _movies.Select(m => m.Channel).Distinct().Order()];
+        if (!string.IsNullOrEmpty(FilterState.FilterChannel) && !_channels.Contains(FilterState.FilterChannel))
+        {
+            FilterState.FilterChannel = string.Empty;
+        }
+
         await InvokeAsync(StateHasChanged);
     }
 
@@ -320,7 +437,7 @@ else
         }
 
         await _matchProgramDialog.OpenAsync(
-            movie.ProgramRuvId, null, movie.ProgramName, false,
+            movie.ProgramRuvId, null, movie.ProgramName, movie.TmdbTitle is not null,
             TmdbMatchInput.For(movie.ProgramName, movie.ForeignName, movie.RuntimeMinutes, movie.TmdbMovieId));
     }
 
@@ -355,7 +472,11 @@ else
 
     internal static string? FormatSecondaryLine(MovieSummary movie)
     {
-        string?[] parts = [movie.ForeignName, movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null];
+        string? foreign = string.IsNullOrWhiteSpace(movie.ForeignName)
+            || string.Equals(movie.ForeignName.ToNfc(), movie.ProgramName.ToNfc(), StringComparison.OrdinalIgnoreCase)
+                ? null
+                : movie.ForeignName;
+        string?[] parts = [foreign, movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null];
         string joined = string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
         return joined.Length == 0 ? null : joined;
     }

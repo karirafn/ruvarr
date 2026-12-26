@@ -9,7 +9,7 @@ namespace Ruvarr.UnitTests.Movies;
 public sealed class MoviesPageHelpersTests
 {
     private static MovieSummary Movie(string? foreign = "Home Alone", int? runtime = 98, string? tmdb = "Home Alone", int? year = 1990) =>
-        new(1, "Aleinn heima", foreign, runtime, null, tmdb, year, tmdb is null ? null : 771, null, null, null);
+        new(1, "Aleinn heima", foreign, runtime, null, tmdb, year, tmdb is null ? null : 771, null, null, null, "RÚV", null);
 
     [Fact]
     public void FormatsTheTmdbTitleWithItsYear() => MoviesPage.FormatTmdb(Movie()).ShouldBe("Home Alone (1990)");
