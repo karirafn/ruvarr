@@ -35,6 +35,13 @@ internal static partial class StringExtensions
     internal static string ToNfc(this string input) =>
         input.IsNormalized(NormalizationForm.FormC) ? input : input.Normalize(NormalizationForm.FormC);
 
+    // A foreign name that only repeats the RÚV name, ignoring case, adds nothing beside it.
+    internal static string? VisibleForeignName(this string? foreignName, string ruvName) =>
+        string.IsNullOrWhiteSpace(foreignName)
+        || string.Equals(foreignName.ToNfc(), ruvName.ToNfc(), StringComparison.OrdinalIgnoreCase)
+            ? null
+            : foreignName;
+
     internal static bool EqualsSanitized(this string a, string b) => a.Sanitized()
         .Equals(b.Sanitized(), StringComparison.OrdinalIgnoreCase);
 

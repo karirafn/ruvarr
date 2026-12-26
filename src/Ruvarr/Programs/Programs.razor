@@ -411,10 +411,7 @@ else
         || (program.SeriesName?.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase) ?? false);
 
     internal static string? VisibleForeignName(ProgramSummary program) =>
-        string.IsNullOrWhiteSpace(program.ForeignName)
-        || string.Equals(program.ForeignName.ToNfc(), program.ProgramName.ToNfc(), StringComparison.OrdinalIgnoreCase)
-            ? null
-            : program.ForeignName;
+        program.ForeignName.VisibleForeignName(program.ProgramName);
 
     internal static bool CanAddToSonarr(ProgramSummary program) =>
         !program.IsMovie && program.TvdbSeriesId is not null && !program.IsMonitored;
