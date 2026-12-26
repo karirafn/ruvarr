@@ -44,7 +44,7 @@ public sealed class DashboardTests : DashboardSectionTestBase
     {
         // Arrange
         _needs.Handle(Arg.Any<GetNeedsAttentionQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new NeedsAttentionList([new UnmatchedEpisodesItem(1, "Konráð og Baldur", 2)]));
+            .Returns(new NeedsAttentionList([new UnmatchedEpisodesItem(1, "Konráð og Baldur", 2, null)]));
 
         // Act
         IRenderedComponent<Ruvarr.Dashboard.Components.Dashboard> cut = Render<Ruvarr.Dashboard.Components.Dashboard>();

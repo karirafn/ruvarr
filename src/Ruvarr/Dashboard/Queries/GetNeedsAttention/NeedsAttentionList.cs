@@ -49,17 +49,17 @@ public sealed record RadarrFolderCheckFailingItem(RadarrFolderCheckResult Check)
     public override bool IsFailing => true;
 }
 
-public sealed record DownloadExhaustedItem(string EpisodeRuvId, string EpisodeName, int Tries) : NeedsAttentionItem
+public sealed record DownloadExhaustedItem(string EpisodeRuvId, string EpisodeName, int Tries, DateOnly? ExpiryDate) : NeedsAttentionItem
 {
     public override bool IsFailing => true;
 }
 
-public sealed record DownloadRetryingItem(string EpisodeRuvId, string EpisodeName, DateTime? NextRetryAtUtc) : NeedsAttentionItem
+public sealed record DownloadRetryingItem(string EpisodeRuvId, string EpisodeName, DateTime? NextRetryAtUtc, DateOnly? ExpiryDate) : NeedsAttentionItem
 {
     public override bool IsFailing => false;
 }
 
-public sealed record UnmatchedEpisodesItem(int ProgramRuvId, string ProgramName, int EpisodeCount) : NeedsAttentionItem
+public sealed record UnmatchedEpisodesItem(int ProgramRuvId, string ProgramName, int EpisodeCount, DateOnly? NearestExpiryDate) : NeedsAttentionItem
 {
     public override bool IsFailing => false;
 }

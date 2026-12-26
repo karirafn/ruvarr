@@ -103,8 +103,8 @@ internal sealed class GetNeedsAttentionHandler(
                     ? $"{x.Episode.Program.Movie!.Name} ({x.Episode.Program.Movie.Year})"
                     : x.Episode.DownloadName;
                 return x.Status == DownloadQueueStatus.Exhausted
-                    ? (NeedsAttentionItem)new DownloadExhaustedItem(x.Episode.RuvId, name, x.RetryCount)
-                    : new DownloadRetryingItem(x.Episode.RuvId, name, x.NextRetryAt);
+                    ? (NeedsAttentionItem)new DownloadExhaustedItem(x.Episode.RuvId, name, x.RetryCount, x.Episode.ExpiryDate)
+                    : new DownloadRetryingItem(x.Episode.RuvId, name, x.NextRetryAt, x.Episode.ExpiryDate);
             });
     }
 
@@ -115,14 +115,19 @@ internal sealed class GetNeedsAttentionHandler(
             .Where(e => e.Program.HasMissingEpisodes)
             .Where(e => e.Program.Series != null)
             .Where(e => e.TvdbEpisodes.Count == 0)
-            .Select(e => new { e.Program.RuvId, e.Program.Name, e.Title })
+            .Select(e => new { e.Program.RuvId, e.Program.Name, e.ExpiryDate })
             .ToListAsync(cancellationToken);
 
         return candidates
-            .Where(e => !RuvProgram.IsGenericEpisodeTitle(e.Title))
             .GroupBy(e => new { e.RuvId, e.Name })
-            .OrderByDescending(g => g.Count())
-            .ThenBy(g => g.Key.Name, StringComparer.CurrentCulture)
-            .Select(g => new UnmatchedEpisodesItem(g.Key.RuvId, g.Key.Name, g.Count()));
+            .Select(g => new UnmatchedEpisodesItem(
+                g.Key.RuvId,
+                g.Key.Name,
+                g.Count(),
+                g.Min(e => e.ExpiryDate)))
+            .OrderBy(i => i.NearestExpiryDate is null)
+            .ThenBy(i => i.NearestExpiryDate)
+            .ThenByDescending(i => i.EpisodeCount)
+            .ThenBy(i => i.ProgramName, StringComparer.CurrentCulture);
     }
 }

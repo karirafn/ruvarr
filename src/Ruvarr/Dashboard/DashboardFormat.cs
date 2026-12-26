@@ -67,6 +67,22 @@ internal static class DashboardFormat
         return day.ToString("dddd d MMMM", CultureInfo.InvariantCulture);
     }
 
+    internal static string? FormatExpiry(DateOnly? expiryDate, DateOnly todayUtc)
+    {
+        if (expiryDate is not { } date)
+        {
+            return null;
+        }
+
+        int days = date.DayNumber - todayUtc.DayNumber;
+        return days switch
+        {
+            <= 0 => "expires today",
+            1 => "expires tomorrow",
+            _ => $"expires in {days} days",
+        };
+    }
+
     internal static string FormatClock(DateTime utc, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("HH:mm", CultureInfo.InvariantCulture);
 }
