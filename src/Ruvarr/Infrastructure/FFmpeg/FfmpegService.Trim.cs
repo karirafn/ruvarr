@@ -24,24 +24,48 @@ internal sealed partial class FfmpegService
     private const string SceneFilter = @"scale=640:-2,select=gt(scene\,0.2),metadata=print:file=-";
     private const string MotionFilter = "scale=320:-2,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YDIF:file=-";
 
+    // start_time=0 pads the first frame back to the window's start, so file number n is the picture at n/10 s.
+    // FFmpeg's JPEG encoder rejects limited-range video, hence out_range=full and yuvj420p.
+    private const string FrameFilter = @"fps=10:start_time=0,scale=w=min(208\,iw):h=-2:out_range=full,format=yuvj420p";
+    private const string FrameQuality = "5";
+    private const string FramePattern = "%03d.jpg";
+
     public Task<EdgeMeasurements> MeasureEdgesAsync(string filepath, CancellationToken cancellationToken = default) =>
-        MeasureEdgesOfAsync(filepath, cancellationToken);
+        MeasureEdgesOfAsync(filepath, null, null, cancellationToken);
 
     // FFmpeg reads only the segments of an HLS playlist that cover the requested window.
     public Task<EdgeMeasurements> MeasureEdgesAsync(Uri stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return MeasureEdgesOfAsync(stream.ToString(), cancellationToken);
+        return MeasureEdgesOfAsync(stream.ToString(), null, null, cancellationToken);
     }
 
-    private async Task<EdgeMeasurements> MeasureEdgesOfAsync(string filepath, CancellationToken cancellationToken)
+    // The pictures are a second output of the measuring commands, so the stream is read no more than without them.
+    public async Task<EdgeFrames> MeasureEdgesWithFramesAsync(Uri stream, string framesDirectory, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentException.ThrowIfNullOrWhiteSpace(framesDirectory);
+
+        string startFolder = Directory.CreateDirectory(Path.Combine(framesDirectory, "start")).FullName;
+        string endFolder = Directory.CreateDirectory(Path.Combine(framesDirectory, "end")).FullName;
+        EdgeMeasurements measurements = await MeasureEdgesOfAsync(stream.ToString(), startFolder, endFolder, cancellationToken);
+
+        return new EdgeFrames(measurements, FramesIn(startFolder), FramesIn(endFolder));
+    }
+
+    private static WindowFrames FramesIn(string folder) =>
+        new([.. Directory.EnumerateFiles(folder, "*.jpg").Order(StringComparer.Ordinal)]);
+
+    private async Task<EdgeMeasurements> MeasureEdgesOfAsync(
+        string filepath, string? startFrames, string? endFrames, CancellationToken cancellationToken)
     {
         MediaProbe probe = await ProbeAsync(filepath, cancellationToken);
+        bool hasVideo = probe.VideoCodec is not null;
 
         (List<double> startCuts, List<Silence> startSilences) = await MeasureWindowAsync(
-            filepath, fromEnd: false, probe.HasAudio, cancellationToken);
+            filepath, fromEnd: false, probe.HasAudio, hasVideo ? startFrames : null, cancellationToken);
         (List<double> endCuts, List<Silence> endSilences) = await MeasureWindowAsync(
-            filepath, fromEnd: true, probe.HasAudio, cancellationToken);
+            filepath, fromEnd: true, probe.HasAudio, hasVideo ? endFrames : null, cancellationToken);
 
         double? motion = null;
         if (TrimRule.FindStartCandidate(startSilences, startCuts) is { } candidate)
@@ -272,7 +296,7 @@ internal sealed partial class FfmpegService
     }
 
     private async Task<(List<double> SceneCuts, List<Silence> Silences)> MeasureWindowAsync(
-        string filepath, bool fromEnd, bool hasAudio, CancellationToken cancellationToken)
+        string filepath, bool fromEnd, bool hasAudio, string? framesFolder, CancellationToken cancellationToken)
     {
         FfmpegArgumentsBuilder builder = new FfmpegArgumentsBuilder().HideCopyrightBanner();
         builder = fromEnd
@@ -285,6 +309,16 @@ internal sealed partial class FfmpegService
         }
 
         List<string> arguments = builder.WithVideoFilter(SceneFilter).WithNullOutput().Build();
+        if (framesFolder is not null)
+        {
+            arguments.AddRange([
+                "-map", "0:v:0",
+                "-vf", FrameFilter,
+                "-q:v", FrameQuality,
+                "-start_number", "0",
+                Path.Combine(framesFolder, FramePattern),
+            ]);
+        }
 
         List<string> stderr = [];
         List<double> sceneCuts = [];
