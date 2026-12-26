@@ -7,7 +7,7 @@ using Ruvarr.Infrastructure.FFmpeg;
 namespace Ruvarr.UnitTests.Infrastructure.FFmpeg.FfmpegServiceTests;
 
 /// <summary>
-/// A POSIX shell script standing in for the ffmpeg executable, plus a scratch directory for the
+/// A POSIX shell script standing in for the ffmpeg and ffprobe executables, plus a scratch directory for the
 /// files a test hands to <see cref="FfmpegService"/>.
 /// </summary>
 internal sealed class StubFfmpeg : IDisposable
@@ -30,6 +30,7 @@ internal sealed class StubFfmpeg : IDisposable
         File.WriteAllText(Path.Combine(Directory, "body.sh"), scriptBody + "\n");
         _scriptPath = Path.Combine(Directory, "ffmpeg");
         File.CreateSymbolicLink(_scriptPath, Launcher.Value);
+        File.CreateSymbolicLink(Path.Combine(Directory, "ffprobe"), Launcher.Value);
     }
 
     public string Directory { get; }
@@ -95,11 +96,12 @@ internal sealed class StubFfmpeg : IDisposable
         string path = Path.Combine(directory, "ffmpeg");
 
         // $0 is the symlink, so the body runs from the test's own directory; exec keeps the PID.
+        // STUB_NAME tells the body whether it was run as ffmpeg or ffprobe.
         File.WriteAllText(path, """
             #!/bin/sh
             body="$(dirname "$0")/body.sh"
             [ -f "$body" ] || exit 0
-            exec /bin/sh "$body" "$@"
+            STUB_NAME="$(basename "$0")" exec /bin/sh "$body" "$@"
 
             """);
 

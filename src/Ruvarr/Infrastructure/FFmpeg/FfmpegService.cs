@@ -1,6 +1,6 @@
 namespace Ruvarr.Infrastructure.FFmpeg;
 
-internal sealed class FfmpegService(IConfiguration configuration, TimeProvider timeProvider) : IFfmpegService
+internal sealed partial class FfmpegService(IConfiguration configuration, TimeProvider timeProvider) : IFfmpegService
 {
     // A server that stops sending without closing the connection leaves FFmpeg waiting forever.
     private static readonly TimeSpan StallLimit = TimeSpan.FromMinutes(5);
@@ -10,6 +10,8 @@ internal sealed class FfmpegService(IConfiguration configuration, TimeProvider t
     private static readonly TimeSpan EmbedSubtitlesLimit = TimeSpan.FromMinutes(10);
 
     private readonly string _ffmpegPath = configuration.GetValue("Ruvarr:FfmpegPath", "ffmpeg");
+
+    private readonly string _ffprobePath = FindFfprobe(configuration.GetValue("Ruvarr:FfmpegPath", "ffmpeg"));
 
     public async Task DownloadAsync(Uri uri, string filepath, string title, IProgress<FfmpegProgressData>? progress = null, CancellationToken cancellationToken = default)
     {
