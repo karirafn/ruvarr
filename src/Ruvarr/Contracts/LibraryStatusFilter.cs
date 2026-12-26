@@ -1,6 +1,5 @@
-using Ruvarr.Contracts;
 
-namespace Ruvarr.Movies.Filters;
+namespace Ruvarr.Contracts;
 
 public enum LibraryStatusFilter
 {

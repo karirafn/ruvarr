@@ -190,8 +190,8 @@ public sealed class SonarrColumn : BunitContext
     }
 
     [Theory]
-    [InlineData(LibraryStatus.Failed, "Retry")]
-    [InlineData(LibraryStatus.Exhausted, "Retry")]
+    [InlineData(LibraryStatus.Failed, "Retry download")]
+    [InlineData(LibraryStatus.Exhausted, "Retry download")]
     [InlineData(LibraryStatus.Pending, null)]
     [InlineData(LibraryStatus.Downloading, null)]
     [InlineData(LibraryStatus.Importing, null)]
@@ -208,7 +208,7 @@ public sealed class SonarrColumn : BunitContext
         IRenderedComponent<ProgramDetail> cut = RenderDetail();
 
         // Assert
-        cut.FindAll(".row-actions button[title='Download'], .row-actions button[title='Retry']")
+        cut.FindAll(".row-actions button[title='Download'], .row-actions button[title='Retry download']")
             .Select(b => b.GetAttribute("title")).ToArray()
             .ShouldBe(expectedTitle is null ? [] : [expectedTitle]);
     }
@@ -236,7 +236,7 @@ public sealed class SonarrColumn : BunitContext
         GivenEpisode(SonarrEpisodeStatus.Missing, new LibraryStatusView(LibraryStatus.Pending));
 
         // Act
-        cut.Find("button[title='Retry']").Click();
+        cut.Find("button[title='Retry download']").Click();
 
         // Assert
         cut.WaitForAssertion(() => cut.Find(".library-status").GetAttribute("title").ShouldBe("Pending"));

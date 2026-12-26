@@ -73,6 +73,7 @@ DateTime now = DateTime.UtcNow;
     (1003, "Hvað höfum við gert?", "What Have We Done?", 2),
     (1004, "Íslenskur matur: þættir úr sveitinni", null, 3),
     (1005, "Fjallaskálar á Íslandi", "Mountain Huts of Iceland", 2),
+    (1010, "Refurinn Pablo", "Pablo the Little Red Fox", 14),
 ];
 
 List<RuvEpisode> episodes = [];
@@ -87,6 +88,12 @@ foreach ((int id, string name, string? foreign, int count) in programs)
         .WithSlug($"seed-{id}")
         .WithDescription($"Sample program {name} for visual review.")
         .Build();
+    if (id == 1010)
+    {
+        // More than ten episodes, so the episode table shows its search and filters.
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(8010).Build());
+    }
+
     db.Add(program);
 
     for (int n = 1; n <= count; n++)

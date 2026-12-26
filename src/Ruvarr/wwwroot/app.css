@@ -912,6 +912,11 @@
         .sort-chip { display: inline-flex; }
     }
 
+    /* A short episode list has only the Sort chip, which is hidden at widths where the headers sort. */
+    @container (min-width: 641px) {
+        .filter-panel--sort-only { display: none; }
+    }
+
     .list-table th.col-center,
     .list-table td.col-center,
     .list-table .list-table__status { text-align: center; }

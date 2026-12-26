@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads.Domain;
-using Ruvarr.Movies.Filters;
 using Ruvarr.Movies.Queries.GetMovies;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Programs.Queries.GetPrograms;

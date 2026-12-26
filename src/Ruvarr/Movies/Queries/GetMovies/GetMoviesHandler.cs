@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.Extensions;
-using Ruvarr.Movies.Filters;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 

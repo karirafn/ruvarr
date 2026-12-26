@@ -1,3 +1,4 @@
+using Ruvarr.Contracts;
 using Ruvarr.Movies.Filters;
 
 using Shouldly;
