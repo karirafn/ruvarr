@@ -15,6 +15,7 @@ using Ruvarr.Testing.Builders;
 
 using Shouldly;
 
+using TMDbLib.Objects.Exceptions;
 using TMDbLib.Objects.General;
 using TMDbLib.Objects.Movies;
 using TMDbLib.Objects.Search;
@@ -221,13 +222,16 @@ public sealed class ProductionYearFallback : IDisposable
         program.NextLookup.ShouldNotBeNull();
     }
 
-    [Fact]
-    public async Task DoesNotMatch_WhenADetailsRequestFails_EvenIfAnotherResultQualifies()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DoesNotMatch_WhenADetailsRequestFails_EvenIfAnotherResultQualifies(bool apiException)
     {
         await AddCandidateAsync("Dúmbó", null, "frá 1941", 62);
         Search("Dúmbó", Hit(8, "Dumbo"), Hit(9, "Dumbo"));
         Details(8, "Dumbo", 1941, 64);
-        _tmdb.GetMovieAsync(9, MovieMethods.Translations, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException());
+        Exception failure = apiException ? new TMDbServerException(new TMDbStatusMessage()) : new HttpRequestException();
+        _tmdb.GetMovieAsync(9, MovieMethods.Translations, Arg.Any<CancellationToken>()).ThrowsAsync(failure);
 
         RuvProgram program = await RunAsync();
 
@@ -289,5 +293,53 @@ public sealed class ProductionYearFallback : IDisposable
             NullLogger<TmdbMovieLookupJob>.Instance, _dbContext, _tmdb, _settingsStore, Substitute.For<IRadarrClient>());
 
         await Should.ThrowAsync<HttpRequestException>(async () => await job.Execute(_context, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SearchesEachDistinctQueryOnce_AndRequestsDetailsOncePerPooledId()
+    {
+        await AddCandidateAsync("Konungur ljónanna", "The Lion King", "frá 1994", 88);
+        Search("The Lion King", Hit(1, "The Lion King"));
+        Search("Konungur ljónanna");
+        Search("Lion King", Hit(1, "The Lion King"));
+        Details(1, "The Lion King", 1994, 88);
+
+        RuvProgram program = await RunAsync();
+
+        program.Movie!.TmdbId.ShouldBe(1);
+        // Today's rules search the foreign name and the RÚV name once each before the fallback runs.
+        await _tmdb.Received(2).SearchMovieAsync("The Lion King", Arg.Any<CancellationToken>());
+        await _tmdb.Received(2).SearchMovieAsync("Konungur ljónanna", Arg.Any<CancellationToken>());
+        await _tmdb.Received(1).SearchMovieAsync("Lion King", Arg.Any<CancellationToken>());
+        await _tmdb.Received(1).GetMovieAsync(1, MovieMethods.Translations, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DoesNotRunTheFallback_WhenACurrentRuleDetailsRequestFails()
+    {
+        await AddCandidateAsync("Dúmbó", null, "frá 1941", 62);
+        Search("Dúmbó", Hit(8, "Dúmbó"));
+        _tmdb.GetMovieAsync(8, MovieMethods.Undefined, Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException());
+
+        RuvProgram program = await RunAsync();
+
+        program.Movie.ShouldBeNull();
+        program.NextLookup.ShouldNotBeNull();
+        await _tmdb.Received(1).SearchMovieAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _tmdb.DidNotReceive().GetMovieAsync(Arg.Any<int>(), MovieMethods.Translations, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DoesNotRunTheFallback_WhenACurrentRuleSearchThrows()
+    {
+        await AddCandidateAsync("Dúmbó", null, "frá 1941", 62);
+        _tmdb.SearchMovieAsync("Dúmbó", Arg.Any<CancellationToken>()).ThrowsAsync(new HttpRequestException());
+        TmdbMovieLookupJob job = new(
+            NullLogger<TmdbMovieLookupJob>.Instance, _dbContext, _tmdb, _settingsStore, Substitute.For<IRadarrClient>());
+
+        await Should.ThrowAsync<HttpRequestException>(async () => await job.Execute(_context, TestContext.Current.CancellationToken));
+
+        await _tmdb.Received(1).SearchMovieAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _tmdb.DidNotReceive().GetMovieAsync(Arg.Any<int>(), Arg.Any<MovieMethods>(), Arg.Any<CancellationToken>());
     }
 }
