@@ -54,6 +54,21 @@ public sealed class DownloadsTests : BunitContext
     }
 
     [Fact]
+    public void CheckLibraryButton_OpensTheLibraryCheck()
+    {
+        // Arrange
+        ReturnsQueue();
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        IElement link = cut.Find(".downloads-head a");
+        link.TextContent.ShouldBe("Check library");
+        link.GetAttribute("href").ShouldBe("/library-check");
+    }
+
+    [Fact]
     public async Task ShowsDismissAfterRetry_OnFailedAndExhaustedRows()
     {
         // Arrange
