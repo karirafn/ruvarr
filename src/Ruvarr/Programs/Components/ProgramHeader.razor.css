@@ -44,6 +44,7 @@
     }
 
     .program-header-content {
+        align-self: stretch;
         text-align: center;
     }
 }
