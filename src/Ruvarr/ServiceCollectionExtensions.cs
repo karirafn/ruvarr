@@ -6,6 +6,7 @@ using Ruvarr.Abstractions;
 using Ruvarr.Activity;
 using Ruvarr.Dashboard;
 using Ruvarr.Downloads;
+using Ruvarr.LibraryCheck;
 using Ruvarr.Downloads.MisplacedFiles;
 using Ruvarr.Health;
 using Ruvarr.Infrastructure.FFmpeg;
@@ -66,6 +67,7 @@ public static class ServiceCollectionExtensions
         services.AddMovies();
         services.AddDownloads();
         services.AddActivity();
+        services.AddLibraryCheck();
         services.AddSonarrWebhook();
         services.AddRadarrWebhook();
         services.AddSonarrFolderCheck();

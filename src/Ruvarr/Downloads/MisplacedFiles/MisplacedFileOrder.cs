@@ -70,6 +70,24 @@ internal static class MisplacedFileOrder
         return requests.ToList();
     }
 
+    /// <summary>The ids of the Sonarr episode files that are misplaced files.</summary>
+    public static IReadOnlySet<int> MisplacedEpisodeFileIds(
+        IReadOnlyCollection<RuvEpisode> episodes,
+        IReadOnlyCollection<DownloadQueueItem> items,
+        IReadOnlyCollection<SonarrEpisode> sonarrEpisodes)
+    {
+        ArgumentNullException.ThrowIfNull(episodes);
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(sonarrEpisodes);
+
+        Series series = new(episodes, items, sonarrEpisodes);
+        return series.FindMisplacedFiles().Values
+            .SelectMany(file => file.TakenSlots)
+            .Select(series.EpisodeFileIdAt)
+            .OfType<int>()
+            .ToHashSet();
+    }
+
     // Movers whose new slots all hold each other's misplaced files have swapped numbers, so none of them
     // can wait for another. Each such cycle starts with the mover first run earliest; the rest follow the
     // normal rule as each import is confirmed.
@@ -172,7 +190,11 @@ internal static class MisplacedFileOrder
 
     private readonly record struct Slot(int Season, int Number);
 
-    private sealed record MisplacedFile(DownloadQueueItem Item, RuvEpisode Mover, IReadOnlyList<RuvEpisode> Takers);
+    private sealed record MisplacedFile(
+        DownloadQueueItem Item,
+        RuvEpisode Mover,
+        IReadOnlyList<RuvEpisode> Takers,
+        IReadOnlyList<Slot> TakenSlots);
 
     private sealed class Series
     {
@@ -273,7 +295,7 @@ internal static class MisplacedFileOrder
                 .Where(e => e != mover)
                 .Distinct()];
 
-            return new MisplacedFile(item, mover, takers);
+            return new MisplacedFile(item, mover, takers, takenSlots);
         }
 
         // Confirmed at its current number: an import after the misplaced file's, finished and recording every
@@ -358,6 +380,9 @@ internal static class MisplacedFileOrder
 
             return slots.Count == 0 ? null : slots;
         }
+
+        public int? EpisodeFileIdAt(Slot slot) =>
+            _sonarrBySlot.TryGetValue(slot, out SonarrEpisode? atSlot) ? atSlot.EpisodeFile?.Id ?? atSlot.EpisodeFileId : null;
 
         private bool HoldsRuvFile(Slot slot) =>
             _sonarrBySlot.TryGetValue(slot, out SonarrEpisode? atSlot)
