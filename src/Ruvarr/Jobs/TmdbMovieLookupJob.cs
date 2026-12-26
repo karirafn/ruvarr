@@ -24,7 +24,9 @@ namespace Ruvarr.Jobs;
 /// when that finds no match it searches the RÚV name and accepts only results with Icelandic evidence: original language <c>is</c> with an equal original title, or a single
 /// result whose Icelandic translation is equal. Of the results whose title equals the search text (ignoring letter case, punctuation and extra spaces), exactly one
 /// may have a runtime within ±10 % of the RÚV broadcast (see <see cref="RuvEpisode.IsWithinRuntimeWindow"/>), and it
-/// must have a release date. Anything else waits for the next lookup or a manual match.
+/// must have a release date. When that finds no match and RÚV states a production year in the description, a fallback accepts the one result whose title equals
+/// the foreign name or RÚV name (also ignoring accents and a leading article), whose release year equals that year and whose runtime is within ±15 % (or 1 minute).
+/// Anything else waits for the next lookup or a manual match.
 /// </summary>
 [DisallowConcurrentExecution]
 internal sealed class TmdbMovieLookupJob(
@@ -77,6 +79,11 @@ internal sealed class TmdbMovieLookupJob(
             if (searchForeignFirst && outcome is NoMatch)
             {
                 outcome = await SearchAsync(program.Name, episode, requireIcelandicEvidence: true, cancellationToken);
+            }
+
+            if (outcome is NoMatch && program.ProductionYear is int productionYear)
+            {
+                outcome = await SearchWithProductionYearAsync(program, episode, foreignName, productionYear, cancellationToken);
             }
         }
 #pragma warning disable S2139 // The rethrow is required so JobExecutionListener records the failure for the dashboard.
@@ -172,6 +179,70 @@ internal sealed class TmdbMovieLookupJob(
         }
 
         return new Matched(match);
+    }
+
+    private async Task<SearchOutcome> SearchWithProductionYearAsync(
+        RuvProgram program, RuvEpisode episode, string? foreignName, int productionYear, CancellationToken cancellationToken)
+    {
+        string[] names = [.. new[] { foreignName, program.Name.Trim() }.Where(x => !string.IsNullOrEmpty(x)).Select(x => x!)];
+        string[] queries = [.. names.Concat(names.Select(x => x.WithoutLeadingArticle()))
+            .Where(x => x.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+        Dictionary<int, SearchMovie> pooled = [];
+        foreach (string query in queries)
+        {
+            logger.LogDebug("Searching TMDB for '{Name}' with production year {Year}", query, productionYear);
+            SearchContainer<SearchMovie>? result = await tmdb.SearchMovieAsync(query, cancellationToken);
+
+            if (result?.Results is null)
+            {
+                return new Failed();
+            }
+
+            foreach (SearchMovie found in result.Results.Where(x => x.MediaType == MediaType.Movie))
+            {
+                pooled.TryAdd(found.Id, found);
+            }
+        }
+
+        List<Movie> qualified = [];
+        foreach (int id in pooled.Keys)
+        {
+            Movie? details;
+            try
+            {
+                details = await tmdb.GetMovieAsync(id, MovieMethods.Translations, cancellationToken);
+            }
+            catch (Exception ex) when (ex is APIException or HttpRequestException)
+            {
+                logger.LogWarning(ex, "TMDB details for movie {TmdbId} failed; rescheduling the lookup for '{Name}'", id, program.Name);
+                return new Failed();
+            }
+
+            if (details?.ReleaseDate?.Year == productionYear
+                && episode.IsWithinFallbackRuntimeWindow(details.Runtime)
+                && HasTitleEqualToAny(details, names))
+            {
+                qualified.Add(details);
+            }
+        }
+
+        if (qualified is not [var match])
+        {
+            logger.LogDebug("{Count} TMDB result(s) for '{Name}' qualify for production year {Year}", qualified.Count, program.Name, productionYear);
+            return new NoMatch();
+        }
+
+        return new Matched(match);
+    }
+
+    private static bool HasTitleEqualToAny(Movie movie, string[] names)
+    {
+        string? icelandicName = movie.Translations?.Translations?.FirstOrDefault(x => x.Iso_639_1 == "is")?.Data?.Name;
+        string?[] titles = [movie.Title, movie.OriginalTitle, icelandicName];
+
+        return titles.Any(t => !string.IsNullOrWhiteSpace(t) && names.Any(n => t.EqualsFolded(n)));
     }
 
     private async Task RefreshRadarrStatusAsync(TmdbMovie movie, CancellationToken cancellationToken)

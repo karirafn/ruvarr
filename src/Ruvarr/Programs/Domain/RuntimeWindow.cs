@@ -17,4 +17,19 @@ internal static class RuntimeWindow
         double minutes = ruvDuration.TotalMinutes;
         return Math.Abs(runtimeMinutes.Value - minutes) <= 0.10 * minutes;
     }
+
+    /// <summary>
+    /// The wider window of the year-checked fallback: ±15 % or 1 minute, whichever is larger (inclusive), so a short
+    /// program still tolerates a rounded runtime.
+    /// </summary>
+    public static bool ContainsWide(TimeSpan ruvDuration, int? runtimeMinutes)
+    {
+        if (runtimeMinutes is not > 0)
+        {
+            return false;
+        }
+
+        double minutes = ruvDuration.TotalMinutes;
+        return Math.Abs(runtimeMinutes.Value - minutes) <= Math.Max(0.15 * minutes, 1);
+    }
 }

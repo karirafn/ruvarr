@@ -418,6 +418,26 @@ internal sealed partial class RuvProgram
         _episodes.Remove(episode);
     }
 
+    /// <summary>The production year RÚV states in the description ("frá 1994"), 1800–2099; <c>null</c> when absent.</summary>
+    public int? ProductionYear
+    {
+        get
+        {
+            if (Description is null)
+            {
+                return null;
+            }
+
+            Match match = ProductionYearPattern().Match(Description);
+            return match.Success && int.Parse(match.Groups["year"].Value, CultureInfo.InvariantCulture) is >= 1800 and <= 2099 and int year
+                ? year
+                : null;
+        }
+    }
+
+    [GeneratedRegex(@"\b(?:frá árinu|frá|from)\s+(?<year>\d{4})\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ProductionYearPattern();
+
     public static bool IsGenericEpisodeTitle(string name) =>
         GenericEpisodeTitlePattern().IsMatch(name);
 

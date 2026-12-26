@@ -32,7 +32,7 @@ Unmatched episodes retry on the same exponential backoff schedule. Manual matchi
 
 ### TMDB movie matching
 
-Only single-episode programs whose RÚV categories include `kvikmyndir` or `heimildarefni` are looked up on TMDB. A match requires exactly one TMDB result whose title, original title or Icelandic translation equals the search text and whose runtime is within ±10 % (inclusive) of the RÚV episode's duration, plus a release date. Matched movies are downloaded and imported into Radarr when Radarr is configured. Without Radarr they are matched but not imported.
+Only single-episode programs whose RÚV categories include `kvikmyndir` or `heimildarefni` are looked up on TMDB. A match requires exactly one TMDB result whose title, original title or Icelandic translation equals the search text and whose runtime is within ±10 % (inclusive) of the RÚV episode's duration, plus a release date. When that finds nothing and the program description states a production year (`frá 1994`, `frá árinu 1994` or `from 1994`), a fallback also searches the names without a leading `The`/`A`/`An` and accepts the single result whose title equals the name (ignoring accents and a leading article), whose release year equals the production year and whose runtime is within ±15 % (or 1 minute) of the episode's duration. Matched movies are downloaded and imported into Radarr when Radarr is configured. Without Radarr they are matched but not imported.
 
 ### Downloads and import
 

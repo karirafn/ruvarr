@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 using Ruvarr.RomanNumerals;
@@ -37,6 +38,27 @@ internal static partial class StringExtensions
     internal static bool EqualsSanitized(this string a, string b) => a.Sanitized()
         .Equals(b.Sanitized(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Like <see cref="EqualsSanitized"/>, and also ignoring accents (combining marks) and one leading "The", "A" or "An".
+    /// </summary>
+    internal static bool EqualsFolded(this string a, string b) => a.Folded().Equals(b.Folded(), StringComparison.OrdinalIgnoreCase);
+
+    internal static string WithoutLeadingArticle(this string input) => LeadingArticleRegex().Replace(input.Trim(), string.Empty);
+
+    private static string Folded(this string input)
+    {
+        StringBuilder builder = new();
+        foreach (char c in input.Sanitized().Normalize(NormalizationForm.FormD))
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString().Normalize(NormalizationForm.FormC).WithoutLeadingArticle();
+    }
+
     internal static string Sanitized(this string input) => input
         .Normalize(NormalizationForm.FormC)
         .Replace(".", string.Empty, StringComparison.OrdinalIgnoreCase)
@@ -64,6 +86,9 @@ internal static partial class StringExtensions
 
         return YearSuffixRegex().Replace(input!, string.Empty).Trim();
     }
+
+    [GeneratedRegex(@"^(?:the|a|an)\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex LeadingArticleRegex();
 
     [GeneratedRegex(@"\(\d{4}\)\s*$")]
     private static partial Regex YearSuffixRegex();
