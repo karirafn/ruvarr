@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +13,14 @@ namespace Ruvarr.UnitTests.Infrastructure.FFmpeg.FfmpegServiceTests;
 /// </summary>
 internal sealed class StubFfmpeg : IDisposable
 {
+    private const int TextFileBusy = 26;
+
+    // Linux refuses to exec a file while any process holds it open for writing (ETXTBSY). A process
+    // that another test forks while this one writes its script inherits the write handle until it
+    // execs, so a freshly written script can fail to start. Each test therefore gets only its
+    // script body and a symlink to one launcher, written once and proven executable before use.
+    private static readonly Lazy<string> Launcher = new(CreateLauncher);
+
     private readonly string _scriptPath;
 
     public StubFfmpeg(string scriptBody)
@@ -19,14 +28,9 @@ internal sealed class StubFfmpeg : IDisposable
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The stub ffmpeg is a POSIX shell script.");
 
         Directory = System.IO.Directory.CreateTempSubdirectory("ruvarr-ffmpeg-").FullName;
+        File.WriteAllText(Path.Combine(Directory, "body.sh"), scriptBody + "\n");
         _scriptPath = Path.Combine(Directory, "ffmpeg");
-        File.WriteAllText(_scriptPath, "#!/bin/sh\n" + scriptBody + "\n");
-
-        // CA1416 cannot tell that SkipWhen has already ended the test on Windows.
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(_scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        File.CreateSymbolicLink(_scriptPath, Launcher.Value);
     }
 
     public string Directory { get; }
@@ -83,6 +87,48 @@ internal sealed class StubFfmpeg : IDisposable
         {
             // The /proc entry vanishes once the process is reaped, which can happen mid-read and surfaces as ESRCH.
             return false;
+        }
+    }
+
+    private static string CreateLauncher()
+    {
+        string directory = System.IO.Directory.CreateTempSubdirectory("ruvarr-ffmpeg-launcher-").FullName;
+        string path = Path.Combine(directory, "ffmpeg");
+
+        // $0 is the symlink, so the body runs from the test's own directory; exec keeps the PID.
+        File.WriteAllText(path, """
+            #!/bin/sh
+            body="$(dirname "$0")/body.sh"
+            [ -f "$body" ] || exit 0
+            exec /bin/sh "$body" "$@"
+
+            """);
+
+        // CA1416 cannot tell that SkipWhen has already ended the test on Windows.
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        WaitUntilExecutable(path);
+        return path;
+    }
+
+    private static void WaitUntilExecutable(string path)
+    {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                using Process process = Process.Start(path);
+                process.WaitForExit();
+                return;
+            }
+            catch (Win32Exception exception) when (exception.NativeErrorCode == TextFileBusy && stopwatch.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                Thread.Sleep(20);
+            }
         }
     }
 
