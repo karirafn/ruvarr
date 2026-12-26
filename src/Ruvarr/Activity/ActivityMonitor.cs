@@ -74,6 +74,7 @@ internal sealed class ActivityMonitor(
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadProgressUpdatedEvent>(token), _ => OnDownloadProgress(), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadCompletedEvent>(token), e => OnDownloadCompleted(e.Item), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadFailedEvent>(token), e => OnDownloadFailed(e.Item), token));
+        _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadDiscardedEvent>(token), e => OnDownloadDiscarded(e.Item), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadRetryScheduledEvent>(token), _ => Refresh(), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(token), _ => OnSyncQueueChanged(), token));
 
@@ -176,6 +177,20 @@ internal sealed class ActivityMonitor(
             _download.FailedStatus = item.Status;
             _download.NextRetryAtUtc = item.NextRetryAt;
             _download.RetryCount = item.RetryCount;
+        }
+
+        MarkDirty();
+    }
+
+    // A discarded download is neither done nor failed: it leaves nothing to show.
+    internal void OnDownloadDiscarded(DownloadQueueItem item)
+    {
+        lock (_lock)
+        {
+            if (_download is not null && _download.Matches(item.Episode.RuvId))
+            {
+                _download = null;
+            }
         }
 
         MarkDirty();

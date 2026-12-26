@@ -28,6 +28,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IDomainEventHandler<DownloadStartedEvent>, BroadcastEventHandler<DownloadStartedEvent>>();
         services.AddTransient<IDomainEventHandler<DownloadCompletedEvent>, BroadcastEventHandler<DownloadCompletedEvent>>();
         services.AddTransient<IDomainEventHandler<DownloadFailedEvent>, BroadcastEventHandler<DownloadFailedEvent>>();
+        services.AddTransient<IDomainEventHandler<DownloadDiscardedEvent>, BroadcastEventHandler<DownloadDiscardedEvent>>();
         services.AddTransient<IDomainEventHandler<DownloadProgressUpdatedEvent>, BroadcastEventHandler<DownloadProgressUpdatedEvent>>();
         services.AddTransient<IDomainEventHandler<DownloadRetryScheduledEvent>, BroadcastEventHandler<DownloadRetryScheduledEvent>>();
         services.AddTransient<IDomainEventHandler<DownloadDismissedEvent>, BroadcastEventHandler<DownloadDismissedEvent>>();

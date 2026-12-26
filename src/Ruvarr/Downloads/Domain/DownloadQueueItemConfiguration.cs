@@ -50,6 +50,11 @@ internal sealed class DownloadQueueItemConfiguration : IEntityTypeConfiguration<
             .HasDefaultValue(false)
             .IsRequired();
 
+        // No model default: EF would write the default for an explicit false. The migration sets true for old rows.
+        builder.Property(x => x.ImportUntrimmed)
+            .HasColumnName("import_untrimmed")
+            .IsRequired();
+
         builder.Property(x => x.MoverRedownloadQueuedAt)
             .HasColumnName("mover_redownload_queued_at");
 

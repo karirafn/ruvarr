@@ -129,6 +129,26 @@ public sealed class MeasureEdgesAsync : IDisposable
         result.StartSceneCuts.ShouldBe([0.1, 2]);
     }
 
+    [Fact]
+    public async Task Stream_ReadsOnlyTheFirstAndLastEightSecondsOfIt()
+    {
+        // Arrange
+        Uri stream = new("https://ruv.example/stream/index.m3u8");
+        string address = stream.ToString();
+
+        // Act
+        EdgeMeasurements result = await _stub.CreateService().MeasureEdgesAsync(stream, TestContext.Current.CancellationToken);
+
+        // Assert
+        List<TrimStub.Call> ffmpegCalls = [.. (await TrimStub.ReadCallsAsync(_stub)).Where(c => c.IsFfmpeg)];
+        ffmpegCalls.Select(c => c.Arguments).ShouldBe([
+            ["-hide_banner", "-t", "8", "-i", address, "-af", "silencedetect=n=-40dB:d=0.2", "-vf", @"scale=640:-2,select=gt(scene\,0.2),metadata=print:file=-", "-f", "null", "-"],
+            ["-hide_banner", "-sseof", "-8", "-i", address, "-af", "silencedetect=n=-40dB:d=0.2", "-vf", @"scale=640:-2,select=gt(scene\,0.2),metadata=print:file=-", "-f", "null", "-"],
+            ["-hide_banner", "-t", "8", "-i", address, "-an", "-vf", "scale=320:-2,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YDIF:file=-", "-f", "null", "-"],
+        ]);
+        result.StartMotion.ShouldBe(0.2);
+    }
+
     private void WriteStubFile(string name, string content) =>
         File.WriteAllText(Path.Combine(_stub.Directory, name), content);
 }

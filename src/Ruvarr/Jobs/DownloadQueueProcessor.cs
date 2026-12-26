@@ -142,6 +142,20 @@ internal sealed class DownloadQueueProcessor(
             // After embedding, so the cut shortens the subtitles along with the picture and sound.
             await TrimLeftoversAsync(item, incompletePath, cancellationToken);
 
+            if (!item.ImportUntrimmed && item.IsUntrimmed)
+            {
+                logger.LogWarning(
+                    "Not importing {Episode}: its replacement for the library file with leftovers could not be trimmed. The library file stays",
+                    item.Episode.ToString());
+                fileStore.DeleteIncomplete(settings, fileName);
+                fileStore.DeleteCompleted(settings, kind, fileName);
+                item.DiscardUntrimmed();
+                dbContext.Remove(item);
+                progressNotifier.CompleteDownload();
+                await dbContext.SaveChangesAsync(outcomeWrite);
+                return;
+            }
+
             try
             {
                 completedPath = DownloadFileStore.MoveToCompleted(settings, kind, fileName);
