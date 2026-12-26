@@ -205,6 +205,53 @@ public sealed class MovieCandidateRefresh
         stored.HasMultipleEpisodes.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData(true, "kvikmyndir")]
+    [InlineData(true, "kvikmyndir", "heimildarefni")]
+    [InlineData(false, "heimildarefni")]
+    public async Task NewProgram_StoresFilmFlagFromCategories(bool expected, params string[] categories)
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        FeedReturns(SingleEpisodeProgram(categories));
+
+        // Act
+        await RunRefreshAsync(cancellationToken);
+
+        // Assert
+        (await StoredProgramAsync(cancellationToken)).IsFilm.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task ExistingProgram_BecomesFilm_WhenRuvAddsFilmCategory()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).WithMovieCandidate().Build(), cancellationToken);
+        FeedReturns(SingleEpisodeProgram("kvikmyndir"));
+
+        // Act
+        await RunRefreshAsync(cancellationToken);
+
+        // Assert
+        (await StoredProgramAsync(cancellationToken)).IsFilm.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ExistingFilm_LosesFlag_WhenRuvDropsFilmCategory()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await SeedAsync(new RuvProgramBuilder().WithRuvId(RuvProgramId).WithMovieCandidate().WithFilm().Build(), cancellationToken);
+        FeedReturns(SingleEpisodeProgram("heimildarefni"));
+
+        // Act
+        await RunRefreshAsync(cancellationToken);
+
+        // Assert
+        (await StoredProgramAsync(cancellationToken)).IsFilm.ShouldBeFalse();
+    }
+
     [Fact]
     public async Task SingleEpisodeProgramWithTmdbMatch_IsEnqueuedForEpisodeSync()
     {

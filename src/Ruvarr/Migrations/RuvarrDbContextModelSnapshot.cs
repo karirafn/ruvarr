@@ -15,7 +15,7 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224232410_AddEpisodeSubtitlesUri";
+    public override string LastMigrationId => "20261226124429_AddProgramIsFilm";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -274,6 +274,10 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2048)
                     .HasColumnType("TEXT")
                     .HasColumnName("image_url");
+
+                b.Property<bool>("IsFilm")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("is_film");
 
                 b.Property<bool>("IsMonitored")
                     .HasColumnType("INTEGER")

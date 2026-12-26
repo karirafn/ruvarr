@@ -36,6 +36,9 @@ internal sealed partial class RuvProgram
 
     public bool IsMovieCandidate { get; private set; }
 
+    /// <summary>RÚV tags the program <c>kvikmyndir</c>; any other movie candidate is a documentary.</summary>
+    public bool IsFilm { get; private set; }
+
     /// <summary>
     /// A program whose RÚV episodes the episode sync keeps: a series, a movie candidate, or a program already matched to TMDB.
     /// </summary>
@@ -155,7 +158,7 @@ internal sealed partial class RuvProgram
         return null;
     }
 
-    public static RuvProgram Create(int id, string channel, string name, string? foreignName, bool multipleEpisodes, bool movieCandidate = false, string? slug = null, Uri? imageUrl = null, string? description = null)
+    public static RuvProgram Create(int id, string channel, string name, string? foreignName, bool multipleEpisodes, bool movieCandidate = false, string? slug = null, Uri? imageUrl = null, string? description = null, bool film = false)
     {
         RuvProgram program = new()
         {
@@ -165,6 +168,7 @@ internal sealed partial class RuvProgram
             ForeignName = foreignName,
             HasMultipleEpisodes = multipleEpisodes,
             IsMovieCandidate = movieCandidate,
+            IsFilm = film,
             Created = DateTime.UtcNow,
             Slug = SanitizeSlug(slug),
             ImageUrl = imageUrl,
@@ -209,6 +213,16 @@ internal sealed partial class RuvProgram
         }
 
         IsMovieCandidate = value;
+    }
+
+    public void UpdateIsFilm(bool value)
+    {
+        if (IsFilm == value)
+        {
+            return;
+        }
+
+        IsFilm = value;
     }
 
     public void SetMonitoredStatus(bool monitored)

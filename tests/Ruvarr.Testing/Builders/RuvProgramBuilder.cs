@@ -12,6 +12,7 @@ internal sealed class RuvProgramBuilder
     private string? _foreignName = "fleh";
     private bool _hasMultipleEpisodes;
     private bool _isMovieCandidate;
+    private bool _isFilm;
     private string? _slug;
     private Uri? _imageUrl;
     private string? _description;
@@ -52,6 +53,12 @@ internal sealed class RuvProgramBuilder
         return this;
     }
 
+    public RuvProgramBuilder WithFilm(bool isFilm = true)
+    {
+        _isFilm = isFilm;
+        return this;
+    }
+
     public RuvProgramBuilder WithSlug(string? slug)
     {
         _slug = slug;
@@ -79,5 +86,6 @@ internal sealed class RuvProgramBuilder
         movieCandidate: _isMovieCandidate,
         slug: _slug,
         imageUrl: _imageUrl,
-        description: _description);
+        description: _description,
+        film: _isFilm);
 }
