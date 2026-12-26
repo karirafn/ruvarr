@@ -60,8 +60,8 @@ internal sealed partial class RuvEpisode
     /// <summary>Whether a movie runtime in minutes is within the <see cref="RuntimeWindow"/> of this episode's duration.</summary>
     public bool IsWithinRuntimeWindow(int? runtimeMinutes) => RuntimeWindow.Contains(Duration, runtimeMinutes);
 
-    /// <summary>Whether a movie runtime in minutes is within the wider <see cref="RuntimeWindow.ContainsWide"/> window of this episode's duration.</summary>
-    public bool IsWithinFallbackRuntimeWindow(int? runtimeMinutes) => RuntimeWindow.ContainsWide(Duration, runtimeMinutes);
+    /// <summary>Whether a movie runtime in minutes is within the wider <see cref="RuntimeWindow.ContainsFallback"/> window of this episode's duration.</summary>
+    public bool IsWithinFallbackRuntimeWindow(int? runtimeMinutes) => RuntimeWindow.ContainsFallback(Duration, runtimeMinutes);
 
     private readonly List<DownloadQueueItem> _downloadQueueItems = [];
     public IReadOnlyList<DownloadQueueItem> DownloadQueueItems => _downloadQueueItems.AsReadOnly();

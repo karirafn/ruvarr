@@ -22,7 +22,7 @@ internal static class RuntimeWindow
     /// The wider window of the year-checked fallback: ±15 % or 1 minute, whichever is larger (inclusive), so a short
     /// program still tolerates a rounded runtime.
     /// </summary>
-    public static bool ContainsWide(TimeSpan ruvDuration, int? runtimeMinutes)
+    public static bool ContainsFallback(TimeSpan ruvDuration, int? runtimeMinutes)
     {
         if (runtimeMinutes is not > 0)
         {
