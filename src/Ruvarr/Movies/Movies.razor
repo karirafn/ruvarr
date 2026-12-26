@@ -41,6 +41,8 @@
 <div class="filter-panel">
     <input type="text" class="filter-search" placeholder="Search movies" aria-label="Search movies" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Movie filters">
+        <FilterSelect Label="Type" @bind-Value="FilterState.FilterType" @bind-Value:after="LoadAsync"
+                      Options="@([(MovieTypeFilter.All, "All"), (MovieTypeFilter.Films, "Films"), (MovieTypeFilter.Documentaries, "Documentaries")])" />
         <FilterSelect Label="Match" @bind-Value="FilterState.FilterMatch" @bind-Value:after="LoadAsync"
                       Options="@([(MovieMatchFilter.All, "All"), (MovieMatchFilter.Matched, "Matched"), (MovieMatchFilter.Unmatched, "Unmatched")])" />
         <FilterSelect Label="Status" @bind-Value="FilterState.FilterStatus" @bind-Value:after="LoadAsync"
@@ -284,6 +286,12 @@ else
             {
                 MoviePendingFilter.Pending => true,
                 MoviePendingFilter.NotPending => false,
+                _ => null
+            },
+            FilterState.FilterType switch
+            {
+                MovieTypeFilter.Films => true,
+                MovieTypeFilter.Documentaries => false,
                 _ => null
             });
 

@@ -26,6 +26,11 @@ internal sealed class GetMoviesHandler(RuvarrDbContext dbContext, ISettingsStore
             query = query.Where(x => (x.Movie != null) == isMatched);
         }
 
+        if (request.IsFilm is { } isFilm)
+        {
+            query = query.Where(x => x.IsFilm == isFilm);
+        }
+
         if (request.IsPendingLookup is { } isPending)
         {
             query = query.Where(x => (x.NextLookup != null) == isPending);
