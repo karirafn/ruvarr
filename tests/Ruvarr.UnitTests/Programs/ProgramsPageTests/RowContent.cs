@@ -13,6 +13,7 @@ using Ruvarr.Programs.Events;
 using Ruvarr.Programs.Filters;
 using Ruvarr.Programs.Queries.GetPrograms;
 using Ruvarr.Programs.Queries.SearchTvdbSeries;
+using Ruvarr.Testing.Builders;
 
 using Shouldly;
 
@@ -227,6 +228,37 @@ public sealed class RowContent : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => cut.Find("a.program-link").TextContent.ShouldBe("After"));
+    }
+
+    [Fact]
+    public async Task ReloadsInPlace_WhenAnEpisodeIsMatched()
+    {
+        // Arrange
+        _rows = [Summary(name: "Before")];
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+        _rows = [Summary(name: "After")];
+
+        // Act
+        _broadcaster.Publish(new EpisodeMatchedEvent(new RuvEpisodeBuilder()
+            .WithProgram(new RuvProgramBuilder().WithRuvId(1).Build())
+            .Build()));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find("a.program-link").TextContent.ShouldBe("After"));
+    }
+
+    [Fact]
+    public void AddToSonarr_OpensTheAddToSonarrDialog()
+    {
+        // Arrange
+        _rows = [Summary(seriesName: "Belfer", tvdbSeriesId: 5)];
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        // Act
+        cut.Find("td.list-actions button[aria-label='Add to Sonarr']").Click();
+
+        // Assert
+        JSInterop.VerifyInvoke("showDialog");
     }
 
     [Fact]

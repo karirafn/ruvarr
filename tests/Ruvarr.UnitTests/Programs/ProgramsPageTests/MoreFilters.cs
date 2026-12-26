@@ -25,6 +25,8 @@ public sealed class MoreFilters : BunitContext
 
     private readonly ProgramsFilterState _filterState = new();
 
+    private ProgramSummary[] _rows = [Summary()];
+
     public MoreFilters()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
@@ -37,7 +39,7 @@ public sealed class MoreFilters : BunitContext
         Services.AddSingleton(_filterState);
 
         _programsHandler.Handle(Arg.Any<GetProgramsQuery>(), Arg.Any<CancellationToken>())
-            .Returns(_ => new[] { Summary() }.ToAsyncEnumerable());
+            .Returns(_ => _rows.ToAsyncEnumerable());
         Services.AddTransient(_ => _programsHandler);
         Services.AddTransient(_ => Substitute.For<IRequestHandler<RefreshProgramCommand>>());
         Services.AddTransient(_ => Substitute.For<IRequestHandler<MatchProgramCommand>>());
@@ -45,10 +47,10 @@ public sealed class MoreFilters : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private static ProgramSummary Summary() => new(
-        Channel: "RÚV",
-        ProgramName: "Stone-fjölskyldan",
-        ProgramRuvId: 1,
+    private static ProgramSummary Summary(int id = 1, string name = "Stone-fjölskyldan", string channel = "RÚV") => new(
+        Channel: channel,
+        ProgramName: name,
+        ProgramRuvId: id,
         IsMonitored: false,
         HasMissingEpisodes: false,
         SeriesName: null,
@@ -156,5 +158,21 @@ public sealed class MoreFilters : BunitContext
 
         cut.FindAll("thead th").Select(e => e.TextContent.Trim())
             .ShouldBe(["Poster", "RÚV", "TVDB", "Episodes", "Missing", "Monitored", "Matched", "Actions"]);
+    }
+
+    [Fact]
+    public void TheChannelFilter_ListsOnlyProgramsOnTheChosenChannel()
+    {
+        // Arrange
+        _rows = [Summary(1, "Kastljós", "RÚV"), Summary(2, "Stundin okkar", "RÚV 2")];
+        IRenderedComponent<ProgramsPage> cut = Render<ProgramsPage>();
+        cut.WaitForElement("tbody tr");
+        cut.Find("button.filter-toggle").Click();
+
+        // Act
+        cut.Find("select[aria-label='Channel filter']").Change("RÚV 2");
+
+        // Assert
+        cut.FindAll("a.program-link").Select(e => e.TextContent).ShouldBe(["Stundin okkar"]);
     }
 }
