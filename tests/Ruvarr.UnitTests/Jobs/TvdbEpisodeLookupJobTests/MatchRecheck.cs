@@ -501,4 +501,199 @@ public sealed class MatchRecheck : IDisposable
         (link.SeasonNumber, link.EpisodeNumber).ShouldBe((1, 3));
         _logger.Entries.ShouldNotContain(x => x.Level == LogLevel.Warning);
     }
+
+    private void ShortSeasonSeries(int shortSeason, int shortLength, int fullSeason, int fullLength)
+    {
+        for (int i = 1; i <= shortLength; i++)
+        {
+            TvdbEpisode((shortSeason * 100) + i, shortSeason, i);
+        }
+
+        for (int i = 1; i <= fullLength; i++)
+        {
+            TvdbEpisode((fullSeason * 100) + i, fullSeason, i);
+        }
+    }
+
+    private static bool Unmatched(RuvProgram program, int index) => program.Episodes[index].TvdbEpisodes.Count == 0;
+
+    [Fact]
+    public async Task EpisodeNumberLinkInAShortSeason_IsUnmatchedAndRelinkedToTheSeasonOfTheStatedLength()
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 6);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6", "Þáttur 3 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(202);
+        _logger.Entries.ShouldContain(x => x.Level == LogLevel.Warning && x.Message.StartsWith("Match re-check unmatched", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task EpisodeNumberLinkInAShortSeason_WithoutASeasonOfTheStatedLength_StaysUnmatched()
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 5);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        Unmatched(program, 0).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task TitleWithoutTheSeasonLength_IsRejectedWhenOtherGenericTitlesStateIt()
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 5);
+        RuvProgram program = Program("Þættir", "Þáttur 2", "Þáttur 3 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        Unmatched(program, 0).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(7)]
+    public async Task EpisodeNumberLinkInASeasonOfAtLeastTheStatedLength_IsKept(int length)
+    {
+        // Arrange
+        ShortSeasonSeries(1, length, 2, 2);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
+
+    [Fact]
+    public async Task ShortSeasonLinkWithADeclaredSeason_IsKept()
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 2);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6");
+        program.SetManualSeasons([1], [1, 2]).IsSuccess.ShouldBeTrue();
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
+
+    [Fact]
+    public async Task ShortSeasonManualLink_IsKept()
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 2);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6");
+        Link(program.Episodes[0], 102, 1, 2, MatchOrigin.Manual);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
+
+    [Fact]
+    public async Task ShortSeasonLink_WithANumberDifferentFromTheTitlesNumber_IsKept()
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 6);
+        RuvProgram program = Program("Þættir", "Þáttur 3 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
+
+    [Theory]
+    [InlineData("Þáttur 2")]
+    [InlineData("Þáttur 2 af 6", "Þáttur 3 af 7")]
+    public async Task ShortSeasonLink_WithoutOneStatedSeasonLength_IsKept(params string[] titles)
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 6);
+        RuvProgram program = Program("Þættir", titles);
+        Link(program.Episodes[0], 102, 1, 2);
+        if (titles.Length == 1)
+        {
+            program.TryAddEpisode("ep9999", new Uri("http://test.com"), "Þáttur 9", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        }
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
+
+    [Theory]
+    [InlineData(999, 1)]
+    [InlineData(10, 0)]
+    public async Task ShortSeasonLink_ToAnEpisodeAbsentOrInSeasonZero_IsKept(int linkedId, int season)
+    {
+        // Arrange
+        TvdbEpisode(10, 0, 2);
+        ShortSeasonSeries(1, 3, 2, 6);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6");
+        Link(program.Episodes[0], linkedId, season, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(linkedId);
+    }
+
+    [Fact]
+    public async Task ShortSeasonLink_WhoseTvdbTitleMatchesTheRuvTitle_IsKept()
+    {
+        // Arrange
+        TvdbEpisode(102, 1, 2, "Þáttur 2 af 6");
+        TvdbEpisode(101, 1, 1);
+        ShortSeasonSeries(2, 0, 2, 6);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
+
+    [Fact]
+    public async Task ShortSeasonLink_WithoutARequestedRefresh_IsKept()
+    {
+        // Arrange
+        ShortSeasonSeries(1, 3, 2, 6);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program, requestRefresh: false);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
 }
