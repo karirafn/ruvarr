@@ -27,7 +27,7 @@
         border-bottom: 1px solid var(--color-line);
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(n) {
+    .episodes-table:not(.episodes-table--movie) td {
         inline-size: auto;
         padding: 0;
         border: none;
@@ -39,15 +39,23 @@
         display: none;
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(1)::before {
+    .episodes-table:not(.episodes-table--movie) td.col-season::before {
         content: "Season ";
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(2)::before {
+    .episodes-table:not(.episodes-table--movie) td.col-episode::before {
         content: "Episode ";
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(6) {
+    .episodes-table:not(.episodes-table--movie) td.col-expires::before {
+        content: "Expires ";
+    }
+
+    .episodes-table:not(.episodes-table--movie) td.col-expires {
+        order: 1;
+    }
+
+    .episodes-table:not(.episodes-table--movie) td.col-title {
         order: -1;
         flex: 1 0 100%;
         color: var(--color-text);
@@ -55,18 +63,18 @@
         font-weight: 600;
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(7) {
+    .episodes-table:not(.episodes-table--movie) td.col-description {
         flex: 1 0 100%;
         order: 8;
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(3) {
+    .episodes-table:not(.episodes-table--movie) td.col-status {
         order: 9;
         flex: 1 1 auto;
         text-align: start;
     }
 
-    .episodes-table:not(.episodes-table--movie) td:nth-child(8) {
+    .episodes-table:not(.episodes-table--movie) td.col-actions {
         order: 10;
         flex: 0 0 auto;
         margin-inline-start: auto;
@@ -87,16 +95,17 @@
         padding-inline: var(--space-2);
     }
 
-    .episodes-table--movie td:nth-child(-n + 2) {
+    .episodes-table--movie td.col-date,
+    .episodes-table--movie td.col-duration {
         white-space: nowrap;
     }
 
-    .episodes-table--movie td:nth-child(3) {
+    .episodes-table--movie td.col-status {
         inline-size: 100%;
         font-size: var(--text-sm);
     }
 
-    .episodes-table--movie td:nth-child(3) ::deep .icon {
+    .episodes-table--movie td.col-status ::deep .icon {
         flex-shrink: 0;
     }
 }

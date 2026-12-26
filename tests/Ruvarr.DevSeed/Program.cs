@@ -132,6 +132,11 @@ foreach ((int id, string name, int year, int tmdbId, RadarrMovieStatus status, b
         .WithDescription($"Movie {name}.")
         .WithFirstRun(now.AddDays(-1))
         .Build();
+    if (id == 1006)
+    {
+        episode.UpdateExpiryDate(DateOnly.FromDateTime(now).AddDays(365));
+    }
+
     movieEpisodes.Add(episode);
 }
 
