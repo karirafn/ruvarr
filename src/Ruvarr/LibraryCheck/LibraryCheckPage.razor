@@ -92,8 +92,28 @@
                                     <p>@ExpiryText(row)@if (row.RepairsMissingPicture){<text>. </text><em>Repairs missing picture</em>}</p>
                                 </div>
                                 <div class="library-check__cuts">
-                                    <span class="@CutClass(row.StartCut)">@CutText(row.StartCut, "Start")</span>
-                                    <span class="@CutClass(row.EndCut)">@CutText(row.EndCut, "End")</span>
+                                    @if (row.StartCut is { } startCut and > 0)
+                                    {
+                                        <div class="library-check__pair">
+                                            @Frame(row.StartFrames?.Removed, removed: true, RemovedText(startCut), AltText(row, "before the start cut, removed"))
+                                            @Frame(row.StartFrames?.Kept, removed: false, "New start", AltText(row, "after the start cut, kept"))
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="library-check__none">Start unchanged</div>
+                                    }
+                                    @if (row.EndCut is { } endCut and > 0)
+                                    {
+                                        <div class="library-check__pair">
+                                            @Frame(row.EndFrames?.Kept, removed: false, "New end", AltText(row, "before the end cut, kept"))
+                                            @Frame(row.EndFrames?.Removed, removed: true, RemovedText(endCut), AltText(row, "after the end cut, removed"))
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="library-check__none">End unchanged</div>
+                                    }
                                 </div>
                             </div>
                         }
@@ -299,11 +319,24 @@
         ? $"Leaves RÚV {date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}"
         : "No end date on RÚV";
 
-    internal static string CutText(double? cut, string end) => cut is { } seconds and > 0
-        ? string.Create(CultureInfo.InvariantCulture, $"{end}: {seconds:0.0} s removed")
-        : $"{end} unchanged";
+    internal static string RemovedText(double seconds) =>
+        string.Create(CultureInfo.InvariantCulture, $"{seconds:0.0} s removed");
 
-    private static string CutClass(double? cut) => cut is > 0 ? "library-check__cut library-check__cut--gone" : "library-check__cut";
+    internal static string AltText(LibraryCheckRow row, string side) => $"{row.ProgramName} {row.Label}: picture {side}";
+
+    // A frame that couldn't be read leaves an empty box, so the caption with the cut's length still lines up.
+    private static RenderFragment Frame(LibraryCheckFrameId? id, bool removed, string caption, string alt) =>
+        @<figure class="library-check__frame @(removed ? "library-check__frame--gone" : "library-check__frame--kept")">
+            @if (id is { } frameId)
+            {
+                <img src="@LibraryCheckFrameEndpoint.UrlOf(frameId)" alt="@alt" width="208" height="117" loading="lazy" />
+            }
+            else
+            {
+                <span class="library-check__frame-missing" aria-hidden="true"></span>
+            }
+            <figcaption>@caption</figcaption>
+        </figure>;
 
     private static int Percent(LibraryCheckState.Running running) =>
         running.TotalCount == 0 ? 0 : running.CheckedCount * 100 / running.TotalCount;
