@@ -994,6 +994,7 @@
 
         .list-table--programs .list-num { grid-area: count; text-align: start; }
         .list-table--programs .list-num::after { content: " " attr(data-l); color: var(--color-text-muted); }
+        .list-table--programs .list-icon { min-inline-size: 1.5rem; }
         .list-icon--missing { grid-area: missing; }
         .list-icon--monitored { grid-area: monitored; }
         .list-icon--matched { grid-area: matched; }
