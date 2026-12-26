@@ -80,11 +80,8 @@ internal sealed partial class RuvProgram
     public IReadOnlyList<int> DeclaredSeasons =>
         ManualSeasons?.Numbers ?? (SeasonNumber > 0 ? [SeasonNumber] : []);
 
-    /// <summary>
-    /// How many episodes RÚV says a season has: M from "Þáttur N af M" when every generic title gives the same M,
-    /// otherwise the number of published episodes.
-    /// </summary>
-    public int ExpectedSeasonLength
+    /// <summary>M from "Þáttur N af M" when every generic title gives the same M; null when none does or they differ.</summary>
+    public int? StatedSeasonLength
     {
         get
         {
@@ -94,8 +91,43 @@ internal sealed partial class RuvProgram
                 .Select(x => int.Parse(x.Groups["of"].ValueSpan, CultureInfo.InvariantCulture))
                 .Distinct()];
 
-            return lengths.Count == 1 ? lengths[0] : _episodes.Count;
+            return lengths.Count == 1 ? lengths[0] : null;
         }
+    }
+
+    /// <summary>How many episodes RÚV says a season has: <see cref="StatedSeasonLength"/>, otherwise the number of published episodes.</summary>
+    public int ExpectedSeasonLength => StatedSeasonLength ?? _episodes.Count;
+
+    /// <summary>
+    /// Whether an Automatic episode-number link should be unmatched: the program declares no season, the link's TVDB
+    /// episode number equals the title's number N, and its TVDB season has fewer than the stated season length episodes.
+    /// A link whose Icelandic TVDB title matches the RÚV title is kept.
+    /// </summary>
+    public bool RejectsEpisodeNumberLink(RuvEpisode episode, IReadOnlyList<Episode> tvdbEpisodes, IEnumerable<string> linkedIslTitles)
+    {
+        ArgumentNullException.ThrowIfNull(episode);
+        ArgumentNullException.ThrowIfNull(tvdbEpisodes);
+        ArgumentNullException.ThrowIfNull(linkedIslTitles);
+
+        if (DeclaredSeasons.Count > 0
+            || StatedSeasonLength is not int statedLength
+            || episode.MatchOrigin != MatchOrigin.Automatic
+            || episode.TvdbEpisodes.Count != 1
+            || !episode.TryGetEpisodeNumber(out int number))
+        {
+            return false;
+        }
+
+        int linkedId = episode.TvdbEpisodes[0].TvdbId;
+        Episode? linked = tvdbEpisodes.FirstOrDefault(x => x.Id == linkedId);
+
+        if (linked is null || linked.SeasonNumber <= 0 || linked.Number != number)
+        {
+            return false;
+        }
+
+        return tvdbEpisodes.Count(x => x.SeasonNumber == linked.SeasonNumber) < statedLength
+            && !linkedIslTitles.Any(episode.IsMatch);
     }
 
     public static ParsedSeason? ParseSeason(string name, string? foreignName) =>

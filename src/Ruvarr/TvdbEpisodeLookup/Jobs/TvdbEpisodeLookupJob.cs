@@ -138,8 +138,13 @@ internal sealed class TvdbEpisodeLookupJob(
         foreach (RuvEpisode episode in automaticEpisodes)
         {
             MatchVerdict verdict = constraint.Judge(episode.TvdbEpisodes[0], IslTitleLookup.CandidatesFor(episode, titles));
+            int linkedId = episode.TvdbEpisodes[0].TvdbId;
+            bool tooShortSeason = context.Program.RejectsEpisodeNumberLink(
+                episode,
+                context.SeriesData.Episodes,
+                titles.Where(x => x.Episode.Id == linkedId).Select(x => x.Name));
 
-            if (verdict != MatchVerdict.Rejected)
+            if (verdict != MatchVerdict.Rejected && !tooShortSeason)
             {
                 continue;
             }
