@@ -1,3 +1,5 @@
+using Ruvarr.Components.Lists;
+
 namespace Ruvarr.Programs.Filters;
 
 internal sealed class ProgramsFilterState
@@ -11,6 +13,9 @@ internal sealed class ProgramsFilterState
     public string FilterChannel { get; set; } = string.Empty;
     public string SearchText { get; set; } = string.Empty;
     public double ScrollPositionY { get; set; }
+
+    /// <summary>Kept apart from the filters: Clear filters and HasActiveFilters ignore it.</summary>
+    public ListSort<ProgramsSortColumn> Sort { get; } = new();
 
     public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
 

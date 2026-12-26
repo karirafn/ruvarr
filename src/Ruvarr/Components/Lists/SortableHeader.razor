@@ -1,0 +1,37 @@
+@namespace Ruvarr.Components.Lists
+@typeparam TColumn where TColumn : struct, Enum
+
+<th role="columnheader" scope="col" class="@Class" aria-sort="@AriaSort">
+    <button type="button" class="list-sort" title="@Sort.NextAction(Column)" @onclick="OnClick">
+        @ChildContent<i class="list-sort__arrow" aria-hidden="true">@Arrow</i>
+    </button>
+</th>
+
+@code {
+    [Parameter, EditorRequired]
+    public ListSort<TColumn> Sort { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public TColumn Column { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public EventCallback OnSortChanged { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string? AriaSort => Sort.IsSortedBy(Column) ? Direction("descending", "ascending") : null;
+
+    private string Arrow => Sort.IsSortedBy(Column) ? Direction("↓", "↑") : "";
+
+    private string Direction(string descending, string ascending) => Sort.Descending ? descending : ascending;
+
+    private Task OnClick()
+    {
+        Sort.Cycle(Column);
+        return OnSortChanged.InvokeAsync();
+    }
+}

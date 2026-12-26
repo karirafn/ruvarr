@@ -3,6 +3,8 @@
 @implements IAsyncDisposable
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using Ruvarr.Abstractions
+@using System.Collections.ObjectModel
+@using Ruvarr.Components.Lists
 @using Ruvarr.Contracts
 @using Ruvarr.ProgramRefreshQueue.Notifiers
 @using Ruvarr.Programs.Commands.MatchProgram
@@ -32,6 +34,7 @@
         <FilterSelect Label="Missing" @bind-Value="FilterState.FilterMissingEpisodes" @bind-Value:after="LoadProgramsAsync"
                       Options="@([(MissingEpisodesFilter.All, "All"), (MissingEpisodesFilter.MissingEpisodes, "Yes"), (MissingEpisodesFilter.NotMissingEpisodes, "No")])" />
         <button type="button" class="filter-chip filter-toggle @(moreActive ? "filter-chip--active" : "")" aria-expanded="@(_moreFiltersOpen ? "true" : "false")" aria-controls="programs-more-filters" @onclick="() => _moreFiltersOpen = !_moreFiltersOpen">More filters @if (moreCount > 0) { <b>@moreCount</b> }</button>
+        <SortChip TColumn="ProgramsSortColumn" Sort="FilterState.Sort" Columns="SortColumns" OnSortChanged="SortChangedAsync" />
     </div>
     <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
     <div id="programs-more-filters" class="filter-more" role="group" aria-label="More filters" hidden="@(!_moreFiltersOpen)">
@@ -59,9 +62,7 @@
 }
 else
 {
-    List<ProgramSummary> visibleList = [.. _programs
-        .Where(p => string.IsNullOrWhiteSpace(FilterState.SearchText) || MatchesSearch(p, FilterState.SearchText))
-        .Where(p => string.IsNullOrEmpty(FilterState.FilterChannel) || p.Channel == FilterState.FilterChannel)];
+    ReadOnlyCollection<ProgramSummary> visibleList = GetVisible();
 
     if (visibleList.Count == 0)
     {
@@ -83,12 +84,12 @@ else
                 <thead role="rowgroup">
                     <tr role="row">
                         <th role="columnheader" scope="col"><span class="visually-hidden">Poster</span></th>
-                        <th role="columnheader" scope="col">RÚV</th>
-                        <th role="columnheader" scope="col">TVDB</th>
-                        <th role="columnheader" scope="col" class="col-center">Episodes</th>
-                        <th role="columnheader" scope="col" class="col-center">Missing</th>
-                        <th role="columnheader" scope="col" class="col-center">Monitored</th>
-                        <th role="columnheader" scope="col" class="col-center">Matched</th>
+                        <SortableHeader TColumn="ProgramsSortColumn" Sort="FilterState.Sort" Column="ProgramsSortColumn.Name" OnSortChanged="SortChangedAsync">RÚV</SortableHeader>
+                        <SortableHeader TColumn="ProgramsSortColumn" Sort="FilterState.Sort" Column="ProgramsSortColumn.Tvdb" OnSortChanged="SortChangedAsync">TVDB</SortableHeader>
+                        <SortableHeader TColumn="ProgramsSortColumn" Sort="FilterState.Sort" Column="ProgramsSortColumn.Episodes" Class="col-center" OnSortChanged="SortChangedAsync">Episodes</SortableHeader>
+                        <SortableHeader TColumn="ProgramsSortColumn" Sort="FilterState.Sort" Column="ProgramsSortColumn.Missing" Class="col-center" OnSortChanged="SortChangedAsync">Missing</SortableHeader>
+                        <SortableHeader TColumn="ProgramsSortColumn" Sort="FilterState.Sort" Column="ProgramsSortColumn.Monitored" Class="col-center" OnSortChanged="SortChangedAsync">Monitored</SortableHeader>
+                        <SortableHeader TColumn="ProgramsSortColumn" Sort="FilterState.Sort" Column="ProgramsSortColumn.Matched" Class="col-center" OnSortChanged="SortChangedAsync">Matched</SortableHeader>
                         <th role="columnheader" scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
@@ -227,6 +228,14 @@ else
     private MatchProgramDialog? _matchProgramDialog;
     private AddToSonarrDialog? _addToSonarrDialog;
     private List<ProgramSummary>? _programs;
+    private ReadOnlyCollection<ProgramSummary> _visible = new([]);
+    private (List<ProgramSummary>? Rows, string Search, string Channel, ProgramsSortColumn? Column, bool Descending)? _visibleKey;
+
+    private static readonly IReadOnlyList<(ProgramsSortColumn, string)> SortColumns =
+    [
+        (ProgramsSortColumn.Name, "RÚV"), (ProgramsSortColumn.Tvdb, "TVDB"), (ProgramsSortColumn.Episodes, "Episodes"),
+        (ProgramsSortColumn.Missing, "Missing"), (ProgramsSortColumn.Monitored, "Monitored"), (ProgramsSortColumn.Matched, "Matched"),
+    ];
     private readonly HashSet<int> _pendingRefresh = [];
     private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
     private readonly CancellationTokenSource _cts = new();
@@ -327,6 +336,46 @@ else
     {
         FilterState.ScrollPositionY = 0;
     }
+
+    private async Task SortChangedAsync()
+    {
+        FilterState.ScrollPositionY = 0;
+        await JS.TryInvokeVoidAsync("setScrollY", 0);
+    }
+
+    // The sort runs when the rows, search, channel or sort change, not on every render.
+    private ReadOnlyCollection<ProgramSummary> GetVisible()
+    {
+        string search = string.IsNullOrWhiteSpace(FilterState.SearchText) ? string.Empty : FilterState.SearchText;
+        var key = (_programs, search, FilterState.FilterChannel, FilterState.Sort.Column, FilterState.Sort.Descending);
+        if (_visibleKey != key)
+        {
+            IReadOnlyList<ProgramSummary> filtered = [.. (_programs ?? [])
+                .Where(p => search.Length == 0 || MatchesSearch(p, search))
+                .Where(p => string.IsNullOrEmpty(FilterState.FilterChannel) || p.Channel == FilterState.FilterChannel)];
+            _visible = FilterState.Sort.Apply(filtered, SortKey);
+            _visibleKey = key;
+        }
+
+        return _visible;
+    }
+
+    // Ascending puts true first for the flags, so the key is the negated flag.
+    internal static ListSortKey<ProgramSummary> SortKey(ProgramsSortColumn column) => column switch
+    {
+        ProgramsSortColumn.Name => ListSortKey.By((ProgramSummary p) => p.ProgramName, IcelandicComparer.Names),
+        ProgramsSortColumn.Tvdb => ListSortKey.By((ProgramSummary p) => p.SeriesName ?? string.Empty, IcelandicComparer.Names, p => p.SeriesName is not null),
+        ProgramsSortColumn.Episodes => ListSortKey.By((ProgramSummary p) => p.EpisodeCount),
+        ProgramsSortColumn.Missing => ListSortKey.By((ProgramSummary p) => !p.HasMissingEpisodes),
+        ProgramsSortColumn.Monitored => ListSortKey.By((ProgramSummary p) => !p.IsMonitored),
+        ProgramsSortColumn.Matched => ListSortKey.By((ProgramSummary p) => p.EpisodeMatchStatus switch
+        {
+            EpisodeMatchStatus.NoneMatched => 0,
+            EpisodeMatchStatus.PartiallyMatched => 1,
+            _ => 2,
+        }),
+        _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
+    };
 
     private async Task ClearFilters()
     {

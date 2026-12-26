@@ -1,3 +1,4 @@
+using Ruvarr.Components.Lists;
 using Ruvarr.Programs.Filters;
 
 namespace Ruvarr.Movies.Filters;
@@ -12,6 +13,9 @@ internal sealed class MoviesFilterState
     public string FilterChannel { get; set; } = string.Empty;
     public string SearchText { get; set; } = string.Empty;
     public double ScrollPositionY { get; set; }
+
+    /// <summary>Kept apart from the filters: Clear filters and HasActiveFilters ignore it.</summary>
+    public ListSort<MoviesSortColumn> Sort { get; } = new();
 
     public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
 
