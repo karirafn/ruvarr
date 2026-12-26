@@ -28,6 +28,8 @@ An accepted command is not yet an import: Sonarr and Radarr run it later, and ca
 
 An import names the right episode only at the time it runs. Sonarr matches episodes by season and number when it refreshes a series, so when TVDB renumbers an episode, its file stays at the old number under a different episode. Ruvarr therefore records the TVDB id, season and number of every episode it imports, compares them with Sonarr's current numbering, and downloads misplaced episodes again. It replaces a misplaced file only after that file's own episode has been imported at its new number and confirmed, because the replaced file can be the only copy left. Only when episodes have swapped numbers is one file replaced first. Asking Sonarr to reassign the existing file was rejected: it needs a separate rename, and the file keeps its old number in its name when renaming is off.
 
+The library check replaces a library file, from any release group, only after the user confirms it, and only while Sonarr's recycle bin is on. It downloads the episode again and imports it with the same command. Ruvarr never writes to the media library itself, so it can't damage a file that may be the only copy left.
+
 ## Consequences
 
 - An Icelandic or ambiguous title can't be imported as the wrong item.
@@ -38,3 +40,4 @@ An import names the right episode only at the time it runs. Sonarr matches episo
 ## Revisions
 - 2026-12-24 — An accepted import is confirmed by its file leaving the completed directory (#558)
 - 2026-12-24 — Misplaced files after a TVDB renumbering are downloaded again in order (#628)
+- 2026-12-26 — The library check replaces files the user confirms (#666)
