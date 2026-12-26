@@ -452,9 +452,6 @@ internal sealed partial class RuvProgram
     [GeneratedRegex(@"\b(?:frá árinu|frá|from)\s+(?<year>\d{4})\b", RegexOptions.IgnoreCase)]
     private static partial Regex ProductionYearPattern();
 
-    public static bool IsGenericEpisodeTitle(string name) =>
-        GenericEpisodeTitlePattern().IsMatch(name);
-
     [GeneratedRegex(@"^[Þþ]áttur \d+ af (?<of>\d+)$")]
     private static partial Regex GenericEpisodeTitlePattern();
 

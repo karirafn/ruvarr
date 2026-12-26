@@ -39,7 +39,7 @@ public sealed class GetNeedsAttentionHandlerTests(IntegrationTestFactory factory
     }
 
     [Fact]
-    public async Task CountsUnmatchedEpisodesPerMonitoredProgram_SkippingGenericTitlesAndOtherPrograms()
+    public async Task CountsUnmatchedEpisodesPerMonitoredProgram_SkippingOtherPrograms()
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -64,7 +64,52 @@ public sealed class GetNeedsAttentionHandlerTests(IntegrationTestFactory factory
         NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
 
         // Assert
-        result.Items.ShouldBe([new UnmatchedEpisodesItem(3001, "Konráð og Baldur", 2)]);
+        result.Items.ShouldBe([new UnmatchedEpisodesItem(3001, "Konráð og Baldur", 3, null)]);
+    }
+
+    [Fact]
+    public async Task OrdersUnmatchedProgramsByNearestExpiry_ThenCountThenName()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        DateOnly today = DateOnly.FromDateTime(Now.UtcDateTime);
+
+        RuvProgram undatedSmall = Series(3201, "Aaa", monitored: true, hasMissing: true);
+        AddEpisodes(undatedSmall, ("u1", null));
+        RuvProgram undatedBig = Series(3202, "Zzz", monitored: true, hasMissing: true);
+        AddEpisodes(undatedBig, ("v1", null), ("v2", null));
+        RuvProgram far = Series(3203, "Far", monitored: true, hasMissing: true);
+        AddEpisodes(far, ("f1", today.AddDays(61)));
+        RuvProgram near = Series(3204, "Near", monitored: true, hasMissing: true);
+        AddEpisodes(near, ("n1", null), ("n2", today.AddDays(30)), ("n3", today.AddDays(5)));
+        RuvProgram sameDateBig = Series(3205, "Same date big", monitored: true, hasMissing: true);
+        AddEpisodes(sameDateBig, ("s1", today.AddDays(61)), ("s2", today.AddDays(70)));
+        dbContext.AddRange(undatedSmall, undatedBig, far, near, sameDateBig);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        result.Items.ShouldBe(
+        [
+            new UnmatchedEpisodesItem(3204, "Near", 3, today.AddDays(5)),
+            new UnmatchedEpisodesItem(3205, "Same date big", 2, today.AddDays(61)),
+            new UnmatchedEpisodesItem(3203, "Far", 1, today.AddDays(61)),
+            new UnmatchedEpisodesItem(3202, "Zzz", 2, null),
+            new UnmatchedEpisodesItem(3201, "Aaa", 1, null),
+        ]);
+    }
+
+    private static void AddEpisodes(RuvProgram program, params (string Id, DateOnly? Expires)[] episodes)
+    {
+        foreach ((string id, DateOnly? expires) in episodes)
+        {
+            program.TryAddEpisode(id, new Uri("http://test.com"), "Þáttur 1 af 10", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20), expires);
+        }
     }
 
     [Fact]
@@ -77,8 +122,8 @@ public sealed class GetNeedsAttentionHandlerTests(IntegrationTestFactory factory
         RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
 
         RuvProgram program = Series(3101, "Kraftaflan", monitored: true, hasMissing: false);
-        program.TryAddEpisode("retrying", new Uri("http://test.com"), "Kraftafmæli", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
-        program.TryAddEpisode("exhausted", new Uri("http://test.com"), "Hernaðaraðgerð", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        program.TryAddEpisode("retrying", new Uri("http://test.com"), "Kraftafmæli", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20), new DateOnly(2027, 1, 2));
+        program.TryAddEpisode("exhausted", new Uri("http://test.com"), "Hernaðaraðgerð", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20), new DateOnly(2027, 2, 3));
         program.Episodes.Single(e => e.RuvId == "exhausted").Match(501, 1, 16, SonarrStatuses.Missing(501), MatchOrigin.Automatic);
         dbContext.Add(program);
         dbContext.AddRange(
@@ -94,9 +139,11 @@ public sealed class GetNeedsAttentionHandlerTests(IntegrationTestFactory factory
         DownloadExhaustedItem exhausted = result.Items[0].ShouldBeOfType<DownloadExhaustedItem>();
         exhausted.EpisodeName.ShouldBe("Kraftaflan S01E16");
         exhausted.EpisodeRuvId.ShouldBe("exhausted");
+        exhausted.ExpiryDate.ShouldBe(new DateOnly(2027, 2, 3));
         DownloadRetryingItem retrying = result.Items[1].ShouldBeOfType<DownloadRetryingItem>();
         retrying.EpisodeName.ShouldBe("Kraftaflan Kraftafmæli");
         retrying.NextRetryAtUtc.ShouldNotBeNull();
+        retrying.ExpiryDate.ShouldBe(new DateOnly(2027, 1, 2));
     }
 
     [Fact]

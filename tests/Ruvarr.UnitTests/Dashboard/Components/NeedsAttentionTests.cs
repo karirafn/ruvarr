@@ -51,7 +51,7 @@ public sealed class NeedsAttentionTests : DashboardSectionTestBase
     public void ShowsAMatchLink_ForAProgramWhoseEpisodesWontMatch()
     {
         // Arrange
-        Returns<GetNeedsAttentionQuery, NeedsAttentionList>(new NeedsAttentionList([new UnmatchedEpisodesItem(42, "Konráð og Baldur", 17)]));
+        Returns<GetNeedsAttentionQuery, NeedsAttentionList>(new NeedsAttentionList([new UnmatchedEpisodesItem(42, "Konráð og Baldur", 17, null)]));
 
         // Act
         IRenderedComponent<NeedsAttention> cut = Render<NeedsAttention>();
@@ -67,12 +67,61 @@ public sealed class NeedsAttentionTests : DashboardSectionTestBase
         cut.Find("#needs-heading .dashboard-count").TextContent.ShouldBe("1");
     }
 
+    private static DateOnly TodayUtc => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    [Fact]
+    public void ShowsFirstExpires_ForAProgramWithSeveralUnmatchedEpisodes()
+    {
+        // Arrange
+        Returns<GetNeedsAttentionQuery, NeedsAttentionList>(new NeedsAttentionList([new UnmatchedEpisodesItem(42, "Konráð og Baldur", 17, TodayUtc.AddDays(5))]));
+
+        // Act
+        IRenderedComponent<NeedsAttention> cut = Render<NeedsAttention>();
+
+        // Assert
+        cut.WaitForElement(".need__why", Wait).TextContent.ShouldBe("17 episodes won't match · first expires in 5 days");
+    }
+
+    [Fact]
+    public void ShowsExpires_ForAProgramWithOneUnmatchedEpisode()
+    {
+        // Arrange
+        Returns<GetNeedsAttentionQuery, NeedsAttentionList>(new NeedsAttentionList([new UnmatchedEpisodesItem(42, "Sögur úr Andabæ", 1, TodayUtc.AddDays(61))]));
+
+        // Act
+        IRenderedComponent<NeedsAttention> cut = Render<NeedsAttention>();
+
+        // Assert
+        cut.WaitForElement(".need__why", Wait).TextContent.ShouldBe("1 episode won't match · expires in 61 days");
+    }
+
+    [Fact]
+    public void ShowsExpiry_OnExhaustedAndRetryingDownloads()
+    {
+        // Arrange
+        Returns<GetNeedsAttentionQuery, NeedsAttentionList>(new NeedsAttentionList(
+        [
+            new DownloadExhaustedItem("ep-16", "Kraftaflan S01E16", 5, TodayUtc.AddDays(1)),
+            new DownloadRetryingItem("ep-43", "Blæja III S03E43", null, TodayUtc.AddDays(-2)),
+        ]));
+
+        // Act
+        IRenderedComponent<NeedsAttention> cut = Render<NeedsAttention>();
+
+        // Assert
+        cut.WaitForElements(".need__why", Wait).Select(e => e.TextContent).ToList().ShouldBe(
+        [
+            "Download gave up after 5 tries · expires tomorrow",
+            "Download failed · retrying soon · expires today",
+        ]);
+    }
+
     [Fact]
     public void RetriesAnExhaustedDownload_AndReloads()
     {
         // Arrange
         IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList> query = Returns<GetNeedsAttentionQuery, NeedsAttentionList>(
-            new NeedsAttentionList([new DownloadExhaustedItem("ep-16", "Kraftaflan S01E16", 5)]));
+            new NeedsAttentionList([new DownloadExhaustedItem("ep-16", "Kraftaflan S01E16", 5, null)]));
         IRequestHandler<RetryDownloadQueueItemCommand> retry = Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>();
         retry.Handle(Arg.Any<RetryDownloadQueueItemCommand>(), Arg.Any<CancellationToken>()).Returns(RuvarrResult.Success);
         Services.AddSingleton(retry);
@@ -97,7 +146,7 @@ public sealed class NeedsAttentionTests : DashboardSectionTestBase
     {
         // Arrange
         DateTime retryAt = new(2026, 12, 17, 14, 20, 0, DateTimeKind.Utc);
-        Returns<GetNeedsAttentionQuery, NeedsAttentionList>(new NeedsAttentionList([new DownloadRetryingItem("ep-43", "Blæja III S03E43", retryAt)]));
+        Returns<GetNeedsAttentionQuery, NeedsAttentionList>(new NeedsAttentionList([new DownloadRetryingItem("ep-43", "Blæja III S03E43", retryAt, null)]));
 
         // Act
         IRenderedComponent<NeedsAttention> cut = Render<NeedsAttention>();

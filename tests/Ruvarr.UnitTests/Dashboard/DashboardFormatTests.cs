@@ -22,6 +22,30 @@ public sealed class DashboardFormatTests
         header.ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData(-3, "expires today")]
+    [InlineData(0, "expires today")]
+    [InlineData(1, "expires tomorrow")]
+    [InlineData(5, "expires in 5 days")]
+    public void FormatExpiry_NamesTodayAndTomorrow_ThenCountsDays(int daysAhead, string expected)
+    {
+        // Act
+        string? text = DashboardFormat.FormatExpiry(Today.AddDays(daysAhead), Today);
+
+        // Assert
+        text.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void FormatExpiry_WithoutDate_ReturnsNull()
+    {
+        // Act
+        string? text = DashboardFormat.FormatExpiry(null, Today);
+
+        // Assert
+        text.ShouldBeNull();
+    }
+
     [Fact]
     public void LocalDate_UsesTheGivenZone_NotUtc()
     {

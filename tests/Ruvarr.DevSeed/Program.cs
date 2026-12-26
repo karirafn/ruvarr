@@ -135,6 +135,35 @@ foreach ((int id, string name, int year, int tmdbId, RadarrMovieStatus status, b
     movieEpisodes.Add(episode);
 }
 
+RuvProgram expiring = new RuvProgramBuilder()
+    .WithRuvId(1008)
+    .WithChannel("RÚV")
+    .WithName("Konráð og Baldur")
+    .WithMultipleEpisodes()
+    .WithSlug("seed-1008")
+    .WithDescription("Sample program with unmatched numbered episodes for visual review.")
+    .Build();
+expiring.MatchTvdb(new TvdbSeriesBuilder().WithId(8008).Build());
+expiring.SetMonitoredStatus(true);
+expiring.SetHasMissingEpisodes(true);
+db.Add(expiring);
+DateOnly today = DateOnly.FromDateTime(now);
+DateOnly?[] expiries = [today.AddDays(61), today.AddDays(5), null, today.AddDays(30)];
+for (int n = 1; n <= expiries.Length; n++)
+{
+    expiring.TryAddEpisode(
+        $"1008{n:00}",
+        new Uri("http://127.0.0.1:1/seed"),
+        $"Þáttur {n} af 26",
+        $"Numbered episode {n}.",
+        now.AddDays(-n),
+        TimeSpan.FromMinutes(13),
+        expiries[n - 1]);
+}
+
+episodes[2].UpdateExpiryDate(today.AddDays(2));
+episodes[4].UpdateExpiryDate(today);
+
 db.AddRange(episodes);
 db.AddRange(movieEpisodes);
 
