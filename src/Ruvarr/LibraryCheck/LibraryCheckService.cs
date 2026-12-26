@@ -156,8 +156,10 @@ internal sealed class LibraryCheckService(
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "Library check failed");
-            Set(new LibraryCheckState.Failed(runId, "Something went wrong; see the log"));
+
+            // Cleared while the state is still Running, so no new check can start and lose its pictures to it.
             frames.Clear();
+            Set(new LibraryCheckState.Failed(runId, "Something went wrong; see the log"));
         }
     }
 
