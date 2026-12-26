@@ -405,10 +405,9 @@
 
     .episodes-table th.col-title, .episodes-table td.col-title { width: 13rem; }
 
-    .episodes-table--movie th.col-date, .episodes-table--movie td.col-date,
-    .episodes-table--movie th.col-duration, .episodes-table--movie td.col-duration { width: 7%; white-space: normal; }
+    .episodes-table--movie th.col-date, .episodes-table--movie td.col-date { width: 7%; }
 
-    .episodes-table--movie th.col-date, .episodes-table--movie td.col-date { white-space: nowrap; }
+    .episodes-table--movie th.col-duration, .episodes-table--movie td.col-duration { width: 7%; white-space: normal; }
 
     .episodes-table th.col-actions,
     .episodes-table td.col-actions {
