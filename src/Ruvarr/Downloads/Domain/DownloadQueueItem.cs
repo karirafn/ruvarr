@@ -46,6 +46,10 @@ internal sealed class DownloadQueueItem
     // so Sonarr reporting the episode downloaded says nothing about this item.
     public bool IsRepair { get; private init; }
 
+    // False only for a library check replacement of a file with leftovers: the library file plays as it is, so a new
+    // download is worth importing only once trimmed.
+    public bool ImportUntrimmed { get; private init; } = true;
+
     // Set on a misplaced file's item once its mover or taker was queued, so each is queued at most once.
     public DateTime? MoverRedownloadQueuedAt { get; private set; }
 
@@ -58,6 +62,9 @@ internal sealed class DownloadQueueItem
     public double? StartCut { get; private set; }
 
     public double? EndCut { get; private set; }
+
+    // 0 or null at both ends covers every way trimming can end without a cut: skipped, nothing found, failed.
+    public bool IsUntrimmed => (StartCut ?? 0) == 0 && (EndCut ?? 0) == 0;
 
     // A program that holds a TMDB match is in the movie pipeline whatever its candidacy (ADR 0019).
     public DownloadKind Kind => Episode.Program.Movie is null ? DownloadKind.Episode : DownloadKind.Movie;
@@ -89,6 +96,16 @@ internal sealed class DownloadQueueItem
         IsRepair = true,
     };
 
+    // A library replacement is a repair: Sonarr already holds a file for the episode, so its Downloaded status
+    // neither supersedes the item nor confirms its import.
+    public static DownloadQueueItem CreateLibraryReplacement(RuvEpisode episode, bool importUntrimmed) => new()
+    {
+        Episode = episode,
+        Created = DateTime.UtcNow,
+        IsRepair = true,
+        ImportUntrimmed = importUntrimmed,
+    };
+
     public void MarkMoverRedownloadQueued() => MoverRedownloadQueuedAt ??= DateTime.UtcNow;
 
     public void MarkTakerRedownloadQueued() => TakerRedownloadQueuedAt ??= DateTime.UtcNow;
@@ -114,6 +131,16 @@ internal sealed class DownloadQueueItem
         Surplus = surplus;
         StartCut = startCut;
         EndCut = endCut;
+    }
+
+    public void DiscardUntrimmed()
+    {
+        if (Status is not DownloadQueueStatus.Downloading || ImportUntrimmed || !IsUntrimmed)
+        {
+            throw new InvalidOperationException("Only a Downloading item that must not import an untrimmed file can be discarded.");
+        }
+
+        _domainEvents.Add(new DownloadDiscardedEvent(this));
     }
 
     public void MarkImportRequested() => MarkImportRequested([]);

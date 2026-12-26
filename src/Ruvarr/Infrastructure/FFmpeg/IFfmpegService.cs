@@ -13,6 +13,11 @@ internal interface IFfmpegService
     /// <exception cref="FfmpegProcessException">FFmpeg or ffprobe exited with a non-zero code.</exception>
     Task<EdgeMeasurements> MeasureEdgesAsync(string filepath, CancellationToken cancellationToken = default);
 
+    /// <summary>Measures the same as the file overload, fetching only the first and last 8 s of a stream.</summary>
+    /// <exception cref="TimeoutException">A command ran longer than its time limit.</exception>
+    /// <exception cref="FfmpegProcessException">FFmpeg or ffprobe exited with a non-zero code.</exception>
+    Task<EdgeMeasurements> MeasureEdgesAsync(Uri stream, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Cuts <paramref name="startCut"/> seconds from the start and the end from <paramref name="endCut"/> seconds
     /// before it, so every stream starts at zero (ADR 0020). A cut of 0 leaves that edge. A file that can't be cut

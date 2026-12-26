@@ -15,7 +15,7 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226133757_AddDownloadTrimValues";
+    public override string LastMigrationId => "20261226150000_AddDownloadImportUntrimmed";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -60,6 +60,10 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("FileName")
                     .HasColumnType("TEXT")
                     .HasColumnName("file_name");
+
+                b.Property<bool>("ImportUntrimmed")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("import_untrimmed");
 
                 b.Property<bool>("IsRepair")
                     .ValueGeneratedOnAdd()

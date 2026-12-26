@@ -287,6 +287,106 @@ public sealed class Trimming : IDisposable
         saved.Surplus.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task LeftoversReplacementLeftUntrimmed_DeletesItsFileAndItemAndLogsAWarning()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedReplacementAsync(dbContext, importUntrimmed: false);
+        _ffmpeg.MeasureEdgesAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Measurements with { StartSilences = [], EndSilences = [] });
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        dbContext.ChangeTracker.Clear();
+        (await dbContext.Set<DownloadQueueItem>().AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        File.Exists(DownloadFileStore.IncompletePath(_settings, item.FileName!)).ShouldBeFalse();
+        File.Exists(DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, item.FileName!)).ShouldBeFalse();
+        _logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("Not importing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task LeftoversReplacementWhoseCutFails_IsDiscardedToo()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await SeedReplacementAsync(dbContext, importUntrimmed: false);
+        _ffmpeg
+            .TrimAsync(Arg.Any<string>(), Arg.Any<double>(), Arg.Any<double>(), Arg.Any<CancellationToken>())
+            .Returns(new TrimOutcome.Untrimmed("the video is hevc, not H.264"));
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        dbContext.ChangeTracker.Clear();
+        (await dbContext.Set<DownloadQueueItem>().AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task LeftoversReplacementTrimmed_IsCompleted()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedReplacementAsync(dbContext, importUntrimmed: false);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        File.Exists(DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, item.FileName!)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task DamagedFileReplacementLeftUntrimmed_IsStillCompleted()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedReplacementAsync(dbContext, importUntrimmed: true);
+        _ffmpeg.MeasureEdgesAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Measurements with { StartSilences = [], EndSilences = [] });
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        File.Exists(DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, item.FileName!)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task DamagedFileReplacementThatCannotBeCut_IsStillCompleted()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedReplacementAsync(dbContext, importUntrimmed: true);
+        _ffmpeg
+            .TrimAsync(Arg.Any<string>(), Arg.Any<double>(), Arg.Any<double>(), Arg.Any<CancellationToken>())
+            .Returns(new TrimOutcome.Untrimmed("the video is hevc, not H.264"));
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+    }
+
+    private static async Task<DownloadQueueItem> SeedReplacementAsync(RuvarrDbContext dbContext, bool importUntrimmed)
+    {
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).Build();
+        program.TryAddEpisode("ep0001", new Uri("http://test.com/stream"), "Episode 1", "", DateTime.UtcNow, Listed);
+        dbContext.Set<RuvProgram>().Add(program);
+
+        DownloadQueueItem item = DownloadQueueItem.CreateLibraryReplacement(program.Episodes[0], importUntrimmed);
+        dbContext.Set<DownloadQueueItem>().Add(item);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        return item;
+    }
+
     private static async Task<DownloadQueueItem> ReloadAsync(RuvarrDbContext dbContext)
     {
         dbContext.ChangeTracker.Clear();

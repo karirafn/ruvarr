@@ -24,7 +24,17 @@ internal sealed partial class FfmpegService
     private const string SceneFilter = @"scale=640:-2,select=gt(scene\,0.2),metadata=print:file=-";
     private const string MotionFilter = "scale=320:-2,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YDIF:file=-";
 
-    public async Task<EdgeMeasurements> MeasureEdgesAsync(string filepath, CancellationToken cancellationToken = default)
+    public Task<EdgeMeasurements> MeasureEdgesAsync(string filepath, CancellationToken cancellationToken = default) =>
+        MeasureEdgesOfAsync(filepath, cancellationToken);
+
+    // FFmpeg reads only the segments of an HLS playlist that cover the requested window.
+    public Task<EdgeMeasurements> MeasureEdgesAsync(Uri stream, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        return MeasureEdgesOfAsync(stream.ToString(), cancellationToken);
+    }
+
+    private async Task<EdgeMeasurements> MeasureEdgesOfAsync(string filepath, CancellationToken cancellationToken)
     {
         MediaProbe probe = await ProbeAsync(filepath, cancellationToken);
 
