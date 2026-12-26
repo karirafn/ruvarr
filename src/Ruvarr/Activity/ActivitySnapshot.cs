@@ -5,7 +5,7 @@ namespace Ruvarr.Activity;
 
 internal readonly record struct ActivityRunId(string Value);
 
-internal sealed record ActivitySnapshot(DownloadActivity? Download, SyncActivity? Sync)
+internal sealed record ActivitySnapshot(DownloadActivity? Download, SyncActivity? Sync, LibraryCheckActivity? LibraryCheck = null)
 {
     public static ActivitySnapshot Idle { get; } = new(null, null);
 
@@ -55,5 +55,13 @@ internal sealed record SyncStalled(
     int UpstreamRefreshFailureCount) : SyncActivity(RunId);
 
 internal sealed record SyncFailing(ActivityRunId RunId, int ConsecutiveFailures) : SyncActivity(RunId);
+
+internal abstract record LibraryCheckActivity(ActivityRunId RunId);
+
+internal sealed record LibraryCheckRunning(ActivityRunId RunId, int CheckedCount, int TotalCount) : LibraryCheckActivity(RunId);
+
+internal sealed record LibraryCheckDone(ActivityRunId RunId, int FoundCount) : LibraryCheckActivity(RunId);
+
+internal sealed record LibraryCheckFailed(ActivityRunId RunId, string Reason) : LibraryCheckActivity(RunId);
 
 internal sealed record ActivityChangedEvent(ActivitySnapshot Snapshot);

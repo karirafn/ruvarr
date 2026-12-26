@@ -40,6 +40,7 @@ internal sealed record Toast(
 {
     private const string DownloadsHref = "/downloads";
     private const string DashboardHref = "/";
+    private const string LibraryCheckHref = "/library-check";
 
     public static Toast From(DownloadActivity activity, TimeZoneInfo localZone) => activity switch
     {
@@ -90,6 +91,32 @@ internal sealed record Toast(
             failing.RunId,
             "Episode sync failing",
             $"{Count(failing.ConsecutiveFailures, "run", "runs")} in a row"),
+        _ => throw new ArgumentOutOfRangeException(nameof(activity), activity, null),
+    };
+
+    public static Toast From(LibraryCheckActivity activity) => activity switch
+    {
+        LibraryCheckRunning running => Running(running),
+        LibraryCheckDone done => new Toast(
+            Key: $"{done.RunId.Value}:done",
+            DismissKey: done.RunId.Value,
+            ToastTone.Done,
+            ToastIcon.Done,
+            Title: "Library check finished",
+            Meta: $"{Count(done.FoundCount, "episode", "episodes")} to replace",
+            LibraryCheckHref,
+            new ToastBar(100, "Done"),
+            Announcement: $"Library check finished, {Count(done.FoundCount, "episode", "episodes")} to replace"),
+        LibraryCheckFailed failed => new Toast(
+            Key: $"{failed.RunId.Value}:failed",
+            DismissKey: $"{failed.RunId.Value}:failed",
+            ToastTone.Failed,
+            ToastIcon.Warning,
+            Title: "Library check failed",
+            Meta: $"{failed.Reason} · open Library check",
+            LibraryCheckHref,
+            Bar: null,
+            Announcement: $"Library check failed. {failed.Reason}"),
         _ => throw new ArgumentOutOfRangeException(nameof(activity), activity, null),
     };
 
@@ -163,6 +190,23 @@ internal sealed record Toast(
             DashboardHref,
             new ToastBar(percent, JoinText(progress, left)),
             Announcement: "Syncing RÚV episodes");
+    }
+
+    private static Toast Running(LibraryCheckRunning running)
+    {
+        int percent = running.TotalCount == 0 ? 0 : running.CheckedCount * 100 / running.TotalCount;
+        string progress = string.Create(CultureInfo.InvariantCulture, $"{running.CheckedCount} of {running.TotalCount} episodes");
+
+        return new Toast(
+            Key: $"{running.RunId.Value}:running",
+            DismissKey: running.RunId.Value,
+            ToastTone.Running,
+            ToastIcon.Sync,
+            "Checking library",
+            progress,
+            LibraryCheckHref,
+            new ToastBar(percent, progress),
+            Announcement: "Checking library");
     }
 
     private static Toast Failure(ActivityRunId runId, string title, string detail) => new(

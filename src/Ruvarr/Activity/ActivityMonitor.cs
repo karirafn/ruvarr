@@ -8,6 +8,7 @@ using Ruvarr.Downloads.Events;
 using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Jobs;
 using Ruvarr.Jobs.Monitoring;
+using Ruvarr.LibraryCheck;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -40,6 +41,8 @@ internal sealed class ActivityMonitor(
 
     private DownloadRun? _download;
     private SyncRun? _sync;
+    private LibraryCheckState _libraryCheck = LibraryCheckState.NotRun;
+    private DateTimeOffset? _libraryCheckEndedAt;
 
     private ActivitySnapshot _published = ActivitySnapshot.Idle;
     private DateTimeOffset? _lastPublishedAt;
@@ -77,6 +80,7 @@ internal sealed class ActivityMonitor(
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadDiscardedEvent>(token), e => OnDownloadDiscarded(e.Item), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadRetryScheduledEvent>(token), _ => Refresh(), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(token), _ => OnSyncQueueChanged(), token));
+        _loops.Add(WatchAsync(broadcaster.Subscribe<LibraryCheckChangedEvent>(token), e => OnLibraryCheckChanged(e.State), token));
 
         return Task.CompletedTask;
     }
@@ -191,6 +195,25 @@ internal sealed class ActivityMonitor(
             {
                 _download = null;
             }
+        }
+
+        MarkDirty();
+    }
+
+    internal void OnLibraryCheckChanged(LibraryCheckState state)
+    {
+        lock (_lock)
+        {
+            if (state is LibraryCheckState.Running)
+            {
+                _libraryCheckEndedAt = null;
+            }
+            else if (_libraryCheck is LibraryCheckState.Running || state.RunId != _libraryCheck.RunId)
+            {
+                _libraryCheckEndedAt = timeProvider.GetUtcNow();
+            }
+
+            _libraryCheck = state;
         }
 
         MarkDirty();
@@ -351,7 +374,9 @@ internal sealed class ActivityMonitor(
     {
         bool active = _download is { Phase: DownloadPhase.Running }
             || (_download is { Phase: DownloadPhase.Done, EndedAt: { } downloadEnded } && now - downloadEnded < DoneWindow)
-            || _sync is not null;
+            || _sync is not null
+            || _libraryCheck is LibraryCheckState.Running
+            || (_libraryCheck is LibraryCheckState.Finished && now - _libraryCheckEndedAt < DoneWindow);
         TimeSpan period = active ? ActiveTick : IdleTick;
         if (_tickTimer is null || period == _tickPeriod)
         {
@@ -369,7 +394,7 @@ internal sealed class ActivityMonitor(
             return ActivitySnapshot.Idle;
         }
 
-        return new ActivitySnapshot(BuildDownload(now), BuildSync(now));
+        return new ActivitySnapshot(BuildDownload(now), BuildSync(now), BuildLibraryCheck(now));
     }
 
     private DownloadActivity? BuildDownload(DateTimeOffset now)
@@ -419,6 +444,19 @@ internal sealed class ActivityMonitor(
                 run.RunId, run.CompletedCount, run.TotalCount, run.EstimateRemaining(now)),
             SyncPhase.Done when now - run.EndedAt < DoneWindow => new SyncDone(
                 run.RunId, run.ProgramCount, run.NewEpisodeCount),
+            _ => null,
+        };
+    }
+
+    // The user starts and stops a check, so a stop needs no toast; a finished check shows for the done window.
+    private LibraryCheckActivity? BuildLibraryCheck(DateTimeOffset now)
+    {
+        ActivityRunId runId = new(_libraryCheck.RunId);
+        return _libraryCheck switch
+        {
+            LibraryCheckState.Running running => new LibraryCheckRunning(runId, running.CheckedCount, running.TotalCount),
+            LibraryCheckState.Finished finished when now - _libraryCheckEndedAt < DoneWindow => new LibraryCheckDone(runId, finished.Rows.Count),
+            LibraryCheckState.Failed failed => new LibraryCheckFailed(runId, failed.Reason),
             _ => null,
         };
     }

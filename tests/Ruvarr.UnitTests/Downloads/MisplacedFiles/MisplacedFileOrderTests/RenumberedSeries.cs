@@ -75,5 +75,8 @@ internal sealed class RenumberedSeries
             EpisodeFile: releaseGroup is null ? null : new SonarrEpisodeFile(fileId, releaseGroup));
     }
 
+    public IReadOnlySet<int> MisplacedEpisodeFileIds() =>
+        MisplacedFileOrder.MisplacedEpisodeFileIds(_episodes, _items, [.. _sonarr.Values]);
+
     public IReadOnlyList<Redownload> Next() => MisplacedFileOrder.Next(_episodes, _items, [.. _sonarr.Values]);
 }

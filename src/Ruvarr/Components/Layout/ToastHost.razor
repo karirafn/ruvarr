@@ -76,7 +76,7 @@
     private readonly CancellationTokenSource _cts = new();
     private readonly Dictionary<string, DoneClock> _doneClocks = [];
     private readonly HashSet<string> _announced = [];
-    private readonly Toast?[] _retainedDone = new Toast?[2];
+    private readonly Toast?[] _retainedDone = new Toast?[3];
     private ActivitySnapshot _snapshot = ActivitySnapshot.Idle;
     private List<Toast> _visible = [];
     private string _announcement = string.Empty;
@@ -133,6 +133,7 @@
         [
             _snapshot.Sync is { } sync ? Toast.From(sync) : null,
             _snapshot.Download is { } download ? Toast.From(download, Time.LocalTimeZone) : null,
+            _snapshot.LibraryCheck is { } libraryCheck ? Toast.From(libraryCheck) : null,
         ];
 
         List<Toast> visible = [];
