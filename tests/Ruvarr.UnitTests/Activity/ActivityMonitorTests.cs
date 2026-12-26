@@ -9,6 +9,7 @@ using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Jobs;
 using Ruvarr.Jobs.Monitoring;
+using Ruvarr.LibraryCheck;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -416,5 +417,81 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
 
         // Assert
         _sut.Current.Download.ShouldNotBeNull().Title.ShouldBe("Home Alone (1990)");
+    }
+
+    [Fact]
+    public void LibraryCheckRunning_ShowsCheckedAndTotalEpisodes()
+    {
+        // Act
+        _sut.OnLibraryCheckChanged(new LibraryCheckState.Running("library-check-1", 84, 203, []));
+
+        // Assert
+        _broadcaster.Changes[^1].Snapshot.LibraryCheck.ShouldBe(new LibraryCheckRunning(new ActivityRunId("library-check-1"), 84, 203));
+    }
+
+    [Fact]
+    public void LibraryCheckFinished_ShowsDoneForFourSeconds()
+    {
+        // Arrange
+        _sut.OnLibraryCheckChanged(new LibraryCheckState.Running("library-check-1", 0, 1, []));
+
+        // Act
+        _sut.OnLibraryCheckChanged(new LibraryCheckState.Finished("library-check-1", 1, []));
+        _time.Advance(TimeSpan.FromSeconds(1));
+        LibraryCheckActivity? shown = _sut.Current.LibraryCheck;
+        _time.Advance(ActivityMonitor.DoneWindow);
+
+        // Assert
+        shown.ShouldBe(new LibraryCheckDone(new ActivityRunId("library-check-1"), 0));
+        _sut.Current.LibraryCheck.ShouldBeNull();
+    }
+
+    [Fact]
+    public void LibraryCheckStopped_ShowsNothing()
+    {
+        // Arrange
+        _sut.OnLibraryCheckChanged(new LibraryCheckState.Running("library-check-1", 3, 10, []));
+
+        // Act
+        _sut.OnLibraryCheckChanged(new LibraryCheckState.Stopped("library-check-1", 3, 10, []));
+
+        // Assert
+        _sut.Current.LibraryCheck.ShouldBeNull();
+    }
+
+    [Fact]
+    public void LibraryCheckFailed_ShowsTheReason()
+    {
+        // Act
+        _sut.OnLibraryCheckChanged(new LibraryCheckState.Failed("library-check-1", "Sonarr could not be reached"));
+
+        // Assert
+        _sut.Current.LibraryCheck.ShouldBe(new LibraryCheckFailed(new ActivityRunId("library-check-1"), "Sonarr could not be reached"));
+    }
+
+    [Fact]
+    public async Task LibraryCheckBroadcast_ReachesTheMonitor()
+    {
+        // Act
+        _broadcaster.Publish(new LibraryCheckChangedEvent(new LibraryCheckState.Running("library-check-1", 1, 2, [])));
+
+        // Assert
+        await Poll.UntilAsync(() => _sut.Current.LibraryCheck is not null);
+        _sut.Current.LibraryCheck.ShouldBeOfType<LibraryCheckRunning>().CheckedCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public void DiscardedDownload_LeavesNoRunningDownload()
+    {
+        // Arrange
+        DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(item, totalSize: 1000);
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Act
+        _sut.OnDownloadDiscarded(item);
+
+        // Assert
+        _sut.Current.Download.ShouldBeNull();
     }
 }

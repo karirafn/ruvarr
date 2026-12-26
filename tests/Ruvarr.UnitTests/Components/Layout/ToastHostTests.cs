@@ -13,6 +13,7 @@ using Ruvarr.Components.Layout;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Jobs;
+using Ruvarr.LibraryCheck;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Testing.Builders;
 using Ruvarr.UnitTests.Activity;
@@ -113,6 +114,45 @@ public sealed class ToastHostTests : BunitContext
             bar.HasAttribute("aria-valuenow").ShouldBeFalse();
             bar.GetAttribute("aria-valuetext").ShouldBe("118.0 MB downloaded");
             toast.QuerySelector(".toast__fill--indeterminate").ShouldNotBeNull();
+        });
+    }
+
+    [Fact]
+    public void LibraryCheckRunning_ShowsEpisodesCheckedAndLinksToTheCheck()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+
+        // Act
+        _h.Monitor.OnLibraryCheckChanged(new LibraryCheckState.Running("library-check-1", 84, 200, []));
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Checking library");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("84 of 200 episodes");
+            toast.QuerySelector("[role=progressbar]")!.GetAttribute("aria-valuenow").ShouldBe("42");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/library-check");
+        });
+    }
+
+    [Fact]
+    public void LibraryCheckFailed_ShowsTheReason()
+    {
+        // Arrange
+        NavigateTo("/downloads");
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+
+        // Act
+        _h.Monitor.OnLibraryCheckChanged(new LibraryCheckState.Failed("library-check-1", "Sonarr could not be reached"));
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Library check failed");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("Sonarr could not be reached · open Library check");
         });
     }
 
