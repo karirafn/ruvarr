@@ -99,8 +99,9 @@ internal static class LibraryCheckRule
                 .Where(i => i.Status == DownloadQueueStatus.Complete)
                 .Max(i => (DateTime?)(i.Downloaded ?? i.Created))))
             .Where(x => x.Downloaded is not null)
-            .MaxBy(x => x.Downloaded)
-            .Candidate;
+            .OrderByDescending(x => x.Downloaded)
+            .Select(x => x.Candidate)
+            .FirstOrDefault();
 
         return newestDownload ?? candidates.MinBy(c => Math.Abs(c.StreamSeconds - librarySeconds));
     }
