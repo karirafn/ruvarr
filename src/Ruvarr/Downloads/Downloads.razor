@@ -18,7 +18,10 @@
 
 <PageTitle>Downloads · Ruvarr</PageTitle>
 
-<h1 tabindex="-1" @ref="_heading">Downloads</h1>
+<div class="downloads-head">
+    <h1 tabindex="-1" @ref="_heading">Downloads</h1>
+    <a class="dialog-button downloads-check-library" href="/library-check">Check library</a>
+</div>
 
 <div class="downloads-action-feedback">
     <div class="queue-delete-error" role="alert">@(_feedback is ActionFeedback.Error error ? error.Message : null)</div>

@@ -1,0 +1,323 @@
+@page "/library-check"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@namespace Ruvarr.LibraryCheck
+@implements IAsyncDisposable
+@using System.Globalization
+@using Ruvarr.Abstractions
+@using Ruvarr.Activity
+@using Ruvarr.Infrastructure.Sonarr
+@using Ruvarr.Infrastructure.Sonarr.Models
+@inject LibraryCheckService Checks
+@inject IDomainEventBroadcaster Broadcaster
+@inject ActivityMonitor Activity
+@inject ISonarrClient Sonarr
+
+<PageTitle>Library check · Ruvarr</PageTitle>
+
+<a class="library-check__back" href="/downloads">Back to Downloads</a>
+<h1>Library check</h1>
+
+@switch (_state)
+{
+    case LibraryCheckState.Idle:
+        <p class="library-check__intro">Compare the episodes in Sonarr with RÚV's streams to find files with extra seconds from the program before or after, or with picture missing after earlier trimming. Nothing is replaced until you confirm.</p>
+        <button type="button" class="dialog-button dialog-button--primary library-check__start" @onclick="Start">Check library</button>
+        break;
+
+    case LibraryCheckState.Running running:
+        <div class="library-check__progress-panel">
+            <p class="library-check__progress-text" role="status">@CheckingText(Progress(running))</p>
+            <div class="library-check__bar" role="progressbar" aria-label="Library check progress" aria-valuemin="0" aria-valuemax="@((Progress(running)).TotalCount)" aria-valuenow="@((Progress(running)).CheckedCount)">
+                <span style="width: @(Percent(Progress(running)))%"></span>
+            </div>
+            <p class="library-check__hint">You can leave this page. The check keeps running.</p>
+            <button type="button" class="dialog-button library-check__stop" @onclick="Checks.Stop">Stop check</button>
+        </div>
+        break;
+
+    case LibraryCheckState.Failed failed:
+        <p class="library-check__error" role="alert">The check stopped: @failed.Reason.</p>
+        <button type="button" class="dialog-button library-check__again" @onclick="Start">Check again</button>
+        break;
+
+    default:
+        @if (_state is LibraryCheckState.Stopped stopped)
+        {
+            <p class="library-check__stopped" role="status">@string.Create(CultureInfo.InvariantCulture, $"Check stopped after {stopped.CheckedCount} of {stopped.TotalCount} episodes.")</p>
+        }
+
+        @if (_outcome is { } outcome)
+        {
+            <p class="library-check__outcome" role="status">@outcome</p>
+        }
+
+        @if (_state.Rows.Count == 0)
+        {
+            @if (_state is LibraryCheckState.Finished finished && _outcome is null)
+            {
+                <p class="library-check__nothing">@NothingFoundText(finished.TotalCount)</p>
+            }
+            <button type="button" class="dialog-button library-check__again" @onclick="Start">Check again</button>
+        }
+        else
+        {
+            <div class="library-check__head">
+                <p class="library-check__intro">@IntroText()</p>
+                <button type="button" class="dialog-button library-check__again" @onclick="Start">Check again</button>
+            </div>
+
+            @foreach (IGrouping<int, LibraryCheckRow> show in Shows())
+            {
+                int selected = show.Count(r => !_unticked.Contains(r.EpisodeRuvId));
+                bool open = !_folded.Contains(show.Key);
+                string name = show.First().ProgramName;
+                <section class="library-check__show" @key="show.Key">
+                    <div class="library-check__summary">
+                        <button type="button" class="library-check__fold" aria-expanded="@(open ? "true" : "false")" aria-label="@($"{(open ? "Fold" : "Unfold")} {name}")" @onclick="() => ToggleFold(show.Key)">
+                            <span aria-hidden="true">@(open ? "▼" : "▶")</span>
+                        </button>
+                        <input type="checkbox" checked="@(selected > 0)" aria-label="@($"Replace all of {name}")" @onchange="e => TickShow(show, IsTicked(e))" />
+                        <span class="library-check__show-name">@name</span>
+                        <small>@ShowCount(selected, show.Count())</small>
+                    </div>
+                    @if (open)
+                    {
+                        @foreach (LibraryCheckRow row in show)
+                        {
+                            bool ticked = !_unticked.Contains(row.EpisodeRuvId);
+                            <div class="library-check__row @(ticked ? null : "library-check__row--off")" @key="row.EpisodeRuvId">
+                                <input type="checkbox" checked="@ticked" aria-label="@($"Replace {row.Label}")" @onchange="e => Tick(row, IsTicked(e))" />
+                                <div class="library-check__text">
+                                    <b>@row.Label</b> @row.Title
+                                    <p>@ExpiryText(row)@if (row.RepairsMissingPicture){<text>. </text><em>Repairs missing picture</em>}</p>
+                                </div>
+                                <div class="library-check__cuts">
+                                    <span class="@CutClass(row.StartCut)">@CutText(row.StartCut, "Start")</span>
+                                    <span class="@CutClass(row.EndCut)">@CutText(row.EndCut, "End")</span>
+                                </div>
+                            </div>
+                        }
+                    }
+                </section>
+            }
+
+            <div class="library-check__bar-sticky">
+                @if (_recycleBin is RecycleBin.Off)
+                {
+                    <div class="library-check__warn" role="alert"><b>Turn on Sonarr's recycle bin first.</b> Without it, replaced files are deleted for good. In Sonarr, open Settings, Media Management, and set a Recycling Bin folder.</div>
+                }
+                else if (_recycleBin is RecycleBin.Unreadable)
+                {
+                    <div class="library-check__warn" role="alert"><b>Can't read Sonarr's recycle bin setting.</b> Without a recycle bin, replaced files are deleted for good, so nothing is replaced until the setting can be read.</div>
+                }
+                <div class="library-check__confirm-row">
+                    <p><b>@string.Create(CultureInfo.InvariantCulture, $"{SelectedCount} of {_state.Rows.Count} selected.")</b> Each one is downloaded again, trimmed and imported by Sonarr. The old files go to Sonarr's recycle bin.</p>
+                    <button type="button" class="library-check__confirm" disabled="@(!CanConfirm)" @onclick="ConfirmAsync">@ConfirmText()</button>
+                </div>
+            </div>
+        }
+        break;
+}
+
+@code {
+    private enum RecycleBin
+    {
+        Unknown,
+        On,
+        Off,
+        Unreadable,
+    }
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly HashSet<string> _unticked = [];
+    private readonly HashSet<int> _folded = [];
+    private LibraryCheckState _state = LibraryCheckState.NotRun;
+    private LibraryCheckRunning? _progressActivity;
+    private RecycleBin _recycleBin = RecycleBin.Unknown;
+    private string? _outcome;
+    private bool _confirming;
+
+    // ActivityMonitor's count is the one every page shows; the service's is the fallback before its first change.
+    private LibraryCheckState.Running Progress(LibraryCheckState.Running running) => _progressActivity is { } activity
+        ? running with { CheckedCount = activity.CheckedCount, TotalCount = activity.TotalCount }
+        : running;
+
+    private int SelectedCount => _state.Rows.Count(r => !_unticked.Contains(r.EpisodeRuvId));
+
+    private bool CanConfirm => !_confirming && SelectedCount > 0 && _recycleBin is RecycleBin.On;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _state = Checks.Current;
+        _progressActivity = Activity.Current.LibraryCheck as LibraryCheckRunning;
+        _ = WatchActivityAsync();
+        await ReadRecycleBinAsync();
+    }
+
+    // The check reports through ActivityMonitor (ADR 0017); each change there re-reads the check's results.
+    private async Task WatchActivityAsync()
+    {
+        try
+        {
+            await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    bool wasRunning = _state is LibraryCheckState.Running;
+                    _progressActivity = change.Snapshot.LibraryCheck as LibraryCheckRunning;
+                    _state = Checks.Current;
+                    if (wasRunning && _state is not LibraryCheckState.Running)
+                    {
+                        await ReadRecycleBinAsync();
+                    }
+
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Page left
+        }
+    }
+
+    private async Task ReadRecycleBinAsync()
+    {
+        Result<SonarrMediaManagementConfig> config = await Sonarr.GetMediaManagementConfigAsync(_cts.Token);
+        _recycleBin = RecycleBinOf(config);
+    }
+
+    private static RecycleBin RecycleBinOf(Result<SonarrMediaManagementConfig> config)
+    {
+        if (config.IsFailure)
+        {
+            return RecycleBin.Unreadable;
+        }
+
+        return config.FromResult().IsRecycleBinSet ? RecycleBin.On : RecycleBin.Off;
+    }
+
+    private void Start()
+    {
+        _unticked.Clear();
+        _folded.Clear();
+        _outcome = null;
+        Checks.TryStart();
+        _state = Checks.Current;
+        _progressActivity = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        _confirming = true;
+        try
+        {
+            List<string> ruvIds = [.. _state.Rows.Where(r => !_unticked.Contains(r.EpisodeRuvId)).Select(r => r.EpisodeRuvId)];
+            LibraryReplaceOutcome outcome = await Checks.ReplaceAsync(ruvIds, _cts.Token);
+            switch (outcome)
+            {
+                case LibraryReplaceOutcome.RecycleBinOff:
+                    _recycleBin = RecycleBin.Off;
+                    break;
+                case LibraryReplaceOutcome.RecycleBinUnreadable:
+                    _recycleBin = RecycleBin.Unreadable;
+                    break;
+                case LibraryReplaceOutcome.Queued queued:
+                    _outcome = QueuedText(queued);
+                    break;
+            }
+
+            _state = Checks.Current;
+        }
+        finally
+        {
+            _confirming = false;
+        }
+    }
+
+    private void Tick(LibraryCheckRow row, bool ticked)
+    {
+        if (ticked)
+        {
+            _unticked.Remove(row.EpisodeRuvId);
+        }
+        else
+        {
+            _unticked.Add(row.EpisodeRuvId);
+        }
+    }
+
+    private void TickShow(IEnumerable<LibraryCheckRow> rows, bool ticked)
+    {
+        foreach (LibraryCheckRow row in rows)
+        {
+            Tick(row, ticked);
+        }
+    }
+
+    private void ToggleFold(int programRuvId)
+    {
+        if (!_folded.Remove(programRuvId))
+        {
+            _folded.Add(programRuvId);
+        }
+    }
+
+    private static bool IsTicked(ChangeEventArgs e) => e.Value is true || (e.Value is string text && bool.TryParse(text, out bool value) && value);
+
+    private IEnumerable<IGrouping<int, LibraryCheckRow>> Shows() => _state.Rows
+        .OrderBy(r => r.ProgramName, StringComparer.CurrentCulture)
+        .ThenBy(r => r.Label, StringComparer.Ordinal)
+        .GroupBy(r => r.ProgramRuvId);
+
+    private string IntroText()
+    {
+        int shows = _state.Rows.Select(r => r.ProgramRuvId).Distinct().Count();
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{Count(_state.Rows.Count, "episode", "episodes")} in {Count(shows, "show", "shows")} can be replaced with a fresh, trimmed download. Look through the cuts and untick any you want to leave alone.");
+    }
+
+    private string ConfirmText() => SelectedCount == 0
+        ? "Replace episodes"
+        : $"Replace {Count(SelectedCount, "episode", "episodes")}";
+
+    internal static string CheckingText(LibraryCheckState.Running running) =>
+        string.Create(CultureInfo.InvariantCulture, $"Checking {running.CheckedCount} of {running.TotalCount} episodes");
+
+    internal static string NothingFoundText(int total) =>
+        string.Create(CultureInfo.InvariantCulture, $"No extra seconds or missing picture found in the {Count(total, "episode", "episodes")} RÚV still has.");
+
+    internal static string QueuedText(LibraryReplaceOutcome.Queued queued)
+    {
+        string text = $"Queued {Count(queued.Rows.Count, "episode", "episodes")}.";
+        return queued.SkippedCount == 0
+            ? text
+            : $"{text} {queued.SkippedCount} skipped because the file or its downloads changed. Check again to see them.";
+    }
+
+    internal static string ExpiryText(LibraryCheckRow row) => row.ExpiryDate is { } date
+        ? $"Leaves RÚV {date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}"
+        : "No end date on RÚV";
+
+    internal static string CutText(double? cut, string end) => cut is { } seconds and > 0
+        ? string.Create(CultureInfo.InvariantCulture, $"{end}: {seconds:0.0} s removed")
+        : $"{end} unchanged";
+
+    private static string CutClass(double? cut) => cut is > 0 ? "library-check__cut library-check__cut--gone" : "library-check__cut";
+
+    private static int Percent(LibraryCheckState.Running running) =>
+        running.TotalCount == 0 ? 0 : running.CheckedCount * 100 / running.TotalCount;
+
+    private static string ShowCount(int selected, int total) => selected == total
+        ? Count(total, "episode", "episodes")
+        : string.Create(CultureInfo.InvariantCulture, $"{selected} of {total} selected");
+
+    private static string Count(int count, string singular, string plural) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? singular : plural)}");
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync();
+        _cts.Dispose();
+    }
+}
