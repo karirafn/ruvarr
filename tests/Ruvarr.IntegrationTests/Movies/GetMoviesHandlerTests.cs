@@ -373,4 +373,72 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         // Assert
         result.Select(m => m.ProgramName).ToList().ShouldBe(["Að baki", "Auðvelt", "Áfram", "Ísland", "Úti", "Það", "Ævintýri"]);
     }
+
+    private static RuvProgram Candidate(int ruvId, string name, string? foreignName = null, string channel = "RÚV", string? slug = null) =>
+        new RuvProgramBuilder()
+            .WithRuvId(ruvId)
+            .WithName(name)
+            .WithForeignName(foreignName)
+            .WithChannel(channel)
+            .WithSlug(slug)
+            .WithMovieCandidate()
+            .Build();
+
+    [Theory]
+    [InlineData(true, new[] { 90, 92 })]
+    [InlineData(false, new[] { 91 })]
+    [InlineData(null, new[] { 90, 91, 92 })]
+    public async Task ForeignNameFilter_KeepsRowsByWhetherRuvGivesAForeignName(bool? hasForeignName, int[] expected)
+    {
+        // Arrange
+        await SaveAsync(
+            Candidate(90, "Aleinn heima", foreignName: "Home Alone"),
+            Candidate(91, "Bíó", foreignName: null),
+            Candidate(92, "Madeline", foreignName: "Madeline"));
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(All with { HasForeignName = hasForeignName });
+
+        // Assert
+        result.Select(m => m.ProgramRuvId).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task ProjectsTheChannel()
+    {
+        // Arrange
+        await SaveAsync(Candidate(93, "Hrútar", channel: "RÚV 2"));
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(All);
+
+        // Assert
+        result.Single().Channel.ShouldBe("RÚV 2");
+    }
+
+    [Fact]
+    public async Task ProjectsTheProgramRuvUrl_FromTheSlugAndRuvId()
+    {
+        // Arrange
+        await SaveAsync(Candidate(94, "Hrútar", slug: "hrutar"));
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(All);
+
+        // Assert
+        result.Single().RuvUrl.ShouldBe(new Uri("https://www.ruv.is/sjonvarp/spila/hrutar/94"));
+    }
+
+    [Fact]
+    public async Task HasNoRuvUrl_WhenTheProgramHasNoSlug()
+    {
+        // Arrange
+        await SaveAsync(Candidate(95, "Hrútar", slug: null));
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(All);
+
+        // Assert
+        result.Single().RuvUrl.ShouldBeNull();
+    }
 }

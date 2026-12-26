@@ -472,11 +472,7 @@ else
 
     internal static string? FormatSecondaryLine(MovieSummary movie)
     {
-        string? foreign = string.IsNullOrWhiteSpace(movie.ForeignName)
-            || string.Equals(movie.ForeignName.ToNfc(), movie.ProgramName.ToNfc(), StringComparison.OrdinalIgnoreCase)
-                ? null
-                : movie.ForeignName;
-        string?[] parts = [foreign, movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null];
+        string?[] parts = [movie.ForeignName.VisibleForeignName(movie.ProgramName), movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null];
         string joined = string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
         return joined.Length == 0 ? null : joined;
     }

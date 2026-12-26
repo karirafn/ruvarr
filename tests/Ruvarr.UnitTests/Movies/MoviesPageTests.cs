@@ -19,6 +19,7 @@ using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Movies.Filters;
 using Ruvarr.Movies.Queries.GetMovies;
 using Ruvarr.Programs.Events;
+using Ruvarr.Programs.Queries.SearchTmdbMovies;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 using Ruvarr.Testing.Logging;
@@ -42,12 +43,18 @@ public sealed class MoviesPageTests : BunitContext
     private readonly IRequestHandler<RefreshProgramCommand> _refreshHandler = Substitute.For<IRequestHandler<RefreshProgramCommand>>();
     private readonly RecordingLogger<MoviesPage> _logger = new();
     private readonly MoviesFilterState _filterState = new();
+    private readonly ProgramRefreshNotifier _refreshNotifier = new(TimeProvider.System);
+    private readonly IRequestHandler<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>> _tmdbSearch =
+        Substitute.For<IRequestHandler<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>>>();
 
     public MoviesPageTests()
     {
         Services.AddSingleton<ILogger<MoviesPage>>(_logger);
         Services.AddSingleton(_h.Monitor);
-        Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_refreshNotifier);
+        _tmdbSearch.Handle(Arg.Any<SearchTmdbMoviesQuery>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<TmdbMovieSuggestion>)[new TmdbMovieSuggestion(771, "The Family Stone", 2005, 103, null)]);
+        Services.AddTransient(_ => _tmdbSearch);
         Services.AddTransient(_ => _refreshHandler);
         Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
         Services.AddSingleton(_filterState);
@@ -283,6 +290,58 @@ public sealed class MoviesPageTests : BunitContext
         // Assert
         cut.WaitForAssertion(() => _refreshHandler.Received(1).Handle(Arg.Is<RefreshProgramCommand>(c => c.RuvId == 7), Arg.Any<CancellationToken>()));
         Row(cut).QuerySelector("[title='Queued for refresh']").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void ShowsTheRefreshingSpinner_AndNoRefreshButton_WhileTheProgramIsProcessing()
+    {
+        // Arrange
+        GivenMovies(Movie(ruvId: 7));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        _refreshNotifier.Enqueue(7, "Stone-fjölskyldan");
+        _refreshNotifier.MarkProcessing(7);
+
+        // Act
+        _h.Broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            Row(cut).QuerySelector("[aria-label='Refreshing']").ShouldNotBeNull();
+            Row(cut).QuerySelector("button[aria-label='Refresh']").ShouldBeNull();
+        });
+    }
+
+    [Fact]
+    public void FixMatch_OpensTheMatchDialogInFixMode_WithTheCurrentMovieMarked()
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        Row(cut).QuerySelector("button[aria-label='Fix Match']")!.Click();
+
+        // Assert
+        cut.WaitForAssertion(() =>
+            cut.Find("dialog .suggestion-item--selected .suggestion-meta").TextContent.ShouldContain("current"));
+        JSInterop.VerifyInvoke("showDialog");
+    }
+
+    [Fact]
+    public void MatchMovie_OpensTheMatchDialog_WithNoCurrentMovie()
+    {
+        // Arrange
+        GivenMovies(Movie(tmdbTitle: null));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        Row(cut).QuerySelector("button[aria-label='Match movie']")!.Click();
+
+        // Assert
+        cut.WaitForAssertion(() => cut.FindAll("dialog .suggestion-item--movie").Count.ShouldBe(1));
+        cut.Find("dialog .suggestion-item--movie .suggestion-meta").TextContent.ShouldNotContain("current");
+        cut.Find("dialog h2").TextContent.ShouldBe("Match \"Stone-fjölskyldan\" to a movie");
     }
 
     [Fact]
@@ -728,5 +787,28 @@ public sealed class MoviesPageTests : BunitContext
         // Assert
         TypeChipText(reopened).ShouldBe("Films");
         await _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsFilm == true), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TheChosenForeignNameAndChannel_SurviveLeavingAndReopeningThePage()
+    {
+        // Arrange
+        GivenMovies(Movie(channel: "RÚV"), Movie(name: "B", ruvId: 2, channel: "RÚV 2"));
+        IRenderedComponent<MoviesPage> first = RenderPage();
+        await first.Find("select[aria-label='Foreign name filter']").ChangeAsync(new ChangeEventArgs { Value = ForeignNameFilter.HasForeignName.ToString() });
+        await first.Find("select[aria-label='Channel filter']").ChangeAsync(new ChangeEventArgs { Value = "RÚV 2" });
+        await first.WaitForAssertionAsync(() =>
+            _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.HasForeignName == true), Arg.Any<CancellationToken>()));
+        await DisposeComponentsAsync();
+        _moviesHandler.ClearReceivedCalls();
+
+        // Act
+        IRenderedComponent<MoviesPage> reopened = RenderPage();
+
+        // Assert
+        await _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.HasForeignName == true), Arg.Any<CancellationToken>());
+        reopened.Find("select[aria-label='Channel filter']").GetAttribute("value").ShouldBe("RÚV 2");
+        reopened.FindAll(".list-table tbody tr").Count.ShouldBe(1);
+        reopened.Find(".filter-toggle b").TextContent.ShouldBe("2");
     }
 }
