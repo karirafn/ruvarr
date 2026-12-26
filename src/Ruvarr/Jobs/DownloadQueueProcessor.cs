@@ -224,9 +224,10 @@ internal sealed class DownloadQueueProcessor(
                 return;
             }
 
+            string reason = outcome is TrimOutcome.Untrimmed untrimmed ? untrimmed.Reason : outcome.ToString();
             logger.LogWarning(
                 "Could not trim {Episode} (surplus {Surplus}s, start cut {StartCut}s, end cut {EndCut}s): {Reason}. Continuing untrimmed",
-                episode, decision.Surplus, decision.StartCut, decision.EndCut, ((TrimOutcome.Untrimmed)outcome).Reason);
+                episode, decision.Surplus, decision.StartCut, decision.EndCut, reason);
             item.RecordTrim(decision.Surplus, 0, 0);
         }
 #pragma warning disable CA1031 // An untrimmed file is still worth importing
