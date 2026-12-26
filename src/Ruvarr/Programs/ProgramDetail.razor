@@ -48,6 +48,7 @@ else
                    RefreshStatus="GetRefreshStatus(_program.ProgramRuvId)"
                    IsRadarrConfigured="SettingsStore.Current.IsRadarrConfigured"
                    DownloadPercent="_percent"
+                   Episodes="_episodes"
                    OnRefresh="() => RefreshProgram(_program.ProgramRuvId)"
                    OnMatch="OpenMatchProgramDialog"
                    OnAddToSonarr="OpenAddToSonarrDialog"

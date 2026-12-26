@@ -84,18 +84,20 @@ internal sealed partial class RuvProgram
         ManualSeasons?.Numbers ?? (SeasonNumber > 0 ? [SeasonNumber] : []);
 
     /// <summary>M from "Þáttur N af M" when every generic title gives the same M; null when none does or they differ.</summary>
-    public int? StatedSeasonLength
-    {
-        get
-        {
-            List<int> lengths = [.. _episodes
-                .Select(x => GenericEpisodeTitlePattern().Match(x.Title))
-                .Where(x => x.Success)
-                .Select(x => int.Parse(x.Groups["of"].ValueSpan, CultureInfo.InvariantCulture))
-                .Distinct()];
+    public int? StatedSeasonLength => StatedSeasonLengthOf(_episodes.Select(x => x.Title));
 
-            return lengths.Count == 1 ? lengths[0] : null;
-        }
+    /// <summary>M from "Þáttur N af M" when every generic title among <paramref name="titles"/> gives the same M; null when none does or they differ.</summary>
+    public static int? StatedSeasonLengthOf(IEnumerable<string> titles)
+    {
+        ArgumentNullException.ThrowIfNull(titles);
+
+        List<int> lengths = [.. titles
+            .Select(x => GenericEpisodeTitlePattern().Match(x))
+            .Where(x => x.Success)
+            .Select(x => int.Parse(x.Groups["of"].ValueSpan, CultureInfo.InvariantCulture))
+            .Distinct()];
+
+        return lengths.Count == 1 ? lengths[0] : null;
     }
 
     /// <summary>How many episodes RÚV says a season has: <see cref="StatedSeasonLength"/>, otherwise the number of published episodes.</summary>

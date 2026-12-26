@@ -1,0 +1,63 @@
+@namespace Ruvarr.Programs.Components
+@using Ruvarr.Contracts
+
+@if (Episodes is { Count: > 0 } episodes)
+{
+    EpisodeStripLayout strip = EpisodeStripLayout.For(episodes, StatedSeasonLength, DownloadPercent, DateTime.UtcNow);
+    <div class="episode-strip">
+        <p class="episode-strip__count"><b>@strip.AvailableCount</b>@CountRest(strip)</p>
+        @if (strip.HasStrip)
+        {
+            <div class="episode-strip__bar @(strip.Blocks.Count < strip.Segments.Count ? "episode-strip__bar--merged" : null)" role="img" aria-label="@strip.Label">
+                @foreach (EpisodeStripBlock block in strip.Blocks)
+                {
+                    <i class="episode-strip__segment episode-strip__segment--@Modifier(block.Kind)" title="@block.Tooltip" style="@Style(block)"></i>
+                }
+            </div>
+            <p class="episode-strip__totals">
+                @for (int i = 0; i < strip.Totals.Count; i++)
+                {
+                    EpisodeStripTotal total = strip.Totals[i];
+                    @if (i > 0)
+                    {
+                        <span class="episode-strip__separator" aria-hidden="true"> · </span>
+                    }
+                    <span class="episode-strip__total"><i class="episode-strip__segment episode-strip__segment--@Modifier(total.Kind) episode-strip__swatch" aria-hidden="true"></i>@total.Text</span>
+                }
+            </p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<EpisodeSummary>? Episodes { get; set; }
+
+    [Parameter]
+    public int? StatedSeasonLength { get; set; }
+
+    [Parameter]
+    public int? DownloadPercent { get; set; }
+
+    private static string CountRest(EpisodeStripLayout strip) => strip.StatedSeasonLength is { } stated
+        ? $" of {stated} episodes"
+        : $" {EpisodeStripLayout.EpisodeNoun(strip.AvailableCount)}";
+
+    private static string Modifier(EpisodeStripKind kind) => kind switch
+    {
+        EpisodeStripKind.InLibrary => "in-library",
+        EpisodeStripKind.Downloading => "downloading",
+        EpisodeStripKind.Missing => "missing",
+        EpisodeStripKind.Failed => "failed",
+        EpisodeStripKind.NotInLibrary => "not-in-library",
+        EpisodeStripKind.NotOnRuv => "not-on-ruv",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    private static string? Style(EpisodeStripBlock block)
+    {
+        string? grow = block.Count > 1 ? $"flex-grow: {block.Count};" : null;
+        string? fill = block.Percent is { } percent ? $"--fill: {percent}%;" : null;
+        return grow is null && fill is null ? null : $"{grow}{fill}";
+    }
+}

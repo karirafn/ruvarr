@@ -101,7 +101,7 @@ foreach ((int id, string name, string? foreign, int count) in programs)
         RuvEpisodeBuilder builder = new RuvEpisodeBuilder()
             .WithProgram(program)
             .WithRuvId($"{id}{n:00}")
-            .WithTitle($"{name} – þáttur {n}")
+            .WithTitle(id == 1010 ? PabloTitle(n) : $"{name} – þáttur {n}")
             .WithDescription($"Episode {n} of {name}.")
             .WithFirstRun(now.AddDays(-7 * (count - n)));
         episodes.Add(n % 2 == 1 ? builder.BuildMatched(tvdbId: id, season: 1, episodeNumber: n) : builder.Build());
@@ -147,6 +147,7 @@ foreach ((int id, string name, int year, int tmdbId, RadarrMovieStatus status, b
     movieEpisodes.Add(episode);
 }
 
+// States 26 episodes of which RÚV has 4, so the program page shows "4 of 26 episodes".
 RuvProgram expiring = new RuvProgramBuilder()
     .WithRuvId(1008)
     .WithChannel("RÚV")
@@ -203,3 +204,6 @@ await Console.Out.WriteLineAsync($"Seeded {programs.Length + movies.Length + 2} 
 await Console.Out.WriteLineAsync(
     $"Seeded movie programs: {string.Join(", ", movies.Select(m => m.Id))} (open /program/<id>)");
 return 0;
+
+// RÚV states 18 episodes and lacks 13, 14, 16 and 18, so the status strip shows numbered gaps.
+static string PabloTitle(int n) => $"Þáttur {(n <= 12 ? n : 2 * n - 11)} af 18";
