@@ -79,67 +79,26 @@ internal sealed partial class RuvStreamInspector(HttpClient httpClient, ILogger<
     {
         try
         {
-            using HttpResponseMessage getResponse = await httpClient.GetAsync(m3u8Uri, cancellationToken);
-            if (!getResponse.IsSuccessStatusCode)
+            if (await ReadMediaPlaylistAsync(m3u8Uri, cancellationToken) is not { } playlist)
             {
                 return null;
             }
 
-            string content = await getResponse.Content.ReadAsStringAsync(cancellationToken);
-            string[] lines = content.Split('\n');
-
-            Uri mediaPlaylistUri = m3u8Uri;
-            string mediaContent;
-
-            if (lines.Any(line => line.TrimStart().StartsWith(MasterPlaylistMarker, StringComparison.Ordinal)))
-            {
-                string? variantUrl = ExtractHighestBandwidthVariantUrl(lines);
-                if (variantUrl is null)
-                {
-                    return null;
-                }
-
-                Uri variantUri = new(m3u8Uri, variantUrl);
-                if (variantUri.Host != m3u8Uri.Host || variantUri.Scheme != "https")
-                {
-                    return null;
-                }
-
-                using HttpResponseMessage variantResponse = await httpClient.GetAsync(variantUri, cancellationToken);
-                if (!variantResponse.IsSuccessStatusCode)
-                {
-                    return null;
-                }
-
-                mediaContent = await variantResponse.Content.ReadAsStringAsync(cancellationToken);
-                mediaPlaylistUri = variantUri;
-            }
-            else
-            {
-                mediaContent = content;
-            }
-
-            string[] mediaLines = mediaContent.Split('\n');
-
-            List<string> segments = mediaLines
-                .Select(line => line.Trim())
-                .Where(line => line.Length > 0 && !line.StartsWith('#', StringComparison.Ordinal))
-                .ToList();
-
+            List<string> segments = Segments(playlist.Lines);
             if (segments.Count == 0)
             {
                 return null;
             }
 
             long? estimatedBytes = await EstimateTotalBytesAsync(
-                segments, mediaPlaylistUri, m3u8Uri, cancellationToken);
+                segments, playlist.Uri, m3u8Uri, cancellationToken);
 
             if (estimatedBytes is null)
             {
                 return null;
             }
 
-            double totalDurationSeconds = ParseTotalDuration(mediaLines);
+            double totalDurationSeconds = ParseTotalDuration(playlist.Lines);
 
             return new StreamSizeEstimate(estimatedBytes.Value, totalDurationSeconds);
         }
@@ -152,6 +111,71 @@ internal sealed partial class RuvStreamInspector(HttpClient httpClient, ILogger<
             return null;
         }
     }
+
+    public async Task<double?> ReadStreamDurationAsync(Uri m3u8Uri, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await ReadMediaPlaylistAsync(m3u8Uri, cancellationToken) is not { } playlist
+                || Segments(playlist.Lines).Count == 0)
+            {
+                return null;
+            }
+
+            return ParseTotalDuration(playlist.Lines);
+        }
+#pragma warning disable CA1031 // An unreadable playlist only means the download is not trimmed
+        // HttpClient.Timeout surfaces as TaskCanceledException without the caller's token being cancelled, so filter on the token, not the exception type.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(ex, "Could not read stream duration from playlist {PlaylistUri}", m3u8Uri);
+            return null;
+        }
+    }
+
+    // FFmpeg downloads the highest-bandwidth variant of a master playlist, so its media playlist describes the file.
+    private async Task<(Uri Uri, string[] Lines)?> ReadMediaPlaylistAsync(Uri m3u8Uri, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage getResponse = await httpClient.GetAsync(m3u8Uri, cancellationToken);
+        if (!getResponse.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        string content = await getResponse.Content.ReadAsStringAsync(cancellationToken);
+        string[] lines = content.Split('\n');
+
+        if (!lines.Any(line => line.TrimStart().StartsWith(MasterPlaylistMarker, StringComparison.Ordinal)))
+        {
+            return (m3u8Uri, lines);
+        }
+
+        string? variantUrl = ExtractHighestBandwidthVariantUrl(lines);
+        if (variantUrl is null)
+        {
+            return null;
+        }
+
+        Uri variantUri = new(m3u8Uri, variantUrl);
+        if (variantUri.Host != m3u8Uri.Host || variantUri.Scheme != "https")
+        {
+            return null;
+        }
+
+        using HttpResponseMessage variantResponse = await httpClient.GetAsync(variantUri, cancellationToken);
+        if (!variantResponse.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        string mediaContent = await variantResponse.Content.ReadAsStringAsync(cancellationToken);
+        return (variantUri, mediaContent.Split('\n'));
+    }
+
+    private static List<string> Segments(string[] mediaLines) => [.. mediaLines
+        .Select(line => line.Trim())
+        .Where(line => line.Length > 0 && !line.StartsWith('#', StringComparison.Ordinal))];
 
     private async Task<long?> EstimateTotalBytesAsync(
         List<string> segments, Uri mediaPlaylistUri, Uri m3u8Uri, CancellationToken cancellationToken)
