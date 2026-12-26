@@ -124,6 +124,26 @@ public sealed class MovieItems : IDisposable
     }
 
     [Fact]
+    public async Task MovieDownload_RunsTheTrimStepWithTheSameRule()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedMovieItemAsync(dbContext);
+        ArrangeRadarrHoldsTheMovieAndScansFile(MovieFileName);
+        _streamInspector.ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(5888.0);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        // 98 minutes is a whole number of minutes, so the rule cuts nothing and measures nothing.
+        item.Surplus.ShouldBe(8);
+        item.StartCut.ShouldBe(0);
+        item.EndCut.ShouldBe(0);
+        await _ffmpeg.DidNotReceive().MeasureEdgesAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task PendingItemOfAMovieMatchedProgram_StaysPendingAndUntouched_WhenRadarrIsNotConfigured()
     {
         // Arrange

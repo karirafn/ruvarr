@@ -56,6 +56,15 @@ internal sealed class DownloadQueueItemConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.TakerRedownloadQueuedAt)
             .HasColumnName("taker_redownload_queued_at");
 
+        builder.Property(x => x.Surplus)
+            .HasColumnName("surplus_seconds");
+
+        builder.Property(x => x.StartCut)
+            .HasColumnName("start_cut_seconds");
+
+        builder.Property(x => x.EndCut)
+            .HasColumnName("end_cut_seconds");
+
         builder.Property(x => x.FailureReason)
             .HasColumnName("failure_reason")
             .HasMaxLength(512);

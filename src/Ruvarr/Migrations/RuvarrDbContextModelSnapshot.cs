@@ -15,7 +15,7 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226124429_AddProgramIsFilm";
+    public override string LastMigrationId => "20261226133757_AddDownloadTrimValues";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -40,6 +40,10 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("Downloaded")
                     .HasColumnType("TEXT")
                     .HasColumnName("downloaded");
+
+                b.Property<double?>("EndCut")
+                    .HasColumnType("REAL")
+                    .HasColumnName("end_cut_seconds");
 
                 b.Property<string>("FailureKind")
                     .IsRequired()
@@ -77,10 +81,18 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                     .HasDefaultValue(0)
                     .HasColumnName("retry_count");
 
+                b.Property<double?>("StartCut")
+                    .HasColumnType("REAL")
+                    .HasColumnName("start_cut_seconds");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasColumnType("TEXT")
                     .HasColumnName("status");
+
+                b.Property<double?>("Surplus")
+                    .HasColumnType("REAL")
+                    .HasColumnName("surplus_seconds");
 
                 b.Property<DateTime?>("TakerRedownloadQueuedAt")
                     .HasColumnType("TEXT")
