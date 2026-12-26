@@ -100,7 +100,7 @@ public sealed class SubtitleEmbedding : IDisposable
     }
 
     [Fact]
-    public async Task WhenEpisodeHasSubtitles_EmbedsThemIntoDownloadedFileBeforeTrimDetection()
+    public async Task WhenEpisodeHasSubtitles_EmbedsThemIntoDownloadedFileAfterDownload()
     {
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
@@ -115,8 +115,9 @@ public sealed class SubtitleEmbedding : IDisposable
         {
             _ffmpeg.DownloadAsync(Arg.Any<Uri>(), incompletePath, Arg.Any<string>(), Arg.Any<IProgress<FfmpegProgressData>>(), Arg.Any<CancellationToken>());
             _ffmpeg.EmbedSubtitlesAsync(incompletePath, SubtitlesUri, Arg.Any<CancellationToken>());
-            _ffmpeg.DetectTrimPointAsync(incompletePath, Arg.Any<CancellationToken>());
         });
+        _ffmpeg.ReceivedCalls().Select(c => c.GetMethodInfo().Name)
+            .ShouldBe([nameof(IFfmpegService.DownloadAsync), nameof(IFfmpegService.EmbedSubtitlesAsync)]);
     }
 
     [Fact]
@@ -134,7 +135,7 @@ public sealed class SubtitleEmbedding : IDisposable
     }
 
     [Fact]
-    public async Task WhenEmbeddingFails_LogsWarningAndContinuesThroughTrimAndImport()
+    public async Task WhenEmbeddingFails_LogsWarningAndContinuesThroughImport()
     {
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
@@ -147,11 +148,11 @@ public sealed class SubtitleEmbedding : IDisposable
         await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
 
         // Assert
-        await AssertContinuedWithoutSubtitlesAsync(item);
+        AssertContinuedWithoutSubtitles(item);
     }
 
     [Fact]
-    public async Task WhenEmbeddingTimesOut_LogsWarningAndContinuesThroughTrimAndImport()
+    public async Task WhenEmbeddingTimesOut_LogsWarningAndContinuesThroughImport()
     {
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
@@ -164,7 +165,7 @@ public sealed class SubtitleEmbedding : IDisposable
         await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
 
         // Assert
-        await AssertContinuedWithoutSubtitlesAsync(item);
+        AssertContinuedWithoutSubtitles(item);
     }
 
     [Fact]
@@ -183,13 +184,12 @@ public sealed class SubtitleEmbedding : IDisposable
 
         // Assert
         item.Status.ShouldBe(DownloadQueueStatus.Downloading);
-        await _ffmpeg.DidNotReceive().DetectTrimPointAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        File.Exists(DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, item.FileName!)).ShouldBeFalse();
     }
 
-    private async Task AssertContinuedWithoutSubtitlesAsync(DownloadQueueItem item)
+    private void AssertContinuedWithoutSubtitles(DownloadQueueItem item)
     {
         _logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("subtitles", StringComparison.OrdinalIgnoreCase));
-        await _ffmpeg.Received(1).DetectTrimPointAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
         File.Exists(DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, item.FileName!)).ShouldBeTrue();
         item.Status.ShouldBe(DownloadQueueStatus.Complete);
     }

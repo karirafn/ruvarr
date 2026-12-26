@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 
-using Microsoft.Extensions.Logging.Abstractions;
 
 using Ruvarr.Infrastructure.FFmpeg;
 
@@ -41,7 +40,7 @@ internal sealed class StubFfmpeg : IDisposable
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Ruvarr:FfmpegPath"] = _scriptPath })
             .Build();
 
-        return new FfmpegService(configuration, timeProvider ?? TimeProvider.System, NullLogger<FfmpegService>.Instance);
+        return new FfmpegService(configuration, timeProvider ?? TimeProvider.System);
     }
 
     public static async Task<int> WaitForPidAsync(string pidPath)
