@@ -393,20 +393,25 @@
         display: none;
     }
 
-    .episodes-table th:nth-child(1), .episodes-table td:nth-child(1) { width: 7%; }
+    .episodes-table th.col-season, .episodes-table td.col-season { width: 7%; }
 
-    .episodes-table th:nth-child(2), .episodes-table td:nth-child(2) { width: 7%; }
+    .episodes-table th.col-episode, .episodes-table td.col-episode { width: 7%; }
 
-    .episodes-table th:nth-child(3), .episodes-table td:nth-child(3) { width: 1%; white-space: nowrap; }
+    .episodes-table th.col-status, .episodes-table td.col-status { width: 1%; white-space: nowrap; }
 
-    .episodes-table th:nth-child(4), .episodes-table td:nth-child(4) { white-space: nowrap; width: 8rem; }
+    .episodes-table th.col-date, .episodes-table td.col-date { white-space: nowrap; width: 8rem; }
 
-    .episodes-table th:nth-child(5), .episodes-table td:nth-child(5) { white-space: nowrap; width: 5rem; }
+    .episodes-table th.col-duration, .episodes-table td.col-duration { white-space: nowrap; width: 5rem; }
 
-    .episodes-table th:nth-child(6), .episodes-table td:nth-child(6) { width: 13rem; }
+    .episodes-table th.col-title, .episodes-table td.col-title { width: 13rem; }
 
-    .episodes-table th:last-child,
-    .episodes-table td:last-child {
+    .episodes-table--movie th.col-date, .episodes-table--movie td.col-date,
+    .episodes-table--movie th.col-duration, .episodes-table--movie td.col-duration { width: 7%; white-space: normal; }
+
+    .episodes-table--movie th.col-date, .episodes-table--movie td.col-date { white-space: nowrap; }
+
+    .episodes-table th.col-actions,
+    .episodes-table td.col-actions {
         width: 1%;
         white-space: nowrap;
         text-align: right;

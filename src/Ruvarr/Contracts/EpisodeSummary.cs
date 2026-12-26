@@ -9,4 +9,5 @@ public sealed record EpisodeSummary(
     Uri? RuvUrl,
     TimeSpan Duration,
     SonarrEpisodeStatus? SonarrStatus,
-    LibraryStatusView? LibraryStatus = null);
+    LibraryStatusView? LibraryStatus = null,
+    DateOnly? ExpiryDate = null);

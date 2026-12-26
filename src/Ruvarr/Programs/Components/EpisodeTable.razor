@@ -14,6 +14,7 @@ else if (Episodes.Count == 0)
 }
 else
 {
+    bool showExpires = Episodes.Any(e => e.ExpiryDate is not null);
     RenderFragment<EpisodeSummary> DownloadAction = episode => @<text>
         @if (Downloading.Contains(episode.EpisodeRuvId))
         {
@@ -49,23 +50,31 @@ else
                 @if (IsMovie)
                 {
                     <tr>
-                        <th scope="col">Aired</th>
-                        <th scope="col">Length</th>
-                        <th scope="col">Status</th>
-                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        <th scope="col" class="col-date">Aired</th>
+                        @if (showExpires)
+                        {
+                            <th scope="col" class="col-date col-expires">Expires</th>
+                        }
+                        <th scope="col" class="col-duration">Length</th>
+                        <th scope="col" class="col-status">Status</th>
+                        <th scope="col" class="col-actions"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 }
                 else
                 {
                 <tr>
-                    <th scope="col" class="col-center">Season</th>
-                    <th scope="col" class="col-center">Episode</th>
-                    <th scope="col" class="col-center">Status</th>
-                    <th scope="col">First Run</th>
-                    <th scope="col">Duration</th>
-                    <th scope="col">Title</th>
-                    <th scope="col">Description</th>
-                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    <th scope="col" class="col-season col-center">Season</th>
+                    <th scope="col" class="col-episode col-center">Episode</th>
+                    <th scope="col" class="col-status col-center">Status</th>
+                    <th scope="col" class="col-date">First Run</th>
+                    @if (showExpires)
+                    {
+                        <th scope="col" class="col-date col-expires">Expires</th>
+                    }
+                    <th scope="col" class="col-duration">Duration</th>
+                    <th scope="col" class="col-title">Title</th>
+                    <th scope="col" class="col-description">Description</th>
+                    <th scope="col" class="col-actions"><span class="visually-hidden">Actions</span></th>
                 </tr>
                 }
             </thead>
@@ -76,11 +85,15 @@ else
                     {
                         <tr>
                             <td class="col-date">@episode.FirstRun.ToString("yyyy-MM-dd")</td>
+                            @if (showExpires)
+                            {
+                                <td class="col-date col-expires">@episode.ExpiryDate?.ToString("yyyy-MM-dd")</td>
+                            }
                             <td class="col-duration">
                                 @((int)Math.Round(episode.Duration.TotalMinutes, MidpointRounding.AwayFromZero))<span class="duration-unit">min</span>
                             </td>
-                            <td><LibraryStatusBadge Status="StatusOf(episode)" /></td>
-                            <td>
+                            <td class="col-status"><LibraryStatusBadge Status="StatusOf(episode)" /></td>
+                            <td class="col-actions">
                                 <div class="row-actions">
                                     @DownloadAction(episode)
                                 </div>
@@ -89,14 +102,18 @@ else
                         continue;
                     }
                     <tr>
-                        <td class="col-number col-center">@FormatSeasons(episode.TvdbMatches)</td>
-                        <td class="col-number col-center">@FormatEpisodes(episode.TvdbMatches)</td>
-                        <td class="col-center"><LibraryStatusBadge Status="StatusOf(episode)" /></td>
+                        <td class="col-season col-number col-center">@FormatSeasons(episode.TvdbMatches)</td>
+                        <td class="col-episode col-number col-center">@FormatEpisodes(episode.TvdbMatches)</td>
+                        <td class="col-status col-center"><LibraryStatusBadge Status="StatusOf(episode)" /></td>
                         <td class="col-date">@episode.FirstRun.ToString("yyyy-MM-dd")</td>
+                        @if (showExpires)
+                        {
+                            <td class="col-date col-expires">@episode.ExpiryDate?.ToString("yyyy-MM-dd")</td>
+                        }
                         <td class="col-duration">
                             @((int)Math.Round(episode.Duration.TotalMinutes, MidpointRounding.AwayFromZero))<span class="duration-unit">min</span>
                         </td>
-                        <td class="col-copyable">
+                        <td class="col-title col-copyable">
                             @episode.EpisodeTitle
                             @if (!string.IsNullOrWhiteSpace(episode.EpisodeTitle))
                             {
@@ -146,7 +163,7 @@ else
                                 }
                             }
                         </td>
-                        <td>
+                        <td class="col-actions">
                             <div class="row-actions">
                                 <span title="@(episode.TvdbMatches.Any(m => m.HasIslTranslation) ? "Has Icelandic translation on TVDB" : "No Icelandic translation on TVDB")">
                                     <IcelandicFlag Class="@(episode.TvdbMatches.Any(m => m.HasIslTranslation) ? null : "flag--dimmed")"

@@ -105,6 +105,33 @@ public sealed class GetProgramEpisodesHandlerTests(IntegrationTestFactory factor
     }
 
     [Fact]
+    public async Task ReturnsExpiryDate()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>>();
+
+        RuvProgram program = RuvProgram.Create(30007, "RÚV1", "Expiry Program", null, multipleEpisodes: true);
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        program.TryAddEpisode("EX-1", new Uri("https://example.com/ep1.mp4"), "Dated", "Desc", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(30), new DateOnly(2027, 8, 16));
+        program.TryAddEpisode("EX-2", new Uri("https://example.com/ep2.mp4"), "Undated", "Desc", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(30));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<EpisodeSummary> result = await handler.Handle(new GetProgramEpisodesQuery(30007), cancellationToken);
+
+        // Assert
+        result.Single(e => e.EpisodeRuvId == "EX-1").ExpiryDate.ShouldBe(new DateOnly(2027, 8, 16));
+        result.Single(e => e.EpisodeRuvId == "EX-2").ExpiryDate.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task ReturnsDuration()
     {
         // Arrange
