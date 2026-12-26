@@ -63,7 +63,8 @@ internal sealed class GetProgramEpisodesHandler(RuvarrDbContext dbContext) : IRe
             LibraryStatusRule.From(
                 [.. x.Items.Select(d => new LibraryStatusItem(x.RuvId, d.Status, d.NextRetryAt, d.AwaitingImportSince, d.Created))],
                 sonarrStatus),
-            x.ExpiryDate);
+            x.ExpiryDate,
+            RuvEpisode.EpisodeNumberOf(x.Title));
         })
             .ToList();
     }

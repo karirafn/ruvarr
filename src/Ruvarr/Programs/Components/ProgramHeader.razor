@@ -33,6 +33,10 @@
         }
     </div>
     <h1>@Program.ProgramName</h1>
+    @if (!Program.IsMovie)
+    {
+        <EpisodeStrip Episodes="Episodes" StatedSeasonLength="Program.StatedSeasonLength" DownloadPercent="DownloadPercent" />
+    }
     <div class="series-meta">
         @if (Program.IsMovie)
         {
@@ -140,6 +144,9 @@
 
     [Parameter]
     public int? DownloadPercent { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<EpisodeSummary>? Episodes { get; set; }
 
     [Parameter]
     public EventCallback OnRefresh { get; set; }

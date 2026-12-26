@@ -343,15 +343,24 @@ internal sealed partial class RuvEpisode
 
     public bool TryGetEpisodeNumber(out int number)
     {
-        string[] parts = Title.Split(' ');
+        int? parsed = EpisodeNumberOf(Title);
+        number = parsed ?? 0;
+        return parsed is not null;
+    }
+
+    /// <summary>N from a title starting "Þáttur N"; null when the title has no such number.</summary>
+    public static int? EpisodeNumberOf(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+
+        string[] parts = title.Split(' ');
 
         if (parts.Length < 2 || !parts[0].Equals("þáttur", StringComparison.OrdinalIgnoreCase))
         {
-            number = 0;
-            return false;
+            return null;
         }
 
-        return int.TryParse(parts[1], out number);
+        return int.TryParse(parts[1], out int number) ? number : null;
     }
 
     public bool IsMatch(string value)

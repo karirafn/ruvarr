@@ -1,0 +1,87 @@
+.episode-strip {
+    max-width: 48rem;
+    min-width: 0;
+    margin-bottom: var(--space-3);
+}
+
+.episode-strip__count {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.92rem;
+}
+
+.episode-strip__count b {
+    color: var(--color-text);
+    font-weight: 600;
+}
+
+.episode-strip__bar {
+    display: flex;
+    gap: 2px;
+    block-size: 0.875rem;
+    margin-block: var(--space-2);
+    overflow-x: clip;
+}
+
+/* Merged blocks always differ from their neighbours, and 595 gaps would not fit a phone. */
+.episode-strip__bar--merged {
+    gap: 0;
+}
+
+.episode-strip__segment {
+    --c: color-mix(in oklch, var(--color-text-muted) 75%, transparent);
+    flex: 1 1 0;
+    min-inline-size: 0;
+    border-radius: 3px;
+    background: var(--c);
+}
+
+.episode-strip__segment--in-library {
+    --c: var(--color-status-done);
+}
+
+.episode-strip__segment--downloading {
+    --c: var(--color-accent);
+    background: linear-gradient(90deg, var(--c) var(--fill, 100%), color-mix(in oklch, var(--c) 30%, transparent) var(--fill, 100%));
+}
+
+.episode-strip__segment--missing {
+    --c: var(--color-status-waiting);
+}
+
+.episode-strip__segment--failed {
+    --c: var(--color-status-failing);
+}
+
+.episode-strip__segment--not-on-ruv {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-line-control);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .episode-strip__bar .episode-strip__segment {
+        transition: transform var(--duration-fast) ease;
+    }
+
+    .episode-strip__bar .episode-strip__segment:hover {
+        transform: scaleY(1.5);
+    }
+}
+
+.episode-strip__totals {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+.episode-strip__total {
+    white-space: nowrap;
+}
+
+.episode-strip__swatch {
+    display: inline-block;
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    margin-inline-end: var(--space-1);
+    vertical-align: baseline;
+}

@@ -179,6 +179,21 @@ public sealed class MovieHeader : BunitContext
     }
 
     [Fact]
+    public void ShowsNoEpisodeCountOrStripForAMovie()
+    {
+        // Arrange
+        GivenProgram(true, 771, "The Family Stone", 2005, RadarrMovieStatus.Downloaded, new LibraryStatusView(LibraryStatus.InLibrary));
+        _episodes.Add(new EpisodeSummary("Stone", "E1", "d", [], new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc), null, TimeSpan.FromMinutes(99), null));
+        _episodes.Add(new EpisodeSummary("Stone", "E2", "d", [], new DateTime(2025, 12, 21, 0, 0, 0, DateTimeKind.Utc), null, TimeSpan.FromMinutes(99), null));
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = RenderDetail();
+
+        // Assert
+        cut.FindAll(".episode-strip").ShouldBeEmpty();
+    }
+
+    [Fact]
     public void HeaderShowsTheMovieStatusWithItsWords_InPlaceOfThePill()
     {
         // Arrange

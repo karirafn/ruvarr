@@ -132,6 +132,33 @@ public sealed class GetProgramEpisodesHandlerTests(IntegrationTestFactory factor
     }
 
     [Fact]
+    public async Task ReturnsTheRuvEpisodeNumberFromTheTitle()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>>();
+
+        RuvProgram program = RuvProgram.Create(30011, "RÚV1", "Numbered Program", null, multipleEpisodes: true);
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        program.TryAddEpisode("NUM-1", new Uri("https://example.com/n1.mp4"), "Þáttur 4 af 30", "Desc", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(30));
+        program.TryAddEpisode("NUM-2", new Uri("https://example.com/n2.mp4"), "RIFF", "Desc", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(30));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<EpisodeSummary> result = await handler.Handle(new GetProgramEpisodesQuery(30011), cancellationToken);
+
+        // Assert
+        result.Single(e => e.EpisodeRuvId == "NUM-1").RuvEpisodeNumber.ShouldBe(4);
+        result.Single(e => e.EpisodeRuvId == "NUM-2").RuvEpisodeNumber.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task ReturnsDuration()
     {
         // Arrange

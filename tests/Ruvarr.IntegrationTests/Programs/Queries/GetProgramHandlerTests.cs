@@ -62,6 +62,36 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         result.EpisodeCount.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(new[] { "Þáttur 1 af 30", "Þáttur 2 af 30", "RIFF" }, 30)]
+    [InlineData(new[] { "Þáttur 1 af 30", "Þáttur 2 af 26" }, null)]
+    [InlineData(new string[0], null)]
+    public async Task ReturnsTheStatedSeasonLengthFromTheEpisodeTitles(string[] titles, int? expected)
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramQuery, ProgramSummary?> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
+
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(40020).WithMultipleEpisodes().Build();
+        for (int i = 0; i < titles.Length; i++)
+        {
+            program.TryAddEpisode($"SL-{i}", new Uri($"https://example.com/sl{i}.mp4"), titles[i], "d", new DateTime(2026, 1, 1 + i, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(7));
+        }
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        ProgramSummary? result = await handler.Handle(new GetProgramQuery(40020), cancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.StatedSeasonLength.ShouldBe(expected);
+    }
+
     [Fact]
     public async Task ReturnsRuvUrlWhenProgramHasSlug()
     {

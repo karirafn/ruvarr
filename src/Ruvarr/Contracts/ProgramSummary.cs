@@ -28,7 +28,8 @@ public sealed record ProgramSummary(
     LibraryStatusView? LibraryStatus = null,
     Uri? SonarrUrl = null,
     Uri? RadarrUrl = null,
-    DateTime? NextLookup = null)
+    DateTime? NextLookup = null,
+    int? StatedSeasonLength = null)
 {
     public bool IsMovie => IsMovieMatch || IsMovieCandidate;
 }
