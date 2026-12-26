@@ -271,12 +271,17 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
         _streamInspector.ReadStreamDurationAsync(new Uri("http://ruv.test/ep2.m3u8"), Arg.Any<CancellationToken>())
             .Returns<double?>(_ => throw new InvalidOperationException("unexpected"));
 
+        bool? picturesExistWhenFailed = null;
+        _broadcaster
+            .When(b => b.Publish(Arg.Is<LibraryCheckChangedEvent>(e => e.State is LibraryCheckState.Failed)))
+            .Do(_ => picturesExistWhenFailed = Directory.Exists(_framesDirectory));
+
         // Act
         _sut.TryStart();
         _sonarrAnswers.SetResult();
         await Poll.UntilAsync(() => _sut.Current is LibraryCheckState.Failed);
 
-        // Assert
-        Directory.Exists(_framesDirectory).ShouldBeFalse();
+        // Assert: the pictures are gone by the time anyone can see the run failed.
+        picturesExistWhenFailed.ShouldBe(false);
     }
 }
