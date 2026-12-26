@@ -101,14 +101,14 @@ foreach ((int id, string name, string? foreign, int count) in programs)
     }
 }
 
-(int Id, string Name, int Year, int TmdbId, RadarrMovieStatus Status)[] movies =
+(int Id, string Name, int Year, int TmdbId, RadarrMovieStatus Status, bool Film)[] movies =
 [
-    (1006, "Bíódagar", 1994, 9001, RadarrMovieStatus.Downloaded),
-    (1007, "Djúpið", 2012, 9002, RadarrMovieStatus.Missing),
+    (1006, "Bíódagar", 1994, 9001, RadarrMovieStatus.Downloaded, true),
+    (1007, "Djúpið", 2012, 9002, RadarrMovieStatus.Missing, false),
 ];
 
 List<RuvEpisode> movieEpisodes = [];
-foreach ((int id, string name, int year, int tmdbId, RadarrMovieStatus status) in movies)
+foreach ((int id, string name, int year, int tmdbId, RadarrMovieStatus status, bool film) in movies)
 {
     RuvProgram program = new RuvProgramBuilder()
         .WithRuvId(id)
@@ -116,6 +116,7 @@ foreach ((int id, string name, int year, int tmdbId, RadarrMovieStatus status) i
         .WithName(name)
         .WithMultipleEpisodes(false)
         .WithMovieCandidate()
+        .WithFilm(film)
         .WithSlug($"seed-{id}")
         .WithDescription($"Sample movie {name} for visual review.")
         .Build();
