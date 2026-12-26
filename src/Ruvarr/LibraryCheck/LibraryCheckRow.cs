@@ -2,7 +2,7 @@ namespace Ruvarr.LibraryCheck;
 
 /// <summary>
 /// One library file the check proposes to replace, with what it compared, so a confirmation can see whether the
-/// file changed since.
+/// file changed since. An end with no cut has no frames.
 /// </summary>
 internal sealed record LibraryCheckRow(
     string EpisodeRuvId,
@@ -17,4 +17,10 @@ internal sealed record LibraryCheckRow(
     int SonarrSeriesId,
     IReadOnlyList<int> SonarrEpisodeIds,
     int EpisodeFileId,
-    int LibrarySeconds);
+    int LibrarySeconds,
+    CutFrames? StartFrames = null,
+    CutFrames? EndFrames = null)
+{
+    public IEnumerable<LibraryCheckFrameId> FrameIds =>
+        (StartFrames?.Ids ?? []).Concat(EndFrames?.Ids ?? []);
+}

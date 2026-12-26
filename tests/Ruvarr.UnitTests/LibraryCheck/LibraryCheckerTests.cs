@@ -18,7 +18,7 @@ using Shouldly;
 
 namespace Ruvarr.UnitTests.LibraryCheck;
 
-public sealed class LibraryCheckerTests
+public sealed class LibraryCheckerTests : IDisposable
 {
     private const int TvdbSeriesId = 5000;
     private const int SonarrSeriesId = 42;
@@ -40,17 +40,26 @@ public sealed class LibraryCheckerTests
     private readonly IFfmpegService _ffmpeg = Substitute.For<IFfmpegService>();
     private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
     private readonly string _databaseName = Guid.NewGuid().ToString();
+    private readonly string _framesDirectory = FakeEdgeFrames.NewDirectory();
+    private readonly LibraryCheckFrames _frames;
 
     public LibraryCheckerTests()
     {
+        _frames = FakeEdgeFrames.Store(_framesDirectory);
         _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
         _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>())
             .Returns(new[] { SonarrSeriesBuilder.Build(id: SonarrSeriesId, tvdbId: TvdbSeriesId) });
         _streamInspector.ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(StreamSeconds);
         _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns(StreamFormat.FromVariant((1920, 1080), "avc1.640028"));
-        _ffmpeg.MeasureEdgesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Leftovers);
+        GivenMeasurements(Leftovers);
     }
+
+    public void Dispose() => FakeEdgeFrames.DeleteDirectory(_framesDirectory);
+
+    private void GivenMeasurements(EdgeMeasurements measurements) =>
+        _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => FakeEdgeFrames.Write(call.ArgAt<string>(1), measurements));
 
     private RuvarrDbContext CreateDbContext() => new(
         new DbContextOptionsBuilder<RuvarrDbContext>().UseInMemoryDatabase(_databaseName).Options,
@@ -90,10 +99,12 @@ public sealed class LibraryCheckerTests
     private void GivenSonarrEpisodes(params SonarrEpisode[] episodes) =>
         _sonarr.GetEpisodesAsync(SonarrSeriesId, Arg.Any<CancellationToken>()).Returns(episodes);
 
+    private string FrameText(LibraryCheckFrameId? id) => File.ReadAllText(_frames.PathOf(id!.Value));
+
     private async Task<List<LibraryCheckRow>> CheckAllAsync()
     {
         using RuvarrDbContext dbContext = CreateDbContext();
-        LibraryChecker sut = new(dbContext, _sonarr, _streamInspector, _ffmpeg, NullLogger<LibraryChecker>.Instance);
+        LibraryChecker sut = new(dbContext, _sonarr, _streamInspector, _ffmpeg, _frames, NullLogger<LibraryChecker>.Instance);
         Result<IReadOnlyList<LibraryFile>> files = await sut.ListFilesAsync(TestContext.Current.CancellationToken);
         List<LibraryCheckRow> rows = [];
         foreach (LibraryFile file in files.FromResult())
@@ -134,6 +145,112 @@ public sealed class LibraryCheckerTests
     }
 
     [Fact]
+    public async Task FileWithLeftovers_KeepsThePicturesOnEachSideOfEachCut()
+    {
+        // Arrange: a 2 s start cut and a 3 s end cut, which lies 5 s into the end window.
+        RuvProgram program = Program();
+        Episode(program, "ep1", 101);
+        await SeedAsync(program);
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+
+        // Act
+        LibraryCheckRow row = (await CheckAllAsync()).ShouldHaveSingleItem();
+
+        // Assert
+        row.ShouldSatisfyAllConditions(
+            () => FrameText(row.StartFrames!.Removed).ShouldBe("start 14"),
+            () => FrameText(row.StartFrames!.Kept).ShouldBe("start 27"),
+            () => FrameText(row.EndFrames!.Kept).ShouldBe("end 41"),
+            () => FrameText(row.EndFrames!.Removed).ShouldBe("end 58"));
+    }
+
+    [Fact]
+    public async Task Measuring_LeavesOnlyTheKeptPicturesOnDisk()
+    {
+        // Arrange
+        RuvProgram program = Program();
+        Episode(program, "ep1", 101);
+        await SeedAsync(program);
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+
+        // Act
+        LibraryCheckRow row = (await CheckAllAsync()).ShouldHaveSingleItem();
+
+        // Assert
+        Directory.EnumerateDirectories(_framesDirectory).ShouldBeEmpty();
+        Directory.EnumerateFiles(_framesDirectory).Select(Path.GetFileName)
+            .ShouldBe(row.FrameIds.Select(id => $"{id}.jpg"), ignoreOrder: true);
+        row.FrameIds.Count().ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task EndWithoutACut_HasNoPictures()
+    {
+        // Arrange
+        RuvProgram program = Program();
+        Episode(program, "ep1", 101);
+        await SeedAsync(program);
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+        GivenMeasurements(Leftovers with { EndSilences = [] });
+
+        // Act
+        LibraryCheckRow row = (await CheckAllAsync()).ShouldHaveSingleItem();
+
+        // Assert
+        row.EndCut.ShouldBeNull();
+        row.EndFrames.ShouldBeNull();
+        row.StartFrames.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task MissingFrame_ListsTheCutWithoutThatPicture()
+    {
+        // Arrange
+        RuvProgram program = Program();
+        Episode(program, "ep1", 101);
+        await SeedAsync(program);
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+        _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                EdgeFrames written = FakeEdgeFrames.Write(call.ArgAt<string>(1), Leftovers);
+                File.Delete(written.Start.Nearest(1.4)!);
+                return written;
+            });
+
+        // Act
+        LibraryCheckRow row = (await CheckAllAsync()).ShouldHaveSingleItem();
+
+        // Assert
+        row.StartCut.ShouldBe(2.0);
+        row.StartFrames.ShouldBe(new CutFrames(null, row.StartFrames!.Kept));
+        FrameText(row.StartFrames.Kept).ShouldBe("start 27");
+    }
+
+    [Fact]
+    public async Task PicturesThatCannotBeTaken_MeasuresAgainWithoutThemAndListsTheCuts()
+    {
+        // Arrange
+        RuvProgram program = Program();
+        Episode(program, "ep1", 101);
+        await SeedAsync(program);
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+        _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new FfmpegProcessException(1, ["Error while opening encoder"]));
+        _ffmpeg.MeasureEdgesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(Leftovers);
+
+        // Act
+        LibraryCheckRow row = (await CheckAllAsync()).ShouldHaveSingleItem();
+
+        // Assert
+        row.ShouldSatisfyAllConditions(
+            () => row.StartCut.ShouldBe(2.0),
+            () => row.EndCut.ShouldBe(3.0),
+            () => row.StartFrames.ShouldBe(new CutFrames(null, null)),
+            () => row.EndFrames.ShouldBe(new CutFrames(null, null)));
+    }
+
+    [Fact]
     public async Task Checking_FetchesOnlyTheEdgesOfTheStream()
     {
         // Arrange
@@ -146,7 +263,8 @@ public sealed class LibraryCheckerTests
         await CheckAllAsync();
 
         // Assert
-        await _ffmpeg.Received(1).MeasureEdgesAsync(new Uri("http://ruv.test/ep1.m3u8"), Arg.Any<CancellationToken>());
+        await _ffmpeg.Received(1).MeasureEdgesWithFramesAsync(new Uri("http://ruv.test/ep1.m3u8"), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _ffmpeg.DidNotReceive().MeasureEdgesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
         await _ffmpeg.DidNotReceive().DownloadAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<FfmpegProgressData>>(), Arg.Any<CancellationToken>());
     }
 
@@ -161,7 +279,7 @@ public sealed class LibraryCheckerTests
 
         // Act & Assert
         (await CheckAllAsync()).ShouldBeEmpty();
-        await _ffmpeg.DidNotReceive().MeasureEdgesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
+        await _ffmpeg.DidNotReceive().MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -172,8 +290,7 @@ public sealed class LibraryCheckerTests
         RuvEpisode episode = Episode(program, "ep1", 101);
         await SeedAsync(program, new DownloadQueueItemBuilder().WithEpisode(episode).Downloaded().Build());
         GivenSonarrEpisodes(InSonarr(101, 1001, runTime: "23:35"));
-        _ffmpeg.MeasureEdgesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
-            .Returns(Leftovers with { StartSilences = [], EndSilences = [] });
+        GivenMeasurements(Leftovers with { StartSilences = [], EndSilences = [] });
 
         // Act
         List<LibraryCheckRow> rows = await CheckAllAsync();
@@ -273,6 +390,8 @@ public sealed class LibraryCheckerTests
         Episode(program, "ep2", 102);
         await SeedAsync(program);
         GivenSonarrEpisodes(InSonarr(101, 1001), InSonarr(102, 1002, number: 2));
+        _ffmpeg.MeasureEdgesWithFramesAsync(new Uri("http://ruv.test/ep1.m3u8"), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new FfmpegProcessException(1, ["403 Forbidden"]));
         _ffmpeg.MeasureEdgesAsync(new Uri("http://ruv.test/ep1.m3u8"), Arg.Any<CancellationToken>())
             .ThrowsAsync(new FfmpegProcessException(1, ["403 Forbidden"]));
 
@@ -326,7 +445,7 @@ public sealed class LibraryCheckerTests
 
         // Assert: the 1500 s stream is too long to trim, so the chosen episode lists nothing.
         rows.ShouldBeEmpty();
-        await _ffmpeg.DidNotReceive().MeasureEdgesAsync(new Uri("http://ruv.test/closest.m3u8"), Arg.Any<CancellationToken>());
+        await _ffmpeg.DidNotReceive().MeasureEdgesWithFramesAsync(new Uri("http://ruv.test/closest.m3u8"), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -388,7 +507,7 @@ public sealed class LibraryCheckerTests
         _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>())
             .Returns(new Result<IReadOnlyList<Series>>(SonarrErrors.Unreachable));
         using RuvarrDbContext dbContext = CreateDbContext();
-        LibraryChecker sut = new(dbContext, _sonarr, _streamInspector, _ffmpeg, NullLogger<LibraryChecker>.Instance);
+        LibraryChecker sut = new(dbContext, _sonarr, _streamInspector, _ffmpeg, _frames, NullLogger<LibraryChecker>.Instance);
 
         // Act
         Result<IReadOnlyList<LibraryFile>> result = await sut.ListFilesAsync(TestContext.Current.CancellationToken);

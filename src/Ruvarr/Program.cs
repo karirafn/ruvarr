@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Ruvarr;
 using Ruvarr.Components;
 using Ruvarr.Health;
+using Ruvarr.LibraryCheck;
 using Ruvarr.RadarrWebhook;
 using Ruvarr.Settings;
 using Ruvarr.SonarrWebhook;
@@ -40,6 +41,7 @@ app.UseAntiforgery();
 app.MapSonarrWebhook();
 app.MapRadarrWebhook();
 app.MapHealth();
+app.MapLibraryCheckFrames();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

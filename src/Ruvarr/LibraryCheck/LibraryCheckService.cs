@@ -5,9 +5,11 @@ namespace Ruvarr.LibraryCheck;
 /// <summary>
 /// Runs one library check at a time in the background, so it keeps going when the page is left, and holds its
 /// results until the next check or a restart. Every change is published for <c>ActivityMonitor</c> (ADR 0017).
+/// The pictures of a row's cuts are deleted once the row leaves the results.
 /// </summary>
 internal sealed class LibraryCheckService(
     IServiceScopeFactory scopeFactory,
+    LibraryCheckFrames frames,
     IDomainEventBroadcaster broadcaster,
     ILogger<LibraryCheckService> logger) : IHostedService, IDisposable
 {
@@ -40,6 +42,7 @@ internal sealed class LibraryCheckService(
             }
 
             _run?.Dispose();
+            frames.Clear();
             run = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
             _run = run;
             string runId = $"library-check-{Guid.NewGuid():N}";
@@ -83,12 +86,19 @@ internal sealed class LibraryCheckService(
                     Publish(Without(_state, gone));
                 }
             }
+
+            frames.Delete(queued.SelectMany(r => r.FrameIds));
         }
 
         return outcome;
     }
 
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    // Results are kept only in memory, so every frame on disk at startup belongs to no row.
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        frames.Clear();
+        return Task.CompletedTask;
+    }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {

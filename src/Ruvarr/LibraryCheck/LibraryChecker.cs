@@ -20,6 +20,7 @@ internal sealed class LibraryChecker(
     ISonarrClient sonarr,
     IRuvStreamInspector streamInspector,
     IFfmpegService ffmpeg,
+    LibraryCheckFrames frames,
     ILogger<LibraryChecker> logger)
 {
     /// <summary>The library files linked to RÚV episodes, leaving out misplaced files and files Sonarr can't time.</summary>
@@ -104,40 +105,84 @@ internal sealed class LibraryChecker(
             return null;
         }
 
-        EdgeMeasurements? measurements = null;
-        if (LibraryCheckRule.NeedsMeasuring(lengths, missingPicture))
+        if (!LibraryCheckRule.NeedsMeasuring(lengths, missingPicture))
         {
-            try
-            {
-                measurements = await ffmpeg.MeasureEdgesAsync(ruvEpisode.Uri, cancellationToken);
-            }
-            catch (Exception ex) when (ex is FfmpegProcessException or TimeoutException && !cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "Could not read RÚV's stream of {Episode}; leaving it out of the library check", ruvEpisode.ToString());
-                return null;
-            }
+            return LibraryCheckRule.Decide(lengths, missingPicture, null) is { } unmeasured
+                ? RowOf(file, ruvEpisode, unmeasured, null)
+                : null;
         }
 
-        if (LibraryCheckRule.Decide(lengths, missingPicture, measurements) is not { } finding)
+        string workFolder = frames.NewWorkFolder();
+        try
         {
+            if (await MeasureWithFramesAsync(ruvEpisode, workFolder, cancellationToken) is not { } edges
+                || LibraryCheckRule.Decide(lengths, missingPicture, edges.Measurements) is not { } finding)
+            {
+                return null;
+            }
+
+            return RowOf(file, ruvEpisode, finding, edges);
+        }
+        finally
+        {
+            frames.DeleteFolder(workFolder);
+        }
+    }
+
+    // A failed picture output fails the whole FFmpeg command, so the stream is measured again without it.
+    private async Task<EdgeFrames?> MeasureWithFramesAsync(RuvEpisode episode, string workFolder, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ffmpeg.MeasureEdgesWithFramesAsync(episode.Uri, workFolder, cancellationToken);
+        }
+        catch (Exception ex) when (ex is FfmpegProcessException or IOException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Could not take the pictures of {Episode}; measuring it without them", episode.ToString());
+        }
+        catch (TimeoutException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Could not read RÚV's stream of {Episode}; leaving it out of the library check", episode.ToString());
             return null;
         }
 
-        return new LibraryCheckRow(
-            ruvEpisode.RuvId,
-            ruvEpisode.Program.RuvId,
-            ruvEpisode.Program.Name,
-            ruvEpisode.SeasonEpisodeLabel ?? string.Empty,
-            ruvEpisode.Title,
-            finding.StartCut,
-            finding.EndCut,
-            finding.RepairsMissingPicture,
-            ruvEpisode.ExpiryDate,
-            file.SonarrSeriesId,
-            file.SonarrEpisodeIdsOf(ruvEpisode),
-            file.EpisodeFileId,
-            file.LibrarySeconds);
+        return await MeasureAsync(episode, cancellationToken) is { } measurements
+            ? new EdgeFrames(measurements, WindowFrames.None, WindowFrames.None)
+            : null;
     }
+
+    private async Task<EdgeMeasurements?> MeasureAsync(RuvEpisode episode, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ffmpeg.MeasureEdgesAsync(episode.Uri, cancellationToken);
+        }
+        catch (Exception ex) when (ex is FfmpegProcessException or TimeoutException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Could not read RÚV's stream of {Episode}; leaving it out of the library check", episode.ToString());
+            return null;
+        }
+    }
+
+    private LibraryCheckRow RowOf(LibraryFile file, RuvEpisode ruvEpisode, LibraryCheckFinding finding, EdgeFrames? edges) => new(
+        ruvEpisode.RuvId,
+        ruvEpisode.Program.RuvId,
+        ruvEpisode.Program.Name,
+        ruvEpisode.SeasonEpisodeLabel ?? string.Empty,
+        ruvEpisode.Title,
+        finding.StartCut,
+        finding.EndCut,
+        finding.RepairsMissingPicture,
+        ruvEpisode.ExpiryDate,
+        file.SonarrSeriesId,
+        file.SonarrEpisodeIdsOf(ruvEpisode),
+        file.EpisodeFileId,
+        file.LibrarySeconds,
+        finding.StartCut is { } startCut && edges is not null ? Keep(edges.Start, CutFrameTimes.OfStart(startCut)) : null,
+        finding.EndCut is { } endCut && edges is not null ? Keep(edges.End, CutFrameTimes.OfEnd(endCut)) : null);
+
+    private CutFrames Keep(WindowFrames window, FrameTimes times) =>
+        new(frames.Keep(window.Nearest(times.Removed)), frames.Keep(window.Nearest(times.Kept)));
 
     private static IEnumerable<LibraryFile> FilesOf(int sonarrSeriesId, List<RuvEpisode> episodes, IReadOnlyList<SonarrEpisode> sonarrEpisodes)
     {
