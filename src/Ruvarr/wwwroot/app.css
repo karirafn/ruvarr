@@ -904,6 +904,8 @@
     /* The Sort chip stands in for the headers, which are hidden at the same width. */
     .sort-chip { display: none; gap: var(--space-1); }
 
+    .sort-chip__direction::after { display: none; }
+
     .sort-chip__direction:disabled { opacity: 0.5; cursor: default; }
 
     @container (max-width: 640px) {
