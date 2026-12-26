@@ -60,7 +60,7 @@
 else
 {
     List<ProgramSummary> visibleList = [.. _programs
-        .Where(p => string.IsNullOrWhiteSpace(FilterState.SearchText) || MatchesSearch(p.ProgramName, FilterState.SearchText))
+        .Where(p => string.IsNullOrWhiteSpace(FilterState.SearchText) || MatchesSearch(p, FilterState.SearchText))
         .Where(p => string.IsNullOrEmpty(FilterState.FilterChannel) || p.Channel == FilterState.FilterChannel)];
 
     if (visibleList.Count == 0)
@@ -76,101 +76,148 @@ else
     else
     {
         <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadProgramsAsync" />
-        <table class="programs-table">
-            <thead>
-                <tr>
-                    <th>Program</th>
-                    <th>Channel</th>
-                    <th class="col-hide-narrow">TVDB Series</th>
-                    <th class="col-center">Episodes</th>
-                    <th class="col-center" scope="col"><span class="programs-icon-heading">Missing</span></th>
-                    <th class="col-center" scope="col"><span class="programs-icon-heading">Monitored</span></th>
-                    <th class="col-center" scope="col"><span class="programs-icon-heading">Matched</span></th>
-                    <th class="col-hide-narrow" scope="col"><span class="visually-hidden">Actions</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                <Virtualize Items="visibleList" Context="program" ItemSize="48" OverscanCount="5">
-                    <tr @key="program.ProgramRuvId">
-                        <td><a class="program-link" href="/program/@program.ProgramRuvId">@program.ProgramName</a></td>
-                        <td><span class="channel-tag">@program.Channel</span></td>
-                        <td class="col-hide-narrow">
-                            @if (program.TvdbUrl is not null)
-                            {
-                                <a class="series-link" href="@program.TvdbUrl" target="_blank" rel="noopener noreferrer">@program.SeriesName</a>
-                            }
-                            else if (program.SeriesName is not null)
-                            {
-                                <span>@program.SeriesName</span>
-                            }
-                            else
-                            {
-                                <span class="unmatched-dash">—</span>
-                            }
-                        </td>
-                        <td class="col-center">@program.EpisodeCount</td>
-                        <td class="col-center">
-                            @if (program.HasMissingEpisodes)
-                            {
-                                <span title="Missing episodes"><Icon Type="IconType.Warning" Class="icon icon--missing" AriaLabel="Missing episodes" /></span>
-                            }
-                        </td>
-                        <td class="col-center">
-                            @if (program.IsMonitored)
-                            {
-                                <span title="Monitored"><Icon Type="IconType.Eye" Class="icon icon--monitored" AriaLabel="Monitored" /></span>
-                            }
-                            else
-                            {
-                                <span title="Unmonitored"><Icon Type="IconType.EyeOff" Class="icon icon--unmonitored" AriaLabel="Unmonitored" /></span>
-                            }
-                        </td>
-                        <td class="col-center">
-                            @{
-                                (string cssClass, string ariaLabel) = program.EpisodeMatchStatus switch
+        <AddToSonarrDialog @ref="_addToSonarrDialog" OnAddComplete="LoadProgramsCoreAsync" />
+        <div class="list-table-scroll">
+            @* Explicit roles keep the table semantics that some browsers drop when the card layout sets display: block or grid. *@
+            <table class="list-table list-table--programs" role="table">
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th role="columnheader" scope="col"><span class="visually-hidden">Poster</span></th>
+                        <th role="columnheader" scope="col">RÚV</th>
+                        <th role="columnheader" scope="col">TVDB</th>
+                        <th role="columnheader" scope="col" class="col-center">Episodes</th>
+                        <th role="columnheader" scope="col" class="col-center">Missing</th>
+                        <th role="columnheader" scope="col" class="col-center">Monitored</th>
+                        <th role="columnheader" scope="col" class="col-center">Matched</th>
+                        <th role="columnheader" scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                    <Virtualize Items="visibleList" Context="program" ItemSize="64" OverscanCount="5">
+                        <tr role="row" @key="program.ProgramRuvId">
+                            <td role="cell" class="list-poster-cell">
+                                @if (program.ImageUrl is not null)
                                 {
-                                    EpisodeMatchStatus.FullyMatched => ("icon--matched-all", "All episodes matched"),
-                                    EpisodeMatchStatus.PartiallyMatched => ("icon--matched-partial", "Some episodes matched"),
-                                    _ => ("icon--matched-none", "No episodes matched"),
-                                };
-                            }
-                            <span title="@ariaLabel"><Icon Type="IconType.CheckmarkCircle" Class="@($"icon {cssClass}")" AriaLabel="@ariaLabel" /></span>
-                        </td>
-                        <td class="col-hide-narrow">
-                            <div class="row-actions">
-                                <button class="icon-button" @onclick="() => OpenMatchProgramDialog(program)" title="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch, program.IsMovieCandidate)">
-                                    <Icon Type="IconType.Link" Class="icon" AriaLabel="@GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch, program.IsMovieCandidate)" />
-                                </button>
-                                @if (program.RuvUrl is not null)
-                                {
-                                    <a class="icon-button" data-brand="ruv" href="@program.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
-                                        <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
-                                    </a>
+                                    <img class="list-poster" src="@program.ImageUrl" alt="" width="36" height="52" loading="lazy" decoding="async" />
                                 }
-                                @if (_refreshQueue.TryGetValue(program.ProgramRuvId, out ProgramRefreshStatus status) && status == ProgramRefreshStatus.Processing)
+                            </td>
+                            <td role="cell" class="list-title">
+                                <a class="program-link" href="/program/@program.ProgramRuvId">@program.ProgramName</a>
+                                @if (VisibleForeignName(program) is { } foreign)
                                 {
-                                    <span class="icon-button" title="Refreshing">
-                                        <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Refreshing" />
-                                    </span>
+                                    <div class="list-secondary">@foreign</div>
                                 }
-                                else if (_refreshQueue.ContainsKey(program.ProgramRuvId) || _pendingRefresh.Contains(program.ProgramRuvId))
+                            </td>
+                            <td role="cell" class="list-match">
+                                @if (program.SeriesName is not null)
                                 {
-                                    <span class="icon-button" title="Queued for refresh">
-                                        <Icon Type="IconType.Clock" Class="icon" AriaLabel="Pending" />
-                                    </span>
+                                    if (program.TvdbUrl is not null)
+                                    {
+                                        <a class="series-link" href="@program.TvdbUrl" target="_blank" rel="noopener noreferrer" title="View on TVDB">@program.SeriesName</a>
+                                    }
+                                    else
+                                    {
+                                        <span>@program.SeriesName</span>
+                                    }
+                                }
+                                else if (program.TmdbMovieId is not null)
+                                {
+                                    <span class="unmatched-dash">—</span>
+                                }
+                                else if (program.NextLookup is { } next)
+                                {
+                                    <span class="list-muted">Pending lookup</span>
+                                    <div class="list-secondary">next try @RelativeTime.Format(next, DateTime.UtcNow)</div>
                                 }
                                 else
                                 {
-                                    <button class="icon-button" @onclick="() => RefreshProgram(program.ProgramRuvId)" title="Refresh">
-                                        <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Refresh" />
-                                    </button>
+                                    <span class="list-muted">Unmatched</span>
                                 }
-                            </div>
-                        </td>
-                    </tr>
-                </Virtualize>
-            </tbody>
-        </table>
+                            </td>
+                            <td role="cell" class="col-center list-num" data-l="episodes">@program.EpisodeCount</td>
+                            <td role="cell" class="col-center list-icon list-icon--missing">
+                                @if (program.HasMissingEpisodes)
+                                {
+                                    <span title="Missing episodes"><Icon Type="IconType.Warning" Class="icon icon--missing" AriaLabel="Missing episodes" /></span>
+                                }
+                            </td>
+                            <td role="cell" class="col-center list-icon list-icon--monitored">
+                                @if (program.IsMonitored)
+                                {
+                                    <span title="Monitored"><Icon Type="IconType.Eye" Class="icon icon--monitored" AriaLabel="Monitored" /></span>
+                                }
+                                else
+                                {
+                                    <span title="Unmonitored"><Icon Type="IconType.EyeOff" Class="icon icon--unmonitored" AriaLabel="Unmonitored" /></span>
+                                }
+                            </td>
+                            <td role="cell" class="col-center list-icon list-icon--matched">
+                                @{
+                                    (string cssClass, string ariaLabel) = program.EpisodeMatchStatus switch
+                                    {
+                                        EpisodeMatchStatus.FullyMatched => ("icon--matched-all", "All episodes matched"),
+                                        EpisodeMatchStatus.PartiallyMatched => ("icon--matched-partial", "Some episodes matched"),
+                                        _ => ("icon--matched-none", "No episodes matched"),
+                                    };
+                                }
+                                <span title="@ariaLabel"><Icon Type="IconType.CheckmarkCircle" Class="@($"icon {cssClass}")" AriaLabel="@ariaLabel" /></span>
+                            </td>
+                            <td role="cell" class="list-actions">
+                                <div class="row-actions">
+                                    @if (CanAddToSonarr(program))
+                                    {
+                                        <button type="button" class="icon-button icon-button--add" title="Add to Sonarr" aria-label="Add to Sonarr" @onclick="() => OpenAddToSonarrDialog(program)">
+                                            <BrandIcon Type="BrandIconType.Sonarr" Class="icon" />
+                                            <Icon Type="IconType.Plus" Class="icon-button__plus" />
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="icon-button row-action-slot--empty" aria-hidden="true">
+                                            <BrandIcon Type="BrandIconType.Sonarr" Class="icon" />
+                                        </span>
+                                    }
+                                    @{ string matchLabel = GetMatchButtonLabel(program.TvdbSeriesId, program.IsMovieMatch, program.IsMovieCandidate); }
+                                    <button type="button" class="icon-button" @onclick="() => OpenMatchProgramDialog(program)" title="@matchLabel" aria-label="@matchLabel">
+                                        <Icon Type="IconType.Link" Class="icon" />
+                                    </button>
+                                    @if (program.RuvUrl is not null)
+                                    {
+                                        <a class="icon-button" data-brand="ruv" href="@program.RuvUrl" target="_blank" rel="noopener noreferrer" title="View on RÚV" aria-label="View on RÚV">
+                                            <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="icon-button row-action-slot--empty" aria-hidden="true">
+                                            <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
+                                        </span>
+                                    }
+                                    @if (_refreshQueue.TryGetValue(program.ProgramRuvId, out ProgramRefreshStatus status) && status == ProgramRefreshStatus.Processing)
+                                    {
+                                        <span class="icon-button" title="Refreshing">
+                                            <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Refreshing" />
+                                        </span>
+                                    }
+                                    else if (_refreshQueue.ContainsKey(program.ProgramRuvId) || _pendingRefresh.Contains(program.ProgramRuvId))
+                                    {
+                                        <span class="icon-button" title="Queued for refresh">
+                                            <Icon Type="IconType.Clock" Class="icon" AriaLabel="Pending" />
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="icon-button" @onclick="() => RefreshProgram(program.ProgramRuvId)" title="Refresh" aria-label="Refresh">
+                                            <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Refresh" />
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    </Virtualize>
+                </tbody>
+            </table>
+        </div>
     }
 }
 
@@ -178,6 +225,7 @@ else
     private List<string> _channels = [];
 
     private MatchProgramDialog? _matchProgramDialog;
+    private AddToSonarrDialog? _addToSonarrDialog;
     private List<ProgramSummary>? _programs;
     private readonly HashSet<int> _pendingRefresh = [];
     private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
@@ -189,9 +237,15 @@ else
     protected override Task OnInitializedAsync()
     {
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
+        // Every subscription is made before the first load starts, so an event published right after it is not missed.
         _ = WatchAsync();
         _ = WatchCreatedAsync();
-        _ = LoadProgramsCoreAsync(showLoading: true);
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTvdbEvent>(_cts.Token));
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<EpisodeMatchedEvent>(_cts.Token));
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMonitoredStatusChangedEvent>(_cts.Token));
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMissingEpisodesChangedEvent>(_cts.Token));
+        _ = LoadProgramsCoreAsync();
         return Task.CompletedTask;
     }
 
@@ -222,10 +276,33 @@ else
         }
     }
 
+    private readonly ReloadThrottle _reloadThrottle = new();
+
+    private Task ReloadOnThrottledAsync<TEvent>(IAsyncEnumerable<TEvent> events) where TEvent : class =>
+        events.HandleEachAsync(
+            async _ =>
+            {
+                if (_reloadThrottle.IsRecent)
+                {
+                    return;
+                }
+
+                await Task.Delay(ReloadThrottle.Window, _cts.Token);
+                if (_reloadThrottle.IsRecent)
+                {
+                    return;
+                }
+
+                _reloadThrottle.Mark();
+                await LoadProgramsCoreAsync();
+            },
+            Logger,
+            _cts.Token);
+
     // A new program refreshes the list in place: the current list stays visible while it loads, and if it fails.
     private Task WatchCreatedAsync() =>
         Broadcaster.Subscribe<ProgramCreatedEvent>(_cts.Token)
-            .HandleEachAsync(_ => LoadProgramsCoreAsync(showLoading: false), Logger, _cts.Token);
+            .HandleEachAsync(_ => LoadProgramsCoreAsync(), Logger, _cts.Token);
 
     public async ValueTask DisposeAsync()
     {
@@ -260,17 +337,11 @@ else
     private async Task LoadProgramsAsync()
     {
         FilterState.ScrollPositionY = 0;
-        await LoadProgramsCoreAsync(showLoading: true);
+        await LoadProgramsCoreAsync();
     }
 
-    private async Task LoadProgramsCoreAsync(bool showLoading)
+    private async Task LoadProgramsCoreAsync()
     {
-        if (showLoading)
-        {
-            _programs = null;
-            await InvokeAsync(StateHasChanged);
-        }
-
         GetProgramsQuery query = new(
             null,
             FilterState.FilterMatch switch
@@ -334,8 +405,28 @@ else
         await InvokeAsync(StateHasChanged);
     }
 
-    internal static bool MatchesSearch(string programName, string searchText) =>
-        programName.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase);
+    internal static bool MatchesSearch(ProgramSummary program, string searchText) =>
+        program.ProgramName.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase)
+        || (program.ForeignName?.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase) ?? false)
+        || (program.SeriesName?.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase) ?? false);
+
+    internal static string? VisibleForeignName(ProgramSummary program) =>
+        string.IsNullOrWhiteSpace(program.ForeignName)
+        || string.Equals(program.ForeignName.ToNfc(), program.ProgramName.ToNfc(), StringComparison.OrdinalIgnoreCase)
+            ? null
+            : program.ForeignName;
+
+    internal static bool CanAddToSonarr(ProgramSummary program) =>
+        !program.IsMovie && program.TvdbSeriesId is not null && !program.IsMonitored;
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task OpenAddToSonarrDialog(ProgramSummary program)
+    {
+        if (_addToSonarrDialog is not null)
+        {
+            await _addToSonarrDialog.OpenAsync(program.ProgramRuvId);
+        }
+    }
 
     internal static string GetMatchButtonLabel(int? tvdbSeriesId, bool isMovieMatch, bool isMovieCandidate)
     {

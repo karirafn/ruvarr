@@ -23,6 +23,8 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                 x.Channel,
                 x.Name,
                 x.ForeignName,
+                x.ImageUrl,
+                x.NextLookup,
                 x.RuvId,
                 x.Slug,
                 x.IsMonitored,
@@ -56,7 +58,7 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                 x.SeriesTvdbId,
                 x.Slug is { } programSlug ? new Uri($"https://www.ruv.is/sjonvarp/spila/{Uri.EscapeDataString(programSlug)}/{x.RuvId}") : null,
                 DeriveEpisodeMatchStatus(x.HasSeries, x.HasAnyEpisodes, x.AllEpisodesMatched, x.AnyEpisodeMatched),
-                null,
+                x.ImageUrl,
                 x.HasMovie,
                 null,
                 x.EpisodeCount,
@@ -66,7 +68,8 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                 x.IsMovieCandidate,
                 x.ForeignName,
                 null,
-                x.MovieTmdbId);
+                x.MovieTmdbId,
+                NextLookup: x.NextLookup);
         }
     }
 

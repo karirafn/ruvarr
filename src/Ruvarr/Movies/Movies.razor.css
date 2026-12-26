@@ -18,153 +18,16 @@
     font-size: var(--text-sm);
 }
 
-/* Contains the absolutely positioned visually-hidden header labels, which would otherwise widen the page on phones.
-   It must not set overflow: that would make it the scroll container of <Virtualize> instead of the page.
-   It is the query container for the stacked layout, because the side nav narrows the table on tablets too. */
-.movies-table-scroll {
-    position: relative;
-    container: movies-table / inline-size;
-}
-
-.movies-table {
-    inline-size: 100%;
-    border-collapse: collapse;
-    font-size: var(--text-sm);
-}
-
-.movies-table th {
-    text-align: start;
-    white-space: nowrap;
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--color-text-muted);
-    padding: var(--space-2);
-    border-block-end: 1px solid var(--color-line);
-}
-
-.movies-table td {
-    padding: var(--space-2);
-    border-block-end: 1px solid var(--color-line);
-    vertical-align: middle;
-}
-
-.movies-table tbody tr { height: 64px; }
-
-.movies-table .program-link { font-weight: 600; }
-
-/* A long unbroken title must wrap rather than widen the table past the page. */
-.movies-title,
-.movies-tmdb {
-    overflow-wrap: anywhere;
-}
-
-.movies-poster {
-    inline-size: 2.25rem;
-    block-size: 3.25rem;
-    object-fit: cover;
-    border-radius: var(--radius-sm);
-    display: block;
-}
-
-.movies-secondary,
-.movies-muted {
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-}
-
-.movies-muted { font-size: var(--text-sm); }
-
-.movies-table .movies-status {
-    text-align: center;
-}
-
-.movies-actions {
-    white-space: nowrap;
-    text-align: end;
-}
-
-/* Inline so the cell stays a table cell and its buttons line up at its end. */
-.movies-actions .icon-button {
-    display: inline-flex;
-    vertical-align: middle;
-}
-
-.movies-actions .icon-button + .icon-button {
-    margin-inline-start: var(--space-1);
-}
-
-.movies-add-radarr {
-    position: relative;
-}
-
-/* The small plus sits on the Radarr mark's lower right corner, cut out from it by the page background. */
-.movies-add-radarr ::deep .movies-add-radarr__plus {
-    position: absolute;
-    inset-block-end: 0;
-    inset-inline-end: 0;
-    inline-size: 0.65rem;
-    block-size: 0.65rem;
-    border-radius: 50%;
-    background: var(--color-bg);
-    color: var(--color-text);
-    stroke-width: 3;
-}
-
-/* A narrow table becomes cards: poster left, fields stacked beside it, actions right.
-   The header row is hidden and the fields carry no labels, as in a phone list. */
-@container movies-table (max-width: 640px) {
-    .movies-table,
-    .movies-table tbody {
-        display: block;
-    }
-
-    .movies-table thead {
-        display: none;
-    }
-
-    .movies-table tbody tr {
-        display: grid;
+/* The movies list cards: poster left, fields stacked beside it, actions right (shared list rules are in app.css). */
+@container list-table (max-width: 640px) {
+    .list-table--movies tbody tr {
         grid-template-columns: 2.25rem minmax(0, 1fr) auto;
         grid-template-areas:
             "poster title actions"
-            "poster tmdb actions"
+            "poster match actions"
             "poster status actions";
-        align-items: start;
-        column-gap: var(--space-3);
-        row-gap: var(--space-1);
-        height: auto;
-        padding-block: var(--space-2);
-        border-block-end: 1px solid var(--color-line);
     }
 
-    .movies-table td {
-        padding: 0;
-        border: 0;
-    }
-
-    .movies-poster-cell { grid-area: poster; }
-    .movies-title { grid-area: title; }
-    .movies-tmdb { grid-area: tmdb; }
-    .movies-table .movies-status {
-        grid-area: status;
-        text-align: start;
-    }
-
-    .movies-actions {
-        grid-area: actions;
-        display: flex;
-        align-self: center;
-        justify-content: flex-end;
-        gap: var(--space-2);
-    }
-
-    .movies-actions .icon-button + .icon-button {
-        margin-inline-start: 0;
-    }
-
-    .movies-actions:empty,
-    .movies-table .movies-status:empty {
-        display: none;
-    }
+    .list-table--movies .movies-status { grid-area: status; text-align: start; }
+    .list-table--movies .movies-status:empty { display: none; }
 }

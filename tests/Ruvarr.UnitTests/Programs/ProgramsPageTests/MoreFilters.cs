@@ -149,13 +149,12 @@ public sealed class MoreFilters : BunitContext
     }
 
     [Fact]
-    public void TheTableHasHeadingsForTheIconColumnsAndTheActionsColumn()
+    public void TheTableHasNoChannelColumn()
     {
         IRenderedComponent<ProgramsPage> cut = Render<ProgramsPage>();
-        cut.WaitForElement("table.programs-table");
+        cut.WaitForElement("table.list-table");
 
-        cut.FindAll("th .programs-icon-heading").Select(e => e.TextContent)
-            .ShouldBe(["Missing", "Monitored", "Matched"]);
-        cut.Find("th .visually-hidden").TextContent.ShouldBe("Actions");
+        cut.FindAll("thead th").Select(e => e.TextContent.Trim())
+            .ShouldBe(["Poster", "RÚV", "TVDB", "Episodes", "Missing", "Monitored", "Matched", "Actions"]);
     }
 }

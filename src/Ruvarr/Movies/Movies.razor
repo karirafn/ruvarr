@@ -77,52 +77,52 @@ else
     {
         <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadAsync" />
         <AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="LoadCoreAsync" />
-        <div class="movies-table-scroll">
+        <div class="list-table-scroll">
             @* Explicit roles keep the table semantics that some browsers drop when the stacked layout sets display: block or grid. *@
-            <table class="movies-table" role="table">
+            <table class="list-table list-table--movies" role="table">
                 <thead role="rowgroup">
                     <tr role="row">
                         <th role="columnheader" scope="col"><span class="visually-hidden">Poster</span></th>
                         <th role="columnheader" scope="col">RÚV</th>
                         <th role="columnheader" scope="col">TMDB</th>
-                        <th role="columnheader" scope="col" class="movies-status">Status</th>
+                        <th role="columnheader" scope="col" class="list-table__status movies-status">Status</th>
                         <th role="columnheader" scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody role="rowgroup">
                     <Virtualize Items="visible" Context="movie" ItemSize="64" OverscanCount="5">
                         <tr role="row" @key="movie.ProgramRuvId">
-                            <td role="cell" class="movies-poster-cell">
+                            <td role="cell" class="list-poster-cell">
                                 @if (movie.ImageUrl is not null)
                                 {
-                                    <img class="movies-poster" src="@movie.ImageUrl" alt="" width="36" height="52" loading="lazy" decoding="async" />
+                                    <img class="list-poster" src="@movie.ImageUrl" alt="" width="36" height="52" loading="lazy" decoding="async" />
                                 }
                             </td>
-                            <td role="cell" class="movies-title">
+                            <td role="cell" class="list-title">
                                 <a class="program-link" href="/program/@movie.ProgramRuvId">@movie.ProgramName</a>
                                 @if (FormatSecondaryLine(movie) is { } secondary)
                                 {
-                                    <div class="movies-secondary">@secondary</div>
+                                    <div class="list-secondary">@secondary</div>
                                 }
                             </td>
-                            <td role="cell" class="movies-tmdb" data-label="TMDB">
+                            <td role="cell" class="list-match" data-label="TMDB">
                                 @if (movie.TmdbTitle is not null)
                                 {
                                     @FormatTmdb(movie)
                                 }
                                 else if (movie.NextLookup is { } next)
                                 {
-                                    <span class="movies-muted">Pending lookup</span>
-                                    <div class="movies-secondary">next try @RelativeTime.Format(next, DateTime.UtcNow)</div>
+                                    <span class="list-muted">Pending lookup</span>
+                                    <div class="list-secondary">next try @RelativeTime.Format(next, DateTime.UtcNow)</div>
                                 }
                                 else
                                 {
-                                    <span class="movies-muted">Unmatched</span>
+                                    <span class="list-muted">Unmatched</span>
                                 }
                             </td>
                             @{ LibraryStatusView? status = radarrConfigured ? WithPercent(movie.LibraryStatus) : null; }
-                            <td role="cell" class="movies-status" data-label="Status"><LibraryStatusBadge Status="status" /></td>
-                            <td role="cell" class="movies-actions">
+                            <td role="cell" class="list-table__status movies-status" data-label="Status"><LibraryStatusBadge Status="status" /></td>
+                            <td role="cell" class="list-actions">
                                 @if (movie.TmdbTitle is null)
                                 {
                                     <button type="button" class="icon-button" title="Match movie" aria-label="Match movie" @onclick="() => OpenMatchDialog(movie)">
@@ -131,9 +131,9 @@ else
                                 }
                                 @if (radarrConfigured && movie is { TmdbMovieId: not null, RadarrStatus: RadarrMovieStatus.NotTracked })
                                 {
-                                    <button type="button" class="icon-button movies-add-radarr" title="Add to Radarr" aria-label="Add to Radarr" @onclick="() => OpenAddToRadarrDialog(movie)">
+                                    <button type="button" class="icon-button icon-button--add" title="Add to Radarr" aria-label="Add to Radarr" @onclick="() => OpenAddToRadarrDialog(movie)">
                                         <BrandIcon Type="BrandIconType.Radarr" Class="icon" />
-                                        <Icon Type="IconType.Plus" Class="movies-add-radarr__plus" />
+                                        <Icon Type="IconType.Plus" Class="icon-button__plus" />
                                     </button>
                                 }
                                 @if (status is { RetryEpisodeRuvId: { } retryEpisode })
