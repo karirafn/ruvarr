@@ -26,24 +26,28 @@ public sealed class LibraryCheckPageTests : BunitContext
     private readonly ISonarrClient _sonarr = Substitute.For<ISonarrClient>();
     private readonly IRuvStreamInspector _streamInspector = Substitute.For<IRuvStreamInspector>();
     private readonly IFfmpegService _ffmpeg = Substitute.For<IFfmpegService>();
+    private readonly string _framesDirectory = FakeEdgeFrames.NewDirectory();
+    private readonly LibraryCheckFrames _frames;
     private readonly ActivityHarness _h = new();
     private readonly ServiceProvider _backend;
     private readonly LibraryCheckService _checks;
 
     public LibraryCheckPageTests()
     {
+        _frames = FakeEdgeFrames.Store(_framesDirectory);
         string databaseName = Guid.NewGuid().ToString();
         _backend = new ServiceCollection()
             .AddDbContext<RuvarrDbContext>(o => o.UseInMemoryDatabase(databaseName))
             .AddSingleton(_sonarr)
             .AddSingleton(_streamInspector)
             .AddSingleton(_ffmpeg)
+            .AddSingleton(_frames)
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .AddScoped<LibraryChecker>()
             .AddScoped<LibraryReplacer>()
             .BuildServiceProvider();
         _checks = new LibraryCheckService(
-            _backend.GetRequiredService<IServiceScopeFactory>(), _h.Broadcaster, NullLogger<LibraryCheckService>.Instance);
+            _backend.GetRequiredService<IServiceScopeFactory>(), _frames, _h.Broadcaster, NullLogger<LibraryCheckService>.Instance);
 
         Services.AddSingleton(_checks);
         Services.AddSingleton(_h.Monitor);
@@ -61,8 +65,10 @@ public sealed class LibraryCheckPageTests : BunitContext
         _streamInspector.ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(1428);
         _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns(StreamFormat.FromVariant((1920, 1080), "avc1.640028"));
-        _ffmpeg.MeasureEdgesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(new EdgeMeasurements(
-            [2.0], [new Silence(1.5, 2.5)], 0.1, [], []));
+        _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call => FakeEdgeFrames.Write(
+            call.ArgAt<string>(1),
+            new EdgeMeasurements(
+            [2.0], [new Silence(1.5, 2.5)], 0.1, [], [])));
     }
 
     protected override async ValueTask DisposeAsyncCore()
@@ -71,6 +77,7 @@ public sealed class LibraryCheckPageTests : BunitContext
         await _checks.StopAsync(CancellationToken.None);
         _checks.Dispose();
         await _backend.DisposeAsync();
+        FakeEdgeFrames.DeleteDirectory(_framesDirectory);
         await _h.DisposeAsync();
     }
 

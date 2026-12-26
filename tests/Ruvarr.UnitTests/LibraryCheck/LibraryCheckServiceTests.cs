@@ -23,6 +23,8 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
     private readonly ISonarrClient _sonarr = Substitute.For<ISonarrClient>();
     private readonly IRuvStreamInspector _streamInspector = Substitute.For<IRuvStreamInspector>();
     private readonly IFfmpegService _ffmpeg = Substitute.For<IFfmpegService>();
+    private readonly string _framesDirectory = FakeEdgeFrames.NewDirectory();
+    private readonly LibraryCheckFrames _frames;
     private readonly IDomainEventBroadcaster _broadcaster = Substitute.For<IDomainEventBroadcaster>();
     private readonly TaskCompletionSource _sonarrAnswers = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ServiceProvider _services;
@@ -30,18 +32,20 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
 
     public LibraryCheckServiceTests()
     {
+        _frames = FakeEdgeFrames.Store(_framesDirectory);
         string databaseName = Guid.NewGuid().ToString();
         _services = new ServiceCollection()
             .AddDbContext<RuvarrDbContext>(o => o.UseInMemoryDatabase(databaseName))
             .AddSingleton(_sonarr)
             .AddSingleton(_streamInspector)
             .AddSingleton(_ffmpeg)
+            .AddSingleton(_frames)
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .AddScoped<LibraryChecker>()
             .AddScoped<LibraryReplacer>()
             .BuildServiceProvider();
         _sut = new LibraryCheckService(
-            _services.GetRequiredService<IServiceScopeFactory>(), _broadcaster, NullLogger<LibraryCheckService>.Instance);
+            _services.GetRequiredService<IServiceScopeFactory>(), _frames, _broadcaster, NullLogger<LibraryCheckService>.Instance);
 
         _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>()).Returns(async call =>
         {
@@ -58,8 +62,10 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
         _streamInspector.ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(1428);
         _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns(StreamFormat.FromVariant((1920, 1080), "avc1.640028"));
-        _ffmpeg.MeasureEdgesAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(new EdgeMeasurements(
-            [2.0], [new Silence(1.5, 2.5)], 0.1, [5.0], [new Silence(4.0, 5.1)]));
+        _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call => FakeEdgeFrames.Write(
+            call.ArgAt<string>(1),
+            new EdgeMeasurements(
+            [2.0], [new Silence(1.5, 2.5)], 0.1, [5.0], [new Silence(4.0, 5.1)])));
     }
 
     public async ValueTask DisposeAsync()
@@ -68,6 +74,7 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
         await _sut.StopAsync(CancellationToken.None);
         _sut.Dispose();
         await _services.DisposeAsync();
+        FakeEdgeFrames.DeleteDirectory(_framesDirectory);
     }
 
     private async Task SeedAsync()
@@ -161,5 +168,82 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
         // Assert
         outcome.ShouldBeOfType<LibraryReplaceOutcome.Queued>().Rows.Count.ShouldBe(1);
         _sut.Current.Rows.ShouldBeEmpty();
+    }
+
+    private async Task<LibraryCheckRow> GivenAFinishedCheckAsync()
+    {
+        await SeedAsync();
+        _sut.TryStart();
+        _sonarrAnswers.TrySetResult();
+        await Poll.UntilAsync(() => _sut.Current is LibraryCheckState.Finished);
+        return _sut.Current.Rows.ShouldHaveSingleItem();
+    }
+
+    private bool FrameExists(LibraryCheckFrameId id) => File.Exists(_frames.PathOf(id));
+
+    [Fact]
+    public async Task FinishedCheck_KeepsThePicturesOfItsRows()
+    {
+        // Act
+        LibraryCheckRow row = await GivenAFinishedCheckAsync();
+
+        // Assert
+        row.FrameIds.Count().ShouldBe(4);
+        row.FrameIds.ShouldAllBe(id => FrameExists(id));
+    }
+
+    [Fact]
+    public async Task QueuedRows_TheirPicturesAreDeleted()
+    {
+        // Arrange
+        LibraryCheckRow row = await GivenAFinishedCheckAsync();
+
+        // Act
+        await _sut.ReplaceAsync(["ep1"], TestContext.Current.CancellationToken);
+
+        // Assert
+        row.FrameIds.ShouldNotBeEmpty();
+        row.FrameIds.ShouldAllBe(id => !FrameExists(id));
+    }
+
+    [Fact]
+    public async Task RowsLeftUnticked_KeepTheirPictures()
+    {
+        // Arrange
+        LibraryCheckRow row = await GivenAFinishedCheckAsync();
+
+        // Act
+        await _sut.ReplaceAsync([], TestContext.Current.CancellationToken);
+
+        // Assert
+        row.FrameIds.ShouldAllBe(id => FrameExists(id));
+    }
+
+    [Fact]
+    public async Task NewCheck_DeletesThePicturesOfTheLastOne()
+    {
+        // Arrange
+        LibraryCheckRow row = await GivenAFinishedCheckAsync();
+
+        // Act
+        _sut.TryStart().ShouldBeTrue();
+
+        // Assert
+        row.FrameIds.ShouldNotBeEmpty();
+        row.FrameIds.ShouldAllBe(id => !FrameExists(id));
+    }
+
+    [Fact]
+    public async Task Startup_DeletesThePicturesLeftOnDisk()
+    {
+        // Arrange: frames from before a restart, whose results were kept only in memory.
+        string leftOver = Path.Combine(Directory.CreateDirectory(_framesDirectory).FullName, $"{Guid.NewGuid():N}.jpg");
+        await File.WriteAllTextAsync(leftOver, "picture", TestContext.Current.CancellationToken);
+
+        // Act
+        await _sut.StartAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        File.Exists(leftOver).ShouldBeFalse();
     }
 }
