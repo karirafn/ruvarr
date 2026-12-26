@@ -84,4 +84,19 @@ public sealed class StreamFormatTests
             () => StreamFormat.Unknown.ResolutionTag.ShouldBeNull(),
             () => StreamFormat.Unknown.CodecTag.ShouldBeNull());
     }
+
+    [Fact]
+    public void ResolutionRank_OrdersBandsFromLowestToHighest()
+    {
+        // Act
+        int?[] ranks = [.. new[] { (640, 360), (1024, 576), (1280, 720), (1920, 1080), (3840, 2160) }
+            .Select(r => StreamFormat.FromVariant(r, null).ResolutionRank)];
+
+        // Assert
+        ranks.ShouldBe([0, 1, 2, 3, 4]);
+    }
+
+    [Fact]
+    public void ResolutionRank_UnknownResolution_IsNull() =>
+        StreamFormat.FromVariant(null, "avc1.640028").ResolutionRank.ShouldBeNull();
 }

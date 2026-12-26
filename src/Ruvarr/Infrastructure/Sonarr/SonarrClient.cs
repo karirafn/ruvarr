@@ -52,6 +52,9 @@ internal sealed class SonarrClient(ILogger<SonarrClient> logger, HttpClient http
     public Task<Result<IReadOnlyList<QualityProfile>>> GetQualityProfilesAsync(CancellationToken cancellationToken = default) =>
         GetMany<QualityProfile>("api/v3/qualityprofile", cancellationToken);
 
+    public Task<Result<SonarrMediaManagementConfig>> GetMediaManagementConfigAsync(CancellationToken cancellationToken = default) =>
+        GetAsync<SonarrMediaManagementConfig>("api/v3/config/mediamanagement", cancellationToken);
+
     public Task<Series?> AddSeriesAsync(AddSeriesRequest request, CancellationToken cancellationToken = default) =>
         PostAsync<AddSeriesRequest, Series>("api/v3/series", request, cancellationToken);
 

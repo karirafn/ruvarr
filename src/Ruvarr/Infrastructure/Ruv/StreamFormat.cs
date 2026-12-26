@@ -14,6 +14,11 @@ public sealed record StreamFormat
 
     public string? CodecTag { get; }
 
+    // Lowest first, so a higher index is a sharper picture; null when the resolution is unknown.
+    public int? ResolutionRank => ResolutionTag is null ? null : Array.IndexOf(ResolutionTagsLowestFirst, ResolutionTag);
+
+    private static readonly string[] ResolutionTagsLowestFirst = ["480p", "576p", "720p", "1080p", "2160p"];
+
     public static StreamFormat FromVariant((int Width, int Height)? resolution, string? codecs) =>
         new(resolution is { } r ? ResolutionTagFor(r.Width, r.Height) : null, CodecTagFor(codecs));
 
