@@ -43,6 +43,27 @@ internal sealed class FfmpegArgumentsBuilder
         return this;
     }
 
+    public FfmpegArgumentsBuilder WithSeekInput(double seconds)
+    {
+        _arguments.Add("-ss");
+        _arguments.Add(seconds.ToString(CultureInfo.InvariantCulture));
+        return this;
+    }
+
+    public FfmpegArgumentsBuilder WithSeekFromEnd(double seconds)
+    {
+        _arguments.Add("-sseof");
+        _arguments.Add((-seconds).ToString(CultureInfo.InvariantCulture));
+        return this;
+    }
+
+    public FfmpegArgumentsBuilder WithOption(string name, string value)
+    {
+        _arguments.Add(name);
+        _arguments.Add(value);
+        return this;
+    }
+
     public FfmpegArgumentsBuilder WithSeekOutput(double seconds)
     {
         _outputOptions.Add("-ss");
