@@ -56,8 +56,6 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
                 Arg.Any<IProgress<FfmpegProgressData>?>(),
                 Arg.Any<CancellationToken>())
             .Returns(callInfo => File.WriteAllBytesAsync(callInfo.ArgAt<string>(1), [0x00, 0x01, 0x02, 0x03]));
-        _ffmpeg.DetectTrimPointAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns((TimeSpan?)null);
         _streamInspector.EstimateStreamSizeAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns((StreamSizeEstimate?)null);
     }

@@ -131,53 +131,6 @@ public sealed class FilePlacement : IDisposable
     }
 
     [Fact]
-    public async Task WhenTrimming_TrimRunsAgainstIncompletePath_NoTmpMp4InCompleted()
-    {
-        // Arrange
-        using RuvarrDbContext dbContext = CreateDbContext();
-        await SeedItemAsync(dbContext);
-
-        string? capturedTrimTarget = null;
-
-        _ffmpeg
-            .DownloadAsync(
-                Arg.Any<Uri>(),
-                Arg.Any<string>(),
-                Arg.Any<string>(),
-                Arg.Any<IProgress<FfmpegProgressData>>(),
-                Arg.Any<CancellationToken>())
-            .Returns(async callInfo =>
-            {
-                string targetPath = callInfo.ArgAt<string>(1);
-                Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
-                await File.WriteAllTextAsync(targetPath, "fake-video", CancellationToken.None);
-            });
-
-        _ffmpeg
-            .DetectTrimPointAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo =>
-            {
-                capturedTrimTarget = callInfo.ArgAt<string>(0);
-                return Task.FromResult<TimeSpan?>(TimeSpan.FromSeconds(5));
-            });
-
-        DownloadQueueProcessor sut = CreateJob(dbContext);
-
-        // Act
-        await sut.Execute(_context, TestContext.Current.CancellationToken);
-
-        // Assert
-        string expectedIncomplete = _settings.ResolvedIncompleteDirectory;
-        capturedTrimTarget.ShouldNotBeNull();
-        capturedTrimTarget.ShouldStartWith(expectedIncomplete);
-
-        string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
-        bool anyTmpInCompleted = Directory.Exists(completedDir)
-            && Directory.GetFiles(completedDir, "*.tmp.mp4").Length > 0;
-        anyTmpInCompleted.ShouldBeFalse();
-    }
-
-    [Fact]
     public async Task WhenDownloadSucceeds_FileMovedFlatToCompleted_NoSeriesSubdir()
     {
         // Arrange
