@@ -12,6 +12,7 @@ public sealed class MoviesFilterStateTests
         // Arrange
         MoviesFilterState sut = new()
         {
+            FilterType = MovieTypeFilter.Films,
             FilterMatch = MovieMatchFilter.Unmatched,
             FilterStatus = LibraryStatusFilter.Missing,
             FilterPending = MoviePendingFilter.Pending,
@@ -24,6 +25,7 @@ public sealed class MoviesFilterStateTests
 
         // Assert
         sut.HasActiveFilters.ShouldBeFalse();
+        sut.FilterType.ShouldBe(MovieTypeFilter.All);
         sut.SearchText.ShouldBeEmpty();
         sut.ScrollPositionY.ShouldBe(0);
     }
@@ -37,6 +39,18 @@ public sealed class MoviesFilterStateTests
     {
         // Arrange
         MoviesFilterState sut = new() { FilterMatch = match, FilterStatus = status, FilterPending = pending, SearchText = search };
+
+        // Assert
+        sut.HasActiveFilters.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(MovieTypeFilter.Films)]
+    [InlineData(MovieTypeFilter.Documentaries)]
+    public void HasActiveFiltersWhenTypeIsNotAll(MovieTypeFilter type)
+    {
+        // Arrange
+        MoviesFilterState sut = new() { FilterType = type };
 
         // Assert
         sut.HasActiveFilters.ShouldBeTrue();

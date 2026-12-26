@@ -19,7 +19,7 @@ namespace Ruvarr.IntegrationTests.Movies;
 
 public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : IClassFixture<IntegrationTestFactory>, IAsyncLifetime
 {
-    private static readonly GetMoviesQuery All = new(null, LibraryStatusFilter.All, null);
+    private static readonly GetMoviesQuery All = new(null, LibraryStatusFilter.All, null, null);
 
     public async ValueTask InitializeAsync()
     {
@@ -109,16 +109,52 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         await SaveAsync(matched, unmatchedIdle, unmatchedPending);
 
         // Act
-        IReadOnlyList<MovieSummary> matchedOnly = await QueryAsync(new(true, LibraryStatusFilter.All, null));
-        IReadOnlyList<MovieSummary> unmatchedOnly = await QueryAsync(new(false, LibraryStatusFilter.All, null));
-        IReadOnlyList<MovieSummary> pendingOnly = await QueryAsync(new(null, LibraryStatusFilter.All, true));
-        IReadOnlyList<MovieSummary> notPending = await QueryAsync(new(null, LibraryStatusFilter.All, false));
+        IReadOnlyList<MovieSummary> matchedOnly = await QueryAsync(new(true, LibraryStatusFilter.All, null, null));
+        IReadOnlyList<MovieSummary> unmatchedOnly = await QueryAsync(new(false, LibraryStatusFilter.All, null, null));
+        IReadOnlyList<MovieSummary> pendingOnly = await QueryAsync(new(null, LibraryStatusFilter.All, true, null));
+        IReadOnlyList<MovieSummary> notPending = await QueryAsync(new(null, LibraryStatusFilter.All, false, null));
 
         // Assert
         matchedOnly.Select(m => m.ProgramRuvId).ShouldBe([20]);
         unmatchedOnly.Select(m => m.ProgramRuvId).ShouldBe([21, 22]);
         pendingOnly.Select(m => m.ProgramRuvId).ShouldBe([22]);
         notPending.Select(m => m.ProgramRuvId).ShouldBe([21, 20]);
+    }
+
+    [Fact]
+    public async Task FiltersByType()
+    {
+        // Arrange
+        RuvProgram film = RuvProgram.Create(23, "RÚV", "Film", null, multipleEpisodes: false, movieCandidate: true, film: true);
+        RuvProgram documentary = RuvProgram.Create(24, "RÚV", "Documentary", null, multipleEpisodes: false, movieCandidate: true);
+        await SaveAsync(film, documentary);
+
+        // Act
+        IReadOnlyList<MovieSummary> films = await QueryAsync(new(null, LibraryStatusFilter.All, null, true));
+        IReadOnlyList<MovieSummary> documentaries = await QueryAsync(new(null, LibraryStatusFilter.All, null, false));
+        IReadOnlyList<MovieSummary> all = await QueryAsync(All);
+
+        // Assert
+        films.Select(m => m.ProgramRuvId).ShouldBe([23]);
+        documentaries.Select(m => m.ProgramRuvId).ShouldBe([24]);
+        all.Select(m => m.ProgramRuvId).ShouldBe([24, 23]);
+    }
+
+    [Fact]
+    public async Task CombinesTypeAndMatchFilters()
+    {
+        // Arrange
+        RuvProgram matchedFilm = RuvProgram.Create(25, "RÚV", "Matched film", null, multipleEpisodes: false, movieCandidate: true, film: true);
+        matchedFilm.MatchTmdb(TmdbMovie.Create(503, "Encanto", 2021));
+        RuvProgram unmatchedFilm = RuvProgram.Create(26, "RÚV", "Unmatched film", null, multipleEpisodes: false, movieCandidate: true, film: true);
+        RuvProgram unmatchedDocumentary = RuvProgram.Create(27, "RÚV", "Unmatched documentary", null, multipleEpisodes: false, movieCandidate: true);
+        await SaveAsync(matchedFilm, unmatchedFilm, unmatchedDocumentary);
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(new(false, LibraryStatusFilter.All, null, true));
+
+        // Assert
+        result.Select(m => m.ProgramRuvId).ShouldBe([26]);
     }
 
     [Fact]
@@ -133,8 +169,8 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         await SaveAsync(tracked, unmatched);
 
         // Act
-        IReadOnlyList<MovieSummary> missing = await QueryAsync(new(null, LibraryStatusFilter.Missing, null));
-        IReadOnlyList<MovieSummary> notTracked = await QueryAsync(new(null, LibraryStatusFilter.NotTracked, null));
+        IReadOnlyList<MovieSummary> missing = await QueryAsync(new(null, LibraryStatusFilter.Missing, null, null));
+        IReadOnlyList<MovieSummary> notTracked = await QueryAsync(new(null, LibraryStatusFilter.NotTracked, null, null));
         IReadOnlyList<MovieSummary> all = await QueryAsync(All);
 
         // Assert
@@ -199,7 +235,7 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
             new DownloadQueueItemBuilder().WithEpisode(exhausted.Episodes.Single()).Exhausted().Build());
 
         // Act
-        IReadOnlyList<MovieSummary> result = await QueryAsync(new(null, filter, null));
+        IReadOnlyList<MovieSummary> result = await QueryAsync(new(null, filter, null, null));
 
         // Assert
         result.Select(m => m.ProgramRuvId).ShouldBe(expected);
@@ -227,6 +263,32 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
         result.Single(m => m.ProgramRuvId == 72).LibraryStatus!.Status.ShouldBe(LibraryStatus.NotTracked);
     }
 
+    [Theory]
+    [InlineData(true, 73)]
+    [InlineData(false, 74)]
+    public async Task TypeFilterStillCountsTheDownloadsOfEveryProgramMatchedToTheSameMovie(bool isFilm, int listedRuvId)
+    {
+        // Arrange
+        TmdbMovie shared = Movie(702, RadarrMovieStatus.Missing);
+        RuvProgram film = MatchedProgram(73, "Aleinn heima", shared);
+        film.UpdateIsFilm(true);
+        RuvProgram documentary = MatchedProgram(74, "Aleinn heima (endursýning)", shared);
+        DownloadQueueItem failedItem = new DownloadQueueItemBuilder()
+            .WithEpisode((isFilm ? documentary : film).Episodes.Single())
+            .Failed("boom")
+            .Build();
+        await SaveAsync(film, documentary, failedItem);
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(new(null, LibraryStatusFilter.All, null, isFilm));
+
+        // Assert
+        MovieSummary row = result.ShouldHaveSingleItem();
+        row.ProgramRuvId.ShouldBe(listedRuvId);
+        row.LibraryStatus.ShouldNotBeNull();
+        row.LibraryStatus.Status.ShouldBe(LibraryStatus.Failed);
+    }
+
     [Fact]
     public async Task ShowsNoStatusAndFiltersEverythingOut_WhenRadarrIsNotConfigured()
     {
@@ -237,8 +299,8 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
 
         // Act
         IReadOnlyList<MovieSummary> all = await QueryAsync(All);
-        IReadOnlyList<MovieSummary> failed = await QueryAsync(new(null, LibraryStatusFilter.Failed, null));
-        IReadOnlyList<MovieSummary> missing = await QueryAsync(new(null, LibraryStatusFilter.Missing, null));
+        IReadOnlyList<MovieSummary> failed = await QueryAsync(new(null, LibraryStatusFilter.Failed, null, null));
+        IReadOnlyList<MovieSummary> missing = await QueryAsync(new(null, LibraryStatusFilter.Missing, null, null));
 
         // Assert
         all.Single().LibraryStatus.ShouldBeNull();

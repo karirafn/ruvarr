@@ -37,13 +37,14 @@ public sealed class MoviesPageTests : BunitContext
         Substitute.For<IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>>>();
     private readonly IRequestHandler<RetryDownloadQueueItemCommand> _retryHandler = Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>();
     private readonly RecordingLogger<MoviesPage> _logger = new();
+    private readonly MoviesFilterState _filterState = new();
 
     public MoviesPageTests()
     {
         Services.AddSingleton<ILogger<MoviesPage>>(_logger);
         Services.AddSingleton(_h.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
-        Services.AddSingleton(new MoviesFilterState());
+        Services.AddSingleton(_filterState);
         _settings.Current.Returns(RadarrConfigured);
         Services.AddSingleton(_settings);
         Services.AddTransient(_ => _moviesHandler);
@@ -441,5 +442,105 @@ public sealed class MoviesPageTests : BunitContext
         cut.FindAll("select[aria-label='Radarr filter']").ShouldBeEmpty();
         cut.WaitForAssertion(() =>
             _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.Status == LibraryStatusFilter.Failed), Arg.Any<CancellationToken>()));
+    }
+
+    private static string TypeChipText(IRenderedComponent<MoviesPage> cut) =>
+        cut.Find("select[aria-label='Type filter']").ParentElement!.QuerySelector("b")!.TextContent;
+
+    [Fact]
+    public void TheTypeFilterIsFirstInTheFilterRow_WithAllFilmsAndDocumentaries_DefaultingToAll()
+    {
+        // Arrange
+        GivenMovies(Movie());
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        IElement first = cut.Find(".filter-group select");
+        first.GetAttribute("aria-label").ShouldBe("Type filter");
+        cut.FindAll("select[aria-label='Type filter'] option").Select(o => o.TextContent)
+            .ShouldBe(["All", "Films", "Documentaries"]);
+        TypeChipText(cut).ShouldBe("All");
+        _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsFilm == null), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(MovieTypeFilter.Films, true)]
+    [InlineData(MovieTypeFilter.Documentaries, false)]
+    public void ChoosingAType_QueriesWithTheFilmFlag_AndMarksTheChipActive(MovieTypeFilter type, bool expectedIsFilm)
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        _moviesHandler.ClearReceivedCalls();
+
+        // Act
+        cut.Find("select[aria-label='Type filter']").Change(type.ToString());
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsFilm == expectedIsFilm), Arg.Any<CancellationToken>());
+            cut.Find("select[aria-label='Type filter']").ParentElement!.ClassList.ShouldContain("filter-chip--active");
+        });
+    }
+
+    [Fact]
+    public void ChoosingFilmsAndUnmatched_QueriesForUnmatchedFilms()
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        cut.Find("select[aria-label='Type filter']").Change(MovieTypeFilter.Films.ToString());
+        cut.Find("select[aria-label='Match filter']").Change(MovieMatchFilter.Unmatched.ToString());
+
+        // Assert
+        cut.WaitForAssertion(() =>
+            _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsFilm == true && q.IsMatched == false), Arg.Any<CancellationToken>()));
+    }
+
+    [Fact]
+    public void ClearFilters_IsEnabledByAType_AndResetsItToAll()
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        cut.Find("select[aria-label='Type filter']").Change(MovieTypeFilter.Documentaries.ToString());
+        cut.WaitForAssertion(() => cut.Find("button.filter-clear").HasAttribute("disabled").ShouldBeFalse());
+        _moviesHandler.ClearReceivedCalls();
+
+        // Act
+        cut.Find("button.filter-clear").Click();
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            TypeChipText(cut).ShouldBe("All");
+            cut.Find("button.filter-clear").HasAttribute("disabled").ShouldBeTrue();
+            _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsFilm == null), Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task TheChosenType_SurvivesLeavingAndReopeningThePage()
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> first = RenderPage();
+        await first.Find("select[aria-label='Type filter']").ChangeAsync(new ChangeEventArgs { Value = MovieTypeFilter.Films.ToString() });
+        await first.WaitForAssertionAsync(() =>
+            _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsFilm == true), Arg.Any<CancellationToken>()));
+        await DisposeComponentsAsync();
+        _moviesHandler.ClearReceivedCalls();
+
+        // Act
+        IRenderedComponent<MoviesPage> reopened = RenderPage();
+
+        // Assert
+        TypeChipText(reopened).ShouldBe("Films");
+        await _moviesHandler.Received(1).Handle(Arg.Is<GetMoviesQuery>(q => q.IsFilm == true), Arg.Any<CancellationToken>());
     }
 }
