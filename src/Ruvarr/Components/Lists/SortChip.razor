@@ -1,0 +1,45 @@
+@namespace Ruvarr.Components.Lists
+@typeparam TColumn where TColumn : struct, Enum
+
+<span class="sort-chip">
+    <label class="filter-chip filter-chip--select @(Sort.IsSorted ? "filter-chip--active" : "")">
+        <span aria-hidden="true">Sort <b>@SelectedText</b></span>
+        <select aria-label="Sort by" value="@SelectedValue" @onchange="OnSelected">
+            <option value="">Default</option>
+            @foreach ((TColumn column, string text) in Columns)
+            {
+                <option value="@column">@text</option>
+            }
+        </select>
+    </label>
+    <button type="button" class="filter-chip sort-chip__direction" aria-label="Reverse the sort" disabled="@(!Sort.IsSorted)" @onclick="OnReverse">
+        <span aria-hidden="true">@(Sort.Descending ? "↓" : "↑")</span>
+    </button>
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public ListSort<TColumn> Sort { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(TColumn Column, string Text)> Columns { get; set; } = [];
+
+    [Parameter]
+    public EventCallback OnSortChanged { get; set; }
+
+    private string SelectedValue => Sort.Column?.ToString() ?? "";
+
+    private string SelectedText => Columns.FirstOrDefault(c => Sort.IsSortedBy(c.Column)).Text ?? "Default";
+
+    private Task OnSelected(ChangeEventArgs e)
+    {
+        Sort.Select(Enum.TryParse(e.Value?.ToString(), out TColumn column) ? column : null);
+        return OnSortChanged.InvokeAsync();
+    }
+
+    private Task OnReverse()
+    {
+        Sort.Reverse();
+        return OnSortChanged.InvokeAsync();
+    }
+}

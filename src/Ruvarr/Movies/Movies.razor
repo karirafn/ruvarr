@@ -4,6 +4,8 @@
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using Ruvarr.Abstractions
 @using Ruvarr.Activity
+@using System.Collections.ObjectModel
+@using Ruvarr.Components.Lists
 @using Ruvarr.Contracts
 @using Ruvarr.Dashboard.Components
 @using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
@@ -55,6 +57,7 @@
         <FilterSelect Label="Pending" @bind-Value="FilterState.FilterPending" @bind-Value:after="LoadAsync"
                       Options="@([(MoviePendingFilter.All, "All"), (MoviePendingFilter.Pending, "Yes"), (MoviePendingFilter.NotPending, "No")])" />
         <button type="button" class="filter-chip filter-toggle @(moreActive ? "filter-chip--active" : "")" aria-expanded="@(_moreFiltersOpen ? "true" : "false")" aria-controls="movies-more-filters" @onclick="() => _moreFiltersOpen = !_moreFiltersOpen">More filters @if (moreCount > 0) { <b>@moreCount</b> }</button>
+        <SortChip TColumn="MoviesSortColumn" Sort="FilterState.Sort" Columns="SortColumns" OnSortChanged="SortChangedAsync" />
     </div>
     <button class="filter-clear" @onclick="ClearFilters" disabled="@(!FilterState.HasActiveFilters)">Clear filters</button>
     <div id="movies-more-filters" class="filter-more" role="group" aria-label="More filters" hidden="@(!_moreFiltersOpen)">
@@ -77,9 +80,7 @@
 else
 {
     bool radarrConfigured = SettingsStore.Current.IsRadarrConfigured;
-    List<MovieSummary> visible = [.. _movies
-        .Where(m => !FilterState.HasSearchText || MatchesSearch(m, FilterState.SearchText))
-        .Where(m => string.IsNullOrEmpty(FilterState.FilterChannel) || m.Channel == FilterState.FilterChannel)];
+    ReadOnlyCollection<MovieSummary> visible = GetVisible();
 
     if (visible.Count == 0)
     {
@@ -101,9 +102,9 @@ else
                 <thead role="rowgroup">
                     <tr role="row">
                         <th role="columnheader" scope="col"><span class="visually-hidden">Poster</span></th>
-                        <th role="columnheader" scope="col">RÚV</th>
-                        <th role="columnheader" scope="col">TMDB</th>
-                        <th role="columnheader" scope="col" class="list-table__status movies-status">Status</th>
+                        <SortableHeader TColumn="MoviesSortColumn" Sort="FilterState.Sort" Column="MoviesSortColumn.Name" OnSortChanged="SortChangedAsync">RÚV</SortableHeader>
+                        <SortableHeader TColumn="MoviesSortColumn" Sort="FilterState.Sort" Column="MoviesSortColumn.Tmdb" OnSortChanged="SortChangedAsync">TMDB</SortableHeader>
+                        <SortableHeader TColumn="MoviesSortColumn" Sort="FilterState.Sort" Column="MoviesSortColumn.Status" Class="list-table__status movies-status" OnSortChanged="SortChangedAsync">Status</SortableHeader>
                         <th role="columnheader" scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
@@ -220,6 +221,11 @@ else
 
 @code {
     private List<MovieSummary>? _movies;
+    private ReadOnlyCollection<MovieSummary> _visible = new([]);
+    private (List<MovieSummary>? Rows, string Search, string Channel, MoviesSortColumn? Column, bool Descending)? _visibleKey;
+
+    private static readonly IReadOnlyList<(MoviesSortColumn, string)> SortColumns =
+        [(MoviesSortColumn.Name, "RÚV"), (MoviesSortColumn.Tmdb, "TMDB"), (MoviesSortColumn.Status, "Status")];
     private MatchProgramDialog? _matchProgramDialog;
     private AddToRadarrDialog? _addToRadarrDialog;
     private readonly CancellationTokenSource _cts = new();
@@ -364,6 +370,44 @@ else
     }
 
     private void ResetScrollPosition() => FilterState.ScrollPositionY = 0;
+
+    private async Task SortChangedAsync()
+    {
+        FilterState.ScrollPositionY = 0;
+        await JS.TryInvokeVoidAsync("setScrollY", 0);
+    }
+
+    // The sort runs when the rows, search, channel or sort change, not on every render.
+    private ReadOnlyCollection<MovieSummary> GetVisible()
+    {
+        string search = FilterState.HasSearchText ? FilterState.SearchText : string.Empty;
+        var key = (_movies, search, FilterState.FilterChannel, FilterState.Sort.Column, FilterState.Sort.Descending);
+        if (_visibleKey != key)
+        {
+            IReadOnlyList<MovieSummary> filtered = [.. (_movies ?? [])
+                .Where(m => search.Length == 0 || MatchesSearch(m, search))
+                .Where(m => string.IsNullOrEmpty(FilterState.FilterChannel) || m.Channel == FilterState.FilterChannel)];
+            _visible = FilterState.Sort.Apply(filtered, column => SortKey(column, SettingsStore.Current.IsRadarrConfigured));
+            _visibleKey = key;
+        }
+
+        return _visible;
+    }
+
+    internal static ListSortKey<MovieSummary> SortKey(MoviesSortColumn column, bool radarrConfigured) => column switch
+    {
+        MoviesSortColumn.Name => ListSortKey.By((MovieSummary m) => m.ProgramName, IcelandicComparer.Names),
+        MoviesSortColumn.Tmdb => new(m => m.TmdbTitle is not null, CompareTmdb),
+        MoviesSortColumn.Status => ListSortKey.By(
+            (MovieSummary m) => m.LibraryStatus?.SortRank ?? 0, hasValue: m => radarrConfigured && m.LibraryStatus is not null),
+        _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
+    };
+
+    private static int CompareTmdb(MovieSummary a, MovieSummary b)
+    {
+        int byTitle = IcelandicComparer.Names.Compare(a.TmdbTitle, b.TmdbTitle);
+        return byTitle != 0 ? byTitle : Nullable.Compare(a.TmdbYear, b.TmdbYear);
+    }
 
     private async Task ClearFilters()
     {

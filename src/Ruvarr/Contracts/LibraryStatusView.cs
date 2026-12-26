@@ -12,6 +12,20 @@ public sealed record LibraryStatusView(
     public LibraryStatusView WithPercent(int? percent) =>
         Status == LibraryStatus.Downloading ? this with { Percent = percent } : this;
 
+    /// <summary>Position in the ascending status order; Failed and Exhausted share the first place because both show as Failed.</summary>
+    public int SortRank => Status switch
+    {
+        LibraryStatus.Failed or LibraryStatus.Exhausted => 0,
+        LibraryStatus.Missing => 1,
+        LibraryStatus.Downloading => 2,
+        LibraryStatus.Pending => 3,
+        LibraryStatus.Importing => 4,
+        LibraryStatus.NotTracked => 5,
+        LibraryStatus.InLibrary => 6,
+        LibraryStatus.InLibraryViaRuvarr => 7,
+        _ => throw new InvalidOperationException($"Unknown library status {Status}."),
+    };
+
     public string Words => WordsAt(DateTime.UtcNow);
 
     public string WordsAt(DateTime nowUtc) => Status switch
