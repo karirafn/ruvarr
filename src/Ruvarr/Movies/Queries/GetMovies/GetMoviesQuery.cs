@@ -1,4 +1,4 @@
-using Ruvarr.Movies.Filters;
+using Ruvarr.Contracts;
 
 namespace Ruvarr.Movies.Queries.GetMovies;
 

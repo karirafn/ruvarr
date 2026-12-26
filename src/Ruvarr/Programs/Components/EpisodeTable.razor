@@ -1,7 +1,10 @@
 @namespace Ruvarr.Programs.Components
 @implements IAsyncDisposable
 @using Microsoft.JSInterop
+@using Ruvarr.Components.Lists
 @using Ruvarr.Contracts
+@using Ruvarr.Extensions
+@using Ruvarr.Programs.Filters
 @inject IJSRuntime Js
 
 @if (Episodes is null)
@@ -15,6 +18,8 @@ else if (Episodes.Count == 0)
 else
 {
     bool showExpires = Episodes.Any(e => e.ExpiryDate is not null);
+    bool showFilters = !IsMovie && Episodes.Count > FilterThreshold;
+    IReadOnlyList<EpisodeSummary> rows = IsMovie ? Episodes : VisibleEpisodes(Episodes, showFilters, showExpires);
     RenderFragment<EpisodeSummary> DownloadAction = episode => @<text>
         @if (Downloading.Contains(episode.EpisodeRuvId))
         {
@@ -22,8 +27,8 @@ else
         }
         else if (Failed.Contains(episode.EpisodeRuvId))
         {
-            <button class="icon-button icon-button--error" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Retry">
-                <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Retry" />
+            <button class="icon-button icon-button--error" @onclick="() => OnDownload.InvokeAsync(episode.EpisodeRuvId)" title="Retry download">
+                <Icon Type="IconType.Download" Class="icon" AriaLabel="Retry download" />
             </button>
         }
         else
@@ -32,8 +37,8 @@ else
             switch (ButtonFor(status))
             {
                 case DownloadButton.Retry:
-                    <button class="icon-button" @onclick="() => OnRetry.InvokeAsync(status!.RetryEpisodeRuvId)" title="Retry">
-                        <Icon Type="IconType.Refresh" Class="icon" AriaLabel="Retry" />
+                    <button class="icon-button" @onclick="() => OnRetry.InvokeAsync(status!.RetryEpisodeRuvId)" title="Retry download">
+                        <Icon Type="IconType.Download" Class="icon" AriaLabel="Retry download" />
                     </button>
                     break;
                 case DownloadButton.Download:
@@ -44,6 +49,39 @@ else
             }
         }
     </text>;
+    @if (!IsMovie)
+    {
+        <div class="filter-panel @(showFilters ? "" : "filter-panel--sort-only")">
+            @if (showFilters)
+            {
+                <input type="text" class="filter-search" placeholder="Search episodes" aria-label="Search episodes" @bind="State.SearchText" @bind:event="oninput" />
+            }
+            <div class="filter-group" role="group" aria-label="Episode filters">
+                @if (showFilters)
+                {
+                    <FilterSelect Label="Match" @bind-Value="State.FilterMatch"
+                                  Options="@([(TvdbLinkFilter.All, "All"), (TvdbLinkFilter.Matched, "Matched"), (TvdbLinkFilter.Unmatched, "Unmatched")])" />
+                    <FilterSelect Label="Status" @bind-Value="State.FilterStatus"
+                                  Options="@([(LibraryStatusFilter.All, "All"), (LibraryStatusFilter.InLibrary, "In library"), (LibraryStatusFilter.Downloading, "Downloading"), (LibraryStatusFilter.Failed, "Failed"), (LibraryStatusFilter.Missing, "Missing"), (LibraryStatusFilter.NotTracked, "Not tracked")])" />
+                }
+                <SortChip TColumn="EpisodesSortColumn" Sort="State.Sort" Columns="SortColumns(showExpires)" OnSortChanged="SortChanged" />
+            </div>
+            @if (showFilters)
+            {
+                <button type="button" class="filter-clear" @onclick="State.Clear" disabled="@(!State.HasActiveFilters)">Clear filters</button>
+            }
+        </div>
+    }
+    @if (rows.Count == 0)
+    {
+        <p class="empty-message">@((State.FilterMatch != TvdbLinkFilter.All || State.FilterStatus != LibraryStatusFilter.All, State.HasSearchText) switch
+        {
+            (true, true) => "No episodes match the selected filters and search.",
+            (false, true) => "No episodes match your search.",
+            _ => "No episodes match the selected filters.",
+        })</p>
+        return;
+    }
     <div class="episodes-table-scroll" role="region" aria-label="Episodes" tabindex="0">
         <table class="episodes-table @(IsMovie ? "episodes-table--movie" : "")">
             <thead>
@@ -63,23 +101,23 @@ else
                 else
                 {
                 <tr>
-                    <th scope="col" class="col-season col-center">Season</th>
-                    <th scope="col" class="col-episode col-center">Episode</th>
-                    <th scope="col" class="col-status col-center">Status</th>
-                    <th scope="col" class="col-date">First Run</th>
+                    <SortableHeader TColumn="EpisodesSortColumn" Sort="State.Sort" Column="EpisodesSortColumn.Season" Class="col-season col-center" OnSortChanged="SortChanged">Season</SortableHeader>
+                    <SortableHeader TColumn="EpisodesSortColumn" Sort="State.Sort" Column="EpisodesSortColumn.Episode" Class="col-episode col-center" OnSortChanged="SortChanged">Episode</SortableHeader>
+                    <SortableHeader TColumn="EpisodesSortColumn" Sort="State.Sort" Column="EpisodesSortColumn.Status" Class="col-status col-center" OnSortChanged="SortChanged">Status</SortableHeader>
+                    <SortableHeader TColumn="EpisodesSortColumn" Sort="State.Sort" Column="EpisodesSortColumn.FirstRun" Class="col-date" OnSortChanged="SortChanged">First Run</SortableHeader>
                     @if (showExpires)
                     {
-                        <th scope="col" class="col-date col-expires">Expires</th>
+                        <SortableHeader TColumn="EpisodesSortColumn" Sort="State.Sort" Column="EpisodesSortColumn.Expires" Class="col-date col-expires" OnSortChanged="SortChanged">Expires</SortableHeader>
                     }
-                    <th scope="col" class="col-duration">Duration</th>
-                    <th scope="col" class="col-title">Title</th>
+                    <SortableHeader TColumn="EpisodesSortColumn" Sort="State.Sort" Column="EpisodesSortColumn.Duration" Class="col-duration" OnSortChanged="SortChanged">Duration</SortableHeader>
+                    <SortableHeader TColumn="EpisodesSortColumn" Sort="State.Sort" Column="EpisodesSortColumn.Title" Class="col-title" OnSortChanged="SortChanged">Title</SortableHeader>
                     <th scope="col" class="col-description">Description</th>
                     <th scope="col" class="col-actions"><span class="visually-hidden">Actions</span></th>
                 </tr>
                 }
             </thead>
             <tbody>
-                @foreach (EpisodeSummary episode in Episodes)
+                @foreach (EpisodeSummary episode in rows)
                 {
                     @if (IsMovie)
                     {
@@ -216,6 +254,9 @@ else
     public IReadOnlySet<string> Failed { get; set; } = new HashSet<string>();
 
     [Parameter]
+    public EpisodesFilterState State { get; set; } = new();
+
+    [Parameter]
     public bool CanMatch { get; set; }
 
     [Parameter]
@@ -236,6 +277,61 @@ else
 
     [Parameter]
     public EventCallback<EpisodeSummary> OnOpenMatch { get; set; }
+
+    internal const int FilterThreshold = 10;
+
+    private static IReadOnlyList<(EpisodesSortColumn, string)> SortColumns(bool showExpires) =>
+    [
+        (EpisodesSortColumn.Season, "Season"),
+        (EpisodesSortColumn.Episode, "Episode"),
+        (EpisodesSortColumn.Status, "Status"),
+        (EpisodesSortColumn.FirstRun, "First Run"),
+        .. showExpires ? [(EpisodesSortColumn.Expires, "Expires")] : Array.Empty<(EpisodesSortColumn, string)>(),
+        (EpisodesSortColumn.Duration, "Duration"),
+        (EpisodesSortColumn.Title, "Title"),
+    ];
+
+    private static Task SortChanged() => Task.CompletedTask;
+
+    // The filters exist only on long lists, so a short list ignores any state left from a longer one.
+    private IReadOnlyList<EpisodeSummary> VisibleEpisodes(IReadOnlyList<EpisodeSummary> episodes, bool filtersShown, bool showExpires)
+    {
+        IReadOnlyList<EpisodeSummary> filtered = filtersShown
+            ? [.. episodes.Where(e => Matches(e, State))]
+            : episodes;
+        return State.Sort.Apply(filtered, column => SortKey(column, showExpires));
+    }
+
+    private static bool Matches(EpisodeSummary episode, EpisodesFilterState state) =>
+        (state.FilterMatch switch
+        {
+            TvdbLinkFilter.Matched => episode.TvdbMatches.Count > 0,
+            TvdbLinkFilter.Unmatched => episode.TvdbMatches.Count == 0,
+            _ => true,
+        })
+        && state.FilterStatus.Includes(episode.LibraryStatus)
+        && (!state.HasSearchText || MatchesSearch(episode, state.SearchText));
+
+    internal static bool MatchesSearch(EpisodeSummary episode, string searchText) =>
+        episode.EpisodeTitle.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase)
+        || episode.EpisodeDescription.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase);
+
+    internal static ListSortKey<EpisodeSummary> SortKey(EpisodesSortColumn column, bool showExpires) => column switch
+    {
+        EpisodesSortColumn.Season => ListSortKey.By(
+            (EpisodeSummary e) => (e.TvdbMatches.Min(m => m.SeasonNumber), e.TvdbMatches.Min(m => m.EpisodeNumber)),
+            hasValue: e => e.TvdbMatches.Count > 0),
+        EpisodesSortColumn.Episode => ListSortKey.By(
+            (EpisodeSummary e) => e.TvdbMatches.Min(m => m.EpisodeNumber), hasValue: e => e.TvdbMatches.Count > 0),
+        EpisodesSortColumn.Status => ListSortKey.By(
+            (EpisodeSummary e) => e.LibraryStatus?.SortRank ?? 0, hasValue: e => e.LibraryStatus is not null),
+        EpisodesSortColumn.FirstRun => ListSortKey.By((EpisodeSummary e) => e.FirstRun),
+        EpisodesSortColumn.Expires => ListSortKey.By((EpisodeSummary e) => e.ExpiryDate, hasValue: e => e.ExpiryDate is not null),
+        EpisodesSortColumn.Duration => ListSortKey.By((EpisodeSummary e) => e.Duration),
+        EpisodesSortColumn.Title => ListSortKey.By(
+            (EpisodeSummary e) => e.EpisodeTitle, IcelandicComparer.Titles, e => !string.IsNullOrWhiteSpace(e.EpisodeTitle)),
+        _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
+    };
 
     internal enum DownloadButton { None, Retry, Download }
 

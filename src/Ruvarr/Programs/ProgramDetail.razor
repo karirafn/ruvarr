@@ -13,6 +13,7 @@
 @using Ruvarr.Programs.Commands.RefreshProgram
 @using Ruvarr.Programs.Components
 @using Ruvarr.Programs.Events
+@using Ruvarr.Programs.Filters
 @using Ruvarr.Programs.Queries.GetProgram
 @using Ruvarr.Programs.Queries.GetProgramEpisodes
 @inject IJSRuntime Js
@@ -55,6 +56,7 @@ else
                    OnSeasonsSaved="OnSeasonsSavedAsync" />
 
     <EpisodeTable Episodes="_episodes"
+                  State="_episodesFilter"
                   Downloading="_downloading"
                   Failed="_failed"
                   CanMatch="_program.SeriesName is not null && !_program.IsMovie"
@@ -79,6 +81,7 @@ else
     private string BackLabel => _program?.IsMovie is true ? "Movies" : "Programs";
     private List<EpisodeSummary>? _episodes;
     private bool _notFound;
+    private readonly EpisodesFilterState _episodesFilter = new();
 
     private string TabTitle
     {

@@ -219,7 +219,7 @@ public sealed class MovieHeader : BunitContext
         IRenderedComponent<ProgramDetail> cut = RenderDetail();
 
         // Assert
-        cut.FindAll(".episodes-table button[title=Retry]").Count.ShouldBe(1);
+        cut.FindAll(".episodes-table button[title='Retry download']").Count.ShouldBe(1);
         cut.FindAll(".episodes-table button[title=Download]").ShouldBeEmpty();
     }
 
