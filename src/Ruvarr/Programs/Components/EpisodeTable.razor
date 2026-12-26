@@ -19,7 +19,7 @@ else
 {
     bool showExpires = Episodes.Any(e => e.ExpiryDate is not null);
     bool showFilters = !IsMovie && Episodes.Count > FilterThreshold;
-    IReadOnlyList<EpisodeSummary> rows = IsMovie ? Episodes : VisibleEpisodes(Episodes, showFilters, showExpires);
+    IReadOnlyList<EpisodeSummary> rows = IsMovie ? Episodes : VisibleEpisodes(Episodes, showFilters);
     RenderFragment<EpisodeSummary> DownloadAction = episode => @<text>
         @if (Downloading.Contains(episode.EpisodeRuvId))
         {
@@ -294,12 +294,12 @@ else
     private static Task SortChanged() => Task.CompletedTask;
 
     // The filters exist only on long lists, so a short list ignores any state left from a longer one.
-    private IReadOnlyList<EpisodeSummary> VisibleEpisodes(IReadOnlyList<EpisodeSummary> episodes, bool filtersShown, bool showExpires)
+    private IReadOnlyList<EpisodeSummary> VisibleEpisodes(IReadOnlyList<EpisodeSummary> episodes, bool filtersShown)
     {
         IReadOnlyList<EpisodeSummary> filtered = filtersShown
             ? [.. episodes.Where(e => Matches(e, State))]
             : episodes;
-        return State.Sort.Apply(filtered, column => SortKey(column, showExpires));
+        return State.Sort.Apply(filtered, SortKey);
     }
 
     private static bool Matches(EpisodeSummary episode, EpisodesFilterState state) =>
@@ -312,11 +312,11 @@ else
         && state.FilterStatus.Includes(episode.LibraryStatus)
         && (!state.HasSearchText || MatchesSearch(episode, state.SearchText));
 
-    internal static bool MatchesSearch(EpisodeSummary episode, string searchText) =>
+    private static bool MatchesSearch(EpisodeSummary episode, string searchText) =>
         episode.EpisodeTitle.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase)
         || episode.EpisodeDescription.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase);
 
-    internal static ListSortKey<EpisodeSummary> SortKey(EpisodesSortColumn column, bool showExpires) => column switch
+    private static ListSortKey<EpisodeSummary> SortKey(EpisodesSortColumn column) => column switch
     {
         EpisodesSortColumn.Season => ListSortKey.By(
             (EpisodeSummary e) => (e.TvdbMatches.Min(m => m.SeasonNumber), e.TvdbMatches.Min(m => m.EpisodeNumber)),
