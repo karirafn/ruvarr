@@ -86,6 +86,10 @@ internal sealed class CachingSonarrClient(
     public Task<Result<IReadOnlyList<QualityProfile>>> GetQualityProfilesAsync(CancellationToken cancellationToken = default) =>
         innerClientFactory().GetQualityProfilesAsync(cancellationToken);
 
+    // Read fresh every time: the library check reads it again just before replacing files.
+    public Task<Result<SonarrMediaManagementConfig>> GetMediaManagementConfigAsync(CancellationToken cancellationToken = default) =>
+        innerClientFactory().GetMediaManagementConfigAsync(cancellationToken);
+
     public Task<Series?> AddSeriesAsync(AddSeriesRequest request, CancellationToken cancellationToken = default) =>
         innerClientFactory().AddSeriesAsync(request, cancellationToken);
 

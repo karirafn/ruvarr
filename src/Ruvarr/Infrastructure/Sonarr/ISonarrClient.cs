@@ -13,6 +13,7 @@ internal interface ISonarrClient
     Task<RuvarrResult> ManualImportFilesAsync(IEnumerable<ManualImportRequest> files, CancellationToken cancellationToken = default);
     Task<Result<IReadOnlyList<RootFolder>>> GetRootFoldersAsync(CancellationToken cancellationToken = default);
     Task<Result<IReadOnlyList<QualityProfile>>> GetQualityProfilesAsync(CancellationToken cancellationToken = default);
+    Task<Result<SonarrMediaManagementConfig>> GetMediaManagementConfigAsync(CancellationToken cancellationToken = default);
     Task<Series?> AddSeriesAsync(AddSeriesRequest request, CancellationToken cancellationToken = default);
     Task<Result<IReadOnlyList<SonarrNotification>>> GetNotificationsAsync(CancellationToken cancellationToken = default);
     Task<RuvarrResult> TestNotificationAsync(SonarrNotification notification, CancellationToken cancellationToken = default);
