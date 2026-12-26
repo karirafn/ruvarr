@@ -10,6 +10,9 @@ using Ruvarr.Abstractions;
 using Ruvarr.Activity;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
+using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.Programs.Commands.RefreshProgram;
+using Ruvarr.Programs.Filters;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Events;
 using Ruvarr.Infrastructure.FFmpeg;
@@ -36,6 +39,7 @@ public sealed class MoviesPageTests : BunitContext
     private readonly IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>> _moviesHandler =
         Substitute.For<IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>>>();
     private readonly IRequestHandler<RetryDownloadQueueItemCommand> _retryHandler = Substitute.For<IRequestHandler<RetryDownloadQueueItemCommand>>();
+    private readonly IRequestHandler<RefreshProgramCommand> _refreshHandler = Substitute.For<IRequestHandler<RefreshProgramCommand>>();
     private readonly RecordingLogger<MoviesPage> _logger = new();
     private readonly MoviesFilterState _filterState = new();
 
@@ -43,6 +47,8 @@ public sealed class MoviesPageTests : BunitContext
     {
         Services.AddSingleton<ILogger<MoviesPage>>(_logger);
         Services.AddSingleton(_h.Monitor);
+        Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddTransient(_ => _refreshHandler);
         Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
         Services.AddSingleton(_filterState);
         _settings.Current.Returns(RadarrConfigured);
@@ -60,9 +66,12 @@ public sealed class MoviesPageTests : BunitContext
         int ruvId = 1,
         string? tmdbTitle = "The Family Stone",
         RadarrMovieStatus? radarr = RadarrMovieStatus.Missing,
-        LibraryStatusView? status = null) =>
-        new(ruvId, name, null, 99, null, tmdbTitle, tmdbTitle is null ? null : 2005, tmdbTitle is null ? null : 771, null,
-            tmdbTitle is null ? null : radarr, status);
+        LibraryStatusView? status = null,
+        string? foreignName = null,
+        string channel = "RÚV",
+        Uri? ruvUrl = null) =>
+        new(ruvId, name, foreignName, 99, null, tmdbTitle, tmdbTitle is null ? null : 2005, tmdbTitle is null ? null : 771, null,
+            tmdbTitle is null ? null : radarr, status, channel, ruvUrl);
 
     private static LibraryStatusView Status(LibraryStatus status, string? retryEpisode = null) =>
         new(status, RetryEpisodeRuvId: retryEpisode);
@@ -120,7 +129,7 @@ public sealed class MoviesPageTests : BunitContext
         // Assert
         IElement row = Row(cut);
         row.QuerySelector("td.movies-status")!.ChildElementCount.ShouldBe(0);
-        ActionLabels(row).ShouldNotContain("Retry");
+        ActionLabels(row).ShouldNotContain("Retry download");
     }
 
     [Fact]
@@ -163,8 +172,8 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         IReadOnlyList<IElement> rows = cut.FindAll(".list-table tbody tr");
-        ActionLabels(rows[0]).ShouldBe(["Match movie"]);
-        rows[1].QuerySelectorAll(".list-actions button").ShouldBeEmpty();
+        ActionLabels(rows[0]).ShouldBe(["Match movie", "Refresh"]);
+        ActionLabels(rows[1]).ShouldBe(["Fix Match", "Refresh"]);
     }
 
     private static string[] ActionLabels(IElement row) =>
@@ -184,9 +193,186 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         IElement[] buttons = [.. cut.FindAll(".list-actions button")];
-        buttons.Select(b => b.GetAttribute("aria-label")).ShouldBe(["Match movie", "Add to Radarr", "Retry"]);
+        buttons.Select(b => b.GetAttribute("aria-label")).ShouldBe(["Match movie", "Refresh", "Add to Radarr", "Fix Match", "Refresh", "Retry download", "Fix Match", "Refresh"]);
         buttons.ShouldAllBe(b => b.ClassList.Contains("icon-button") && b.GetAttribute("title") == b.GetAttribute("aria-label"));
         buttons.ShouldAllBe(b => b.TextContent.Trim() == "");
+    }
+
+    [Fact]
+    public void ActionsSitInFixedSlots_WithBothAddToRadarrAndRetryShown()
+    {
+        // Arrange
+        GivenMovies(Movie(radarr: RadarrMovieStatus.NotTracked, status: Failed(), ruvUrl: new Uri("https://www.ruv.is/x/1")));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        IElement[] slots = [.. Row(cut).QuerySelectorAll(".row-actions > *")];
+        slots.Select(e => e.GetAttribute("aria-label")).ShouldBe(["Add to Radarr", "Retry download", "Fix Match", "View on RÚV", "Refresh"]);
+    }
+
+    [Fact]
+    public void KeepsEmptySlots_ForRowsWithoutAnAction()
+    {
+        // Arrange
+        GivenMovies(Movie());
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        IElement[] slots = [.. Row(cut).QuerySelectorAll(".row-actions > *")];
+        slots.Length.ShouldBe(5);
+        slots.Select(e => e.ClassList.Contains("row-action-slot--empty")).ShouldBe([true, true, false, true, false]);
+    }
+
+    [Fact]
+    public void LinksToRuv_WhenTheMovieHasAnRuvPage()
+    {
+        // Arrange
+        GivenMovies(Movie(ruvUrl: new Uri("https://www.ruv.is/sjonvarp/spila/x/1")));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        cut.Find("a[aria-label='View on RÚV']").GetAttribute("href").ShouldBe("https://www.ruv.is/sjonvarp/spila/x/1");
+    }
+
+    [Fact]
+    public void LinksAMatchedTitleToTmdb()
+    {
+        // Arrange
+        GivenMovies(Movie());
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        IElement link = Row(cut).QuerySelector(".list-match a")!;
+        link.GetAttribute("href").ShouldBe("https://www.themoviedb.org/movie/771");
+        link.GetAttribute("title").ShouldBe("View on TMDB");
+        link.TextContent.ShouldBe("The Family Stone (2005)");
+    }
+
+    [Fact]
+    public void RetryHasTheTooltipAndLabel_RetryDownload()
+    {
+        // Arrange
+        GivenMovies(Movie(status: Failed()));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        IElement retry = Row(cut).QuerySelector("button[aria-label='Retry download']")!;
+        retry.GetAttribute("title").ShouldBe("Retry download");
+    }
+
+    [Fact]
+    public void Refresh_SendsTheCommand_AndShowsQueued()
+    {
+        // Arrange
+        GivenMovies(Movie(ruvId: 7));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        Row(cut).QuerySelector("button[aria-label='Refresh']")!.Click();
+
+        // Assert
+        cut.WaitForAssertion(() => _refreshHandler.Received(1).Handle(Arg.Is<RefreshProgramCommand>(c => c.RuvId == 7), Arg.Any<CancellationToken>()));
+        Row(cut).QuerySelector("[title='Queued for refresh']").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void HidesAForeignName_EqualToTheRuvNameIgnoringCase_ButKeepsTheRuntime()
+    {
+        // Arrange
+        GivenMovies(Movie(name: "Madeline", foreignName: "MADELINE"));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        Row(cut).QuerySelector(".list-secondary")!.TextContent.ShouldBe("99 min");
+    }
+
+    [Fact]
+    public void ShowsMoreFiltersCount_AndClearResetsBoth()
+    {
+        // Arrange
+        GivenMovies(Movie(channel: "RÚV"), Movie(name: "B", ruvId: 2, channel: "RÚV 2"));
+        _filterState.FilterForeignName = ForeignNameFilter.HasForeignName;
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        cut.Find("select[aria-label='Channel filter']").Change("RÚV 2");
+
+        // Act
+        string counted = cut.Find(".filter-toggle b").TextContent;
+        cut.Find(".filter-clear").Click();
+
+        // Assert
+        counted.ShouldBe("2");
+        _filterState.FilterChannel.ShouldBe(string.Empty);
+        _filterState.FilterForeignName.ShouldBe(ForeignNameFilter.All);
+    }
+
+    [Fact]
+    public void FiltersByChannel()
+    {
+        // Arrange
+        GivenMovies(Movie(name: "A", channel: "RÚV"), Movie(name: "B", ruvId: 2, channel: "RÚV 2"));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        cut.Find("select[aria-label='Channel filter']").Change("RÚV 2");
+
+        // Assert
+        cut.FindAll(".list-table tbody tr").Count.ShouldBe(1);
+        Row(cut).QuerySelector(".program-link")!.TextContent.ShouldBe("B");
+    }
+
+    [Fact]
+    public void ResetsTheChannelFilter_WhenNoLoadedMovieHasIt()
+    {
+        // Arrange
+        _filterState.FilterChannel = "Gone";
+        GivenMovies(Movie());
+
+        // Act
+        RenderPage();
+
+        // Assert
+        _filterState.FilterChannel.ShouldBe(string.Empty);
+    }
+
+    [Fact]
+    public void ForeignNameFilter_IsSentToTheQuery()
+    {
+        // Arrange
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        cut.Find("select[aria-label='Foreign name filter']").Change(ForeignNameFilter.NoForeignName.ToString());
+
+        // Assert
+        cut.WaitForAssertion(() => _moviesHandler.Received().Handle(Arg.Is<GetMoviesQuery>(q => q.HasForeignName == false), Arg.Any<CancellationToken>()));
+    }
+
+    [Fact]
+    public void AddsANewProgram_WhenProgramCreatedIsPublished()
+    {
+        // Arrange
+        GivenMovies(Movie(name: "A"));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        GivenMovies(Movie(name: "A"), Movie(name: "B", ruvId: 2));
+
+        // Act
+        _h.Broadcaster.Publish(new ProgramCreatedEvent(new RuvProgramBuilder().Build()));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.FindAll(".list-table tbody tr").Count.ShouldBe(2), TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -199,7 +385,7 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
-        ActionLabels(Row(cut)).ShouldBe(["Add to Radarr"]);
+        ActionLabels(Row(cut)).ShouldBe(["Add to Radarr", "Fix Match", "Refresh"]);
     }
 
     [Theory]
@@ -259,8 +445,8 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         IReadOnlyList<IElement> rows = cut.FindAll(".list-table tbody tr");
-        ActionLabels(rows[0]).ShouldBe(["Retry"]);
-        rows[1].QuerySelectorAll(".list-actions button").ShouldBeEmpty();
+        ActionLabels(rows[0]).ShouldBe(["Retry download", "Fix Match", "Refresh"]);
+        ActionLabels(rows[1]).ShouldBe(["Fix Match", "Refresh"]);
     }
 
     [Fact]
@@ -271,7 +457,7 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Act
-        Row(cut).QuerySelector(".list-actions button[aria-label='Retry']")!.Click();
+        Row(cut).QuerySelector(".list-actions button[aria-label='Retry download']")!.Click();
 
         // Assert
         cut.WaitForAssertion(() => _retryHandler.Received(1).Handle(

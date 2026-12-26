@@ -31,6 +31,11 @@ internal sealed class GetMoviesHandler(RuvarrDbContext dbContext, ISettingsStore
             query = query.Where(x => x.IsFilm == isFilm);
         }
 
+        if (request.HasForeignName is { } hasForeignName)
+        {
+            query = query.Where(x => (x.ForeignName != null) == hasForeignName);
+        }
+
         if (request.IsPendingLookup is { } isPending)
         {
             query = query.Where(x => (x.NextLookup != null) == isPending);
@@ -45,6 +50,8 @@ internal sealed class GetMoviesHandler(RuvarrDbContext dbContext, ISettingsStore
                 x.ForeignName,
                 x.ImageUrl,
                 x.NextLookup,
+                x.Channel,
+                x.Slug,
                 TmdbTitle = x.Movie!.Name,
                 TmdbYear = (int?)x.Movie.Year,
                 TmdbId = (int?)x.Movie.TmdbId,
@@ -73,7 +80,9 @@ internal sealed class GetMoviesHandler(RuvarrDbContext dbContext, ISettingsStore
                 x.TmdbId,
                 x.NextLookup,
                 x.RadarrStatus,
-                items is null ? null : LibraryStatusRule.From(items.For(x.RuvId, x.TmdbId), x.RadarrStatus)))
+                items is null ? null : LibraryStatusRule.From(items.For(x.RuvId, x.TmdbId), x.RadarrStatus),
+                x.Channel,
+                x.Slug is { } slug ? new Uri($"https://www.ruv.is/sjonvarp/spila/{Uri.EscapeDataString(slug)}/{x.RuvId}") : null))
             .Where(x => request.Status.Includes(x.LibraryStatus))];
     }
 
