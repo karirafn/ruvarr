@@ -626,25 +626,36 @@ public sealed class MatchRecheck : IDisposable
         program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
     }
 
-    [Theory]
-    [InlineData("Þáttur 2")]
-    [InlineData("Þáttur 2 af 6", "Þáttur 3 af 7")]
-    public async Task ShortSeasonLink_WithoutOneStatedSeasonLength_IsKept(params string[] titles)
+    [Fact]
+    public async Task ShortSeasonLink_WithoutAGenericTitleStatingTheSeasonLength_IsKept()
     {
-        // Arrange
+        // Arrange: four published episodes, more than the short season's three
         ShortSeasonSeries(1, 3, 2, 6);
-        RuvProgram program = Program("Þættir", titles);
+        RuvProgram program = Program("Þættir", "Þáttur 2", "Þáttur 3", "Þáttur 4", "Þáttur 5");
         Link(program.Episodes[0], 102, 1, 2);
-        if (titles.Length == 1)
-        {
-            program.TryAddEpisode("ep9999", new Uri("http://test.com"), "Þáttur 9", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
-        }
 
         // Act
         await RefreshAsync(program);
 
         // Assert
         program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+        _logger.Entries.ShouldNotContain(x => x.Message.StartsWith("Match re-check unmatched", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ShortSeasonLink_WithGenericTitlesStatingDifferentSeasonLengths_IsKept()
+    {
+        // Arrange: four published episodes, more than the short season's three
+        ShortSeasonSeries(1, 3, 2, 6);
+        RuvProgram program = Program("Þættir", "Þáttur 2 af 6", "Þáttur 3 af 7", "Þáttur 4 af 7", "Þáttur 5 af 7");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+        _logger.Entries.ShouldNotContain(x => x.Message.StartsWith("Match re-check unmatched", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -680,6 +691,7 @@ public sealed class MatchRecheck : IDisposable
 
         // Assert
         program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+        _logger.Entries.ShouldNotContain(x => x.Message.StartsWith("Match re-check unmatched", StringComparison.Ordinal));
     }
 
     [Fact]
