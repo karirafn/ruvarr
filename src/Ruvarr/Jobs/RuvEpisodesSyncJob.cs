@@ -191,6 +191,7 @@ internal sealed class RuvEpisodesSyncJob(
         }
 
         RuvTvProgram ruvProgram = programResult.FromResult();
+        program.UpdateIsFilm(ruvProgram.IsFilm);
 
         logger.LogDebug("Adding episodes to RÚV program '{Name}'", programName);
 

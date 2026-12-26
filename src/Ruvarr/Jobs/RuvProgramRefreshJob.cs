@@ -104,7 +104,7 @@ internal sealed class RuvProgramRefreshJob(
 
         List<RuvProgram> newPrograms = [.. programs
             .Where(x => !existingRuvIds.Contains(x.Id))
-            .Select(x => RuvProgram.Create(x.Id, x.Channel, x.Title, x.ForeignTitle, x.MultipleEpisodes, x.IsMovieCandidate, x.Slug, x.Image, JoinDescription(x.Description)))];
+            .Select(x => RuvProgram.Create(x.Id, x.Channel, x.Title, x.ForeignTitle, x.MultipleEpisodes, x.IsMovieCandidate, x.Slug, x.Image, JoinDescription(x.Description), x.IsFilm))];
 
         if (newPrograms.Count > 0)
         {
@@ -127,6 +127,7 @@ internal sealed class RuvProgramRefreshJob(
         Dictionary<int, string?> descriptionByRuvId = programs.ToDictionary(x => x.Id, x => JoinDescription(x.Description));
         Dictionary<int, bool> multipleEpisodesByRuvId = programs.ToDictionary(x => x.Id, x => x.MultipleEpisodes);
         Dictionary<int, bool> movieCandidateByRuvId = programs.ToDictionary(x => x.Id, x => x.IsMovieCandidate);
+        Dictionary<int, bool> filmByRuvId = programs.ToDictionary(x => x.Id, x => x.IsFilm);
 
         foreach (RuvProgram existing in existingTvPrograms)
         {
@@ -154,6 +155,11 @@ internal sealed class RuvProgramRefreshJob(
             if (movieCandidateByRuvId.TryGetValue(existing.RuvId, out bool incomingMovieCandidate))
             {
                 existing.UpdateIsMovieCandidate(incomingMovieCandidate);
+            }
+
+            if (filmByRuvId.TryGetValue(existing.RuvId, out bool incomingFilm))
+            {
+                existing.UpdateIsFilm(incomingFilm);
             }
         }
     }

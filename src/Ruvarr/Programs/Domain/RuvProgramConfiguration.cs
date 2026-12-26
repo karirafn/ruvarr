@@ -52,6 +52,9 @@ internal sealed class RuvProgramConfiguration : IEntityTypeConfiguration<RuvProg
         builder.Property(x => x.IsMovieCandidate)
             .IsRequired();
 
+        builder.Property(x => x.IsFilm)
+            .IsRequired();
+
         builder.Property(x => x.IsMonitored)
             .IsRequired();
 

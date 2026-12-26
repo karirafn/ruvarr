@@ -29,6 +29,18 @@ public sealed class Create
         result.IsMovieCandidate.ShouldBe(isMovieCandidate);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SetsIsFilm(bool isFilm)
+    {
+        // Arrange / Act
+        RuvProgram result = new RuvProgramBuilder().WithFilm(isFilm).Build();
+
+        // Assert
+        result.IsFilm.ShouldBe(isFilm);
+    }
+
     [Fact]
     public void SetsChannel()
     {
