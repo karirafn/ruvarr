@@ -67,11 +67,6 @@ internal sealed class LibraryCheckService(
         ArgumentNullException.ThrowIfNull(episodeRuvIds);
 
         LibraryCheckState state = Current;
-        if (state is LibraryCheckState.Running)
-        {
-            return new LibraryReplaceOutcome.Queued([], episodeRuvIds.Count);
-        }
-
         List<LibraryCheckRow> confirmed = [.. state.Rows.Where(r => episodeRuvIds.Contains(r.EpisodeRuvId))];
 
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
@@ -121,12 +116,12 @@ internal sealed class LibraryCheckService(
             if (files.IsFailure)
             {
                 logger.LogWarning("Library check stopped: Sonarr could not be read ({ErrorCode})", files.Error.Code);
-                Finish(new LibraryCheckState.Failed(runId, "Sonarr could not be reached"));
+                Set(new LibraryCheckState.Failed(runId, "Sonarr could not be reached"));
                 return;
             }
 
             total = files.FromResult().Count;
-            Update(new LibraryCheckState.Running(runId, 0, total, []));
+            Set(new LibraryCheckState.Running(runId, 0, total, []));
 
             foreach (LibraryFile file in files.FromResult())
             {
@@ -136,34 +131,26 @@ internal sealed class LibraryCheckService(
                 }
 
                 checkedCount++;
-                Update(new LibraryCheckState.Running(runId, checkedCount, total, [.. rows]));
+                Set(new LibraryCheckState.Running(runId, checkedCount, total, [.. rows]));
             }
 
             logger.LogInformation("Library check found {Count} of {Total} episodes to replace", rows.Count, total);
-            Finish(new LibraryCheckState.Finished(runId, total, rows));
+            Set(new LibraryCheckState.Finished(runId, total, rows));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            Finish(new LibraryCheckState.Stopped(runId, checkedCount, total, rows));
+            Set(new LibraryCheckState.Stopped(runId, checkedCount, total, rows));
         }
 #pragma warning disable CA1031 // A failed check must end its run, or no new check could start.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "Library check failed");
-            Finish(new LibraryCheckState.Failed(runId, "Something went wrong; see the log"));
+            Set(new LibraryCheckState.Failed(runId, "Something went wrong; see the log"));
         }
     }
 
-    private void Update(LibraryCheckState.Running state)
-    {
-        lock (_lock)
-        {
-            Publish(state);
-        }
-    }
-
-    private void Finish(LibraryCheckState state)
+    private void Set(LibraryCheckState state)
     {
         lock (_lock)
         {
