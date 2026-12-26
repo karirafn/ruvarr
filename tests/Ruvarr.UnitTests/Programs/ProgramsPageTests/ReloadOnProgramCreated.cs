@@ -90,7 +90,7 @@ public sealed class ReloadOnProgramCreated : BunitContext
     }
 
     [Fact]
-    public async Task ShowsTheLoadingState_WhileAFilterChangeReloads()
+    public async Task KeepsThePrograms_WhileAFilterChangeReloads()
     {
         // Arrange
         TaskCompletionSource query = new();
@@ -99,10 +99,11 @@ public sealed class ReloadOnProgramCreated : BunitContext
 
         // Act
         Task change = cut.Find("select[aria-label='Monitored filter']").ChangeAsync(new() { Value = MonitoredFilter.Monitored.ToString() });
+        await Poll.UntilAsync(() => _programsHandler.ReceivedCalls().Count() == 2);
 
         // Assert
-        await cut.WaitForAssertionAsync(() => cut.Find(".spinner").GetAttribute("aria-label").ShouldBe("Loading"));
-        cut.FindAll("a.program-link").ShouldBeEmpty();
+        cut.Find("a.program-link").TextContent.ShouldBe("Before");
+        cut.FindAll(".spinner").ShouldBeEmpty();
         query.SetResult();
         await change;
     }
