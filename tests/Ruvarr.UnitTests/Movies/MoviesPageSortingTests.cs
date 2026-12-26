@@ -108,6 +108,23 @@ public sealed class MoviesPageSortingTests : BunitContext
     }
 
     [Fact]
+    public void StatusSortFollowsTheStatus_WhenRadarrBecomesConfiguredWhileThePageIsOpen()
+    {
+        // Arrange
+        _settings.Current.Returns(RuvarrSettings.Empty);
+        IRenderedComponent<MoviesPage> cut = RenderWith(
+            Movie(1, "A", "t", status: LibraryStatus.InLibrary), Movie(2, "B", "t", status: LibraryStatus.Missing));
+        ClickHeader(cut, "Status");
+
+        // Act
+        _settings.Current.Returns(new RuvarrSettings { RadarrBaseAddress = "http://radarr", RadarrApiKey = "key" });
+        cut.Render();
+
+        // Assert
+        Names(cut).ShouldBe(["B", "A"]);
+    }
+
+    [Fact]
     public void TmdbSortsByTitleThenYear_WithUnmatchedRowsLast()
     {
         // Arrange

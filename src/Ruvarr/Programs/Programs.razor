@@ -372,7 +372,8 @@ else
         {
             EpisodeMatchStatus.NoneMatched => 0,
             EpisodeMatchStatus.PartiallyMatched => 1,
-            _ => 2,
+            EpisodeMatchStatus.FullyMatched => 2,
+            _ => throw new InvalidOperationException($"Unknown episode match status {p.EpisodeMatchStatus}."),
         }),
         _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
     };

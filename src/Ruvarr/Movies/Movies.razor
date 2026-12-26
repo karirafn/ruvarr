@@ -222,7 +222,7 @@ else
 @code {
     private List<MovieSummary>? _movies;
     private ReadOnlyCollection<MovieSummary> _visible = new([]);
-    private (List<MovieSummary>? Rows, string Search, string Channel, MoviesSortColumn? Column, bool Descending)? _visibleKey;
+    private (List<MovieSummary>? Rows, string Search, string Channel, MoviesSortColumn? Column, bool Descending, bool RadarrConfigured)? _visibleKey;
 
     private static readonly IReadOnlyList<(MoviesSortColumn, string)> SortColumns =
         [(MoviesSortColumn.Name, "RÚV"), (MoviesSortColumn.Tmdb, "TMDB"), (MoviesSortColumn.Status, "Status")];
@@ -377,17 +377,18 @@ else
         await JS.TryInvokeVoidAsync("setScrollY", 0);
     }
 
-    // The sort runs when the rows, search, channel or sort change, not on every render.
+    // The sort runs when the rows, search, channel, sort or Radarr setting change, not on every render.
     private ReadOnlyCollection<MovieSummary> GetVisible()
     {
         string search = FilterState.HasSearchText ? FilterState.SearchText : string.Empty;
-        var key = (_movies, search, FilterState.FilterChannel, FilterState.Sort.Column, FilterState.Sort.Descending);
+        bool radarrConfigured = SettingsStore.Current.IsRadarrConfigured;
+        var key = (_movies, search, FilterState.FilterChannel, FilterState.Sort.Column, FilterState.Sort.Descending, radarrConfigured);
         if (_visibleKey != key)
         {
             IReadOnlyList<MovieSummary> filtered = [.. (_movies ?? [])
                 .Where(m => search.Length == 0 || MatchesSearch(m, search))
                 .Where(m => string.IsNullOrEmpty(FilterState.FilterChannel) || m.Channel == FilterState.FilterChannel)];
-            _visible = FilterState.Sort.Apply(filtered, column => SortKey(column, SettingsStore.Current.IsRadarrConfigured));
+            _visible = FilterState.Sort.Apply(filtered, column => SortKey(column, radarrConfigured));
             _visibleKey = key;
         }
 
