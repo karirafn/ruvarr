@@ -847,57 +847,158 @@
         to { transform: rotate(360deg); }
     }
 
-    /* Programs table */
+    /* Lists shared by Programs and Movies.
+       The wrapper contains the absolutely positioned visually-hidden header labels, which would otherwise widen the page on phones.
+       It must not set overflow: that would make it the scroll container of <Virtualize> instead of the page.
+       It is the query container for the card layout, because the side nav narrows the table on tablets too. */
 
-    .programs-table tbody tr { height: 48px; }
-
-    .programs-table th { white-space: nowrap; position: relative; }
-
-    .programs-table .program-link { font-weight: 600; }
-
-    @container (max-width: 700px) {
-        .programs-table .col-hide-narrow { display: none; }
-
-        .programs-table .programs-icon-heading {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            padding: 0;
-            margin: -1px;
-            overflow: hidden;
-            clip: rect(0, 0, 0, 0);
-            border: 0;
-        }
-
-        .programs-table th,
-        .programs-table td { padding-inline: var(--space-2); }
+    .list-table-scroll {
+        position: relative;
+        container: list-table / inline-size;
     }
 
-    /* Programs table — override global nth-child column widths */
+    .list-table {
+        inline-size: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-sm);
+    }
 
-    .programs-table th:nth-child(1),
-    .programs-table td:nth-child(1) { width: auto; }
+    .list-table th {
+        text-align: start;
+        white-space: nowrap;
+        font-size: var(--text-xs);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--color-text-muted);
+        padding: var(--space-2);
+        border-block-end: 1px solid var(--color-line);
+    }
 
-    .programs-table th:nth-child(2),
-    .programs-table td:nth-child(2) { width: 7rem; }
+    .list-table th.col-center,
+    .list-table td.col-center,
+    .list-table .list-table__status { text-align: center; }
 
-    .programs-table th:nth-child(3),
-    .programs-table td:nth-child(3) { width: 16rem; }
+    .list-table td {
+        padding: var(--space-2);
+        border-block-end: 1px solid var(--color-line);
+        vertical-align: middle;
+    }
 
-    .programs-table th:nth-child(4),
-    .programs-table td:nth-child(4) { width: 1%; white-space: nowrap; text-align: center; }
+    .list-table tbody tr { height: 64px; }
 
-    .programs-table th:nth-child(5),
-    .programs-table td:nth-child(5) { width: 1%; white-space: nowrap; text-align: center; }
+    .list-table .program-link { font-weight: 600; }
 
-    .programs-table th:nth-child(6),
-    .programs-table td:nth-child(6) { width: 1%; white-space: nowrap; text-align: center; }
+    /* A long unbroken title must wrap rather than widen the table past the page. */
+    .list-title,
+    .list-match { overflow-wrap: anywhere; }
 
-    .programs-table th:nth-child(7),
-    .programs-table td:nth-child(7) { width: 1%; white-space: nowrap; text-align: center; }
+    .list-poster-cell { inline-size: 2.25rem; }
 
-    .programs-table th:nth-child(8),
-    .programs-table td:nth-child(8) { width: 1%; white-space: nowrap; }
+    .list-poster {
+        inline-size: 2.25rem;
+        block-size: 3.25rem;
+        object-fit: cover;
+        border-radius: var(--radius-sm);
+        display: block;
+    }
+
+    .list-secondary,
+    .list-muted {
+        color: var(--color-text-muted);
+        font-size: var(--text-xs);
+    }
+
+    .list-muted { font-size: var(--text-sm); }
+
+    .list-table--programs .list-num,
+    .list-table--programs .list-icon { inline-size: 1%; white-space: nowrap; }
+
+    .list-actions {
+        inline-size: 1%;
+        white-space: nowrap;
+        text-align: end;
+    }
+
+    .list-actions .row-actions { display: inline-flex; }
+
+    /* Inline so the cell stays a table cell and its buttons line up at its end. */
+    .list-actions > .icon-button {
+        display: inline-flex;
+        vertical-align: middle;
+    }
+
+    .list-actions > .icon-button + .icon-button { margin-inline-start: var(--space-1); }
+
+    .icon-button--add { position: relative; }
+
+    /* The small plus sits on the brand mark's lower right corner, cut out from it by the page background. */
+    .icon-button--add .icon-button__plus {
+        position: absolute;
+        inset-block-end: 0;
+        inset-inline-end: 0;
+        inline-size: 0.65rem;
+        block-size: 0.65rem;
+        border-radius: 50%;
+        background: var(--color-bg);
+        color: var(--color-text);
+        stroke-width: 3;
+    }
+
+    /* A narrow list becomes cards: poster left, fields stacked beside it, actions right.
+       The header row is hidden and the fields carry no labels, as in a phone list. */
+    @container list-table (max-width: 640px) {
+        .list-table,
+        .list-table tbody { display: block; }
+
+        .list-table thead { display: none; }
+
+        .list-table tbody tr {
+            display: grid;
+            align-items: start;
+            column-gap: var(--space-3);
+            row-gap: var(--space-1);
+            height: auto;
+            padding-block: var(--space-2);
+            border-block-end: 1px solid var(--color-line);
+        }
+
+        .list-table td {
+            padding: 0;
+            border: 0;
+            inline-size: auto;
+        }
+
+        .list-poster-cell { grid-area: poster; }
+        .list-title { grid-area: title; }
+        .list-match { grid-area: match; }
+
+        .list-actions {
+            grid-area: actions;
+            display: flex;
+            align-self: center;
+            justify-content: flex-end;
+            gap: var(--space-2);
+        }
+
+        .list-actions > .icon-button + .icon-button { margin-inline-start: 0; }
+
+        .list-actions:empty { display: none; }
+
+        .list-table--programs tbody tr {
+            grid-template-columns: 2.25rem minmax(0, 1fr) auto auto auto auto;
+            grid-template-areas:
+                "poster title title title title actions"
+                "poster match match match match actions"
+                "poster count missing monitored matched actions";
+        }
+
+        .list-table--programs .list-num { grid-area: count; text-align: start; }
+        .list-table--programs .list-num::after { content: " " attr(data-l); color: var(--color-text-muted); }
+        .list-table--programs .list-icon { min-inline-size: 1.5rem; }
+        .list-icon--missing { grid-area: missing; }
+        .list-icon--monitored { grid-area: monitored; }
+        .list-icon--matched { grid-area: matched; }
+    }
 
     .col-description { color: var(--color-text-muted); font-size: var(--text-sm); }
 

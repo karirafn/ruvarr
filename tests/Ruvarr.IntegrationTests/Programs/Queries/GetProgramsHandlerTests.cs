@@ -26,6 +26,33 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
+    public async Task ProjectsTheNextLookup()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> handler =
+            scope.ServiceProvider.GetRequiredService<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
+
+        RuvProgram program = RuvProgram.Create(20002, "RÚV1", "Pending Program", null, multipleEpisodes: true);
+        program.PostponeLookup();
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<ProgramSummary> result = await handler
+            .Handle(new GetProgramsQuery(null, null, null, null, null, null, null), cancellationToken)
+            .ToListAsync(cancellationToken);
+
+        // Assert
+        ProgramSummary found = result.Single(p => p.ProgramRuvId == 20002);
+        found.NextLookup.ShouldBe(program.NextLookup);
+        found.NextLookup.ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task ReturnsProgramsWithoutEpisodes()
     {
         // Arrange
@@ -591,7 +618,7 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
     }
 
     [Fact]
-    public async Task ReturnsImageUrlAsNullToAvoidProjectingUnusedData()
+    public async Task ReturnsTheProgramsImageUrl()
     {
         // Arrange
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -614,7 +641,7 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
         // Assert
         ProgramSummary? found = result.FirstOrDefault(p => p.ProgramRuvId == 30010);
         found.ShouldNotBeNull();
-        found.ImageUrl.ShouldBeNull();
+        found.ImageUrl.ShouldBe(new Uri("https://example.com/hero.jpg"));
     }
 
     [Fact]

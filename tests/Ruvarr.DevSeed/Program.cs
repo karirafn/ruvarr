@@ -166,6 +166,18 @@ for (int n = 1; n <= expiries.Length; n++)
         expiries[n - 1]);
 }
 
+RuvProgram unmonitored = new RuvProgramBuilder()
+    .WithRuvId(1009)
+    .WithChannel("RÚV")
+    .WithName("Kennarinn")
+    .WithForeignName("Belfer")
+    .WithMultipleEpisodes()
+    .WithSlug("seed-1009")
+    .WithDescription("Sample program matched to TVDB and not monitored, for the Add to Sonarr row action.")
+    .Build();
+unmonitored.MatchTvdb(new TvdbSeriesBuilder().WithId(8009).Build());
+db.Add(unmonitored);
+
 episodes[2].UpdateExpiryDate(today.AddDays(2));
 episodes[4].UpdateExpiryDate(today);
 
@@ -180,7 +192,7 @@ db.AddRange(
     new DownloadQueueItemBuilder().WithEpisode(movieEpisodes[0]).Downloaded().Build());
 
 await db.SaveChangesAsync();
-await Console.Out.WriteLineAsync($"Seeded {programs.Length + movies.Length} programs and {episodes.Count + movieEpisodes.Count} episodes into {dbPath}");
+await Console.Out.WriteLineAsync($"Seeded {programs.Length + movies.Length + 2} programs and {episodes.Count + movieEpisodes.Count} episodes into {dbPath}");
 await Console.Out.WriteLineAsync(
     $"Seeded movie programs: {string.Join(", ", movies.Select(m => m.Id))} (open /program/<id>)");
 return 0;

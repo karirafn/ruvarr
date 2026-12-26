@@ -1,5 +1,7 @@
 using System.Text;
 
+using Ruvarr.Contracts;
+
 using Shouldly;
 
 using ProgramsPage = Ruvarr.Programs.Programs;
@@ -16,7 +18,7 @@ public sealed class MatchesSearch
         string searchText = "rett";
 
         // Act
-        bool result = ProgramsPage.MatchesSearch(programName, searchText);
+        bool result = ProgramsPage.MatchesSearch(Summary(programName), searchText);
 
         // Assert
         result.ShouldBeTrue();
@@ -30,7 +32,7 @@ public sealed class MatchesSearch
         string searchText = "FRETTIR";
 
         // Act
-        bool result = ProgramsPage.MatchesSearch(programName, searchText);
+        bool result = ProgramsPage.MatchesSearch(Summary(programName), searchText);
 
         // Assert
         result.ShouldBeTrue();
@@ -44,7 +46,7 @@ public sealed class MatchesSearch
         string searchText = "Spurningar";
 
         // Act
-        bool result = ProgramsPage.MatchesSearch(programName, searchText);
+        bool result = ProgramsPage.MatchesSearch(Summary(programName), searchText);
 
         // Assert
         result.ShouldBeFalse();
@@ -61,7 +63,7 @@ public sealed class MatchesSearch
         string searchText = "skjaldb\u006f\u0308kustr\u0061\u0301kur";
 
         // Act
-        bool result = ProgramsPage.MatchesSearch(programName, searchText);
+        bool result = ProgramsPage.MatchesSearch(Summary(programName), searchText);
 
         // Assert
         searchText.IsNormalized(NormalizationForm.FormC).ShouldBeFalse();
@@ -79,10 +81,53 @@ public sealed class MatchesSearch
         string searchText = "Skjaldb\u00f6kustr\u00e1kur";
 
         // Act
-        bool result = ProgramsPage.MatchesSearch(programName, searchText);
+        bool result = ProgramsPage.MatchesSearch(Summary(programName), searchText);
 
         // Assert
         programName.IsNormalized(NormalizationForm.FormC).ShouldBeFalse();
         result.ShouldBeTrue();
     }
+
+    [Fact]
+    public void WhenOnlyTheForeignNameMatches_ReturnsTrue()
+    {
+        // Act
+        bool result = ProgramsPage.MatchesSearch(Summary("Kennarinn", foreignName: "Belfer"), "belf");
+
+        // Assert
+        result.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WhenOnlyTheTvdbSeriesNameMatches_ReturnsTrue()
+    {
+        // Act
+        bool result = ProgramsPage.MatchesSearch(Summary("Kennarinn", seriesName: "Belfer"), "belf");
+
+        // Assert
+        result.ShouldBeTrue();
+    }
+
+    internal static ProgramSummary Summary(string name, string? foreignName = null, string? seriesName = null) => new(
+        Channel: "RÚV",
+        ProgramName: name,
+        ProgramRuvId: 1,
+        IsMonitored: false,
+        HasMissingEpisodes: false,
+        SeriesName: seriesName,
+        TvdbUrl: null,
+        TvdbSeriesId: null,
+        RuvUrl: null,
+        EpisodeMatchStatus: EpisodeMatchStatus.NoneMatched,
+        ImageUrl: null,
+        IsMovieMatch: false,
+        Description: null,
+        EpisodeCount: 0,
+        ManualSeasons: [],
+        ParsedSeasonToken: null,
+        ParsedSeasonNumber: null,
+        IsMovieCandidate: false,
+        ForeignName: foreignName,
+        RuvRuntimeMinutes: null,
+        TmdbMovieId: null);
 }

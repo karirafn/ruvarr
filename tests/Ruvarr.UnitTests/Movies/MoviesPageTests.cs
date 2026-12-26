@@ -72,11 +72,11 @@ public sealed class MoviesPageTests : BunitContext
     private IRenderedComponent<MoviesPage> RenderPage()
     {
         IRenderedComponent<MoviesPage> cut = Render<MoviesPage>();
-        cut.WaitForElement(".movies-table");
+        cut.WaitForElement(".list-table");
         return cut;
     }
 
-    private static IElement Row(IRenderedComponent<MoviesPage> cut) => cut.Find(".movies-table tbody tr");
+    private static IElement Row(IRenderedComponent<MoviesPage> cut) => cut.Find(".list-table tbody tr");
 
     [Fact]
     public void ShowsTheRadarrNotConnectedCard_WithAnOpenSettingsButtonToSettings_WhenRadarrIsNotConfigured()
@@ -136,7 +136,7 @@ public sealed class MoviesPageTests : BunitContext
         IElement status = Row(cut).QuerySelector("td.movies-status .library-status")!;
         status.GetAttribute("title").ShouldBe("Pending");
         status.QuerySelector("svg")!.GetAttribute("aria-label").ShouldBe("Pending");
-        cut.FindAll(".movies-table th").Select(th => th.TextContent.Trim()).ShouldBe(["Poster", "RÚV", "TMDB", "Status", "Actions"]);
+        cut.FindAll(".list-table th").Select(th => th.TextContent.Trim()).ShouldBe(["Poster", "RÚV", "TMDB", "Status", "Actions"]);
     }
 
     [Fact]
@@ -162,13 +162,13 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
-        IReadOnlyList<IElement> rows = cut.FindAll(".movies-table tbody tr");
+        IReadOnlyList<IElement> rows = cut.FindAll(".list-table tbody tr");
         ActionLabels(rows[0]).ShouldBe(["Match movie"]);
-        rows[1].QuerySelectorAll(".movies-actions button").ShouldBeEmpty();
+        rows[1].QuerySelectorAll(".list-actions button").ShouldBeEmpty();
     }
 
     private static string[] ActionLabels(IElement row) =>
-        [.. row.QuerySelectorAll(".movies-actions button").Select(b => b.GetAttribute("aria-label") ?? "")];
+        [.. row.QuerySelectorAll(".list-actions button").Select(b => b.GetAttribute("aria-label") ?? "")];
 
     [Fact]
     public void ActionsAreIconButtons_TitledWithTheirLabel()
@@ -183,7 +183,7 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
-        IElement[] buttons = [.. cut.FindAll(".movies-actions button")];
+        IElement[] buttons = [.. cut.FindAll(".list-actions button")];
         buttons.Select(b => b.GetAttribute("aria-label")).ShouldBe(["Match movie", "Add to Radarr", "Retry"]);
         buttons.ShouldAllBe(b => b.ClassList.Contains("icon-button") && b.GetAttribute("title") == b.GetAttribute("aria-label"));
         buttons.ShouldAllBe(b => b.TextContent.Trim() == "");
@@ -239,7 +239,7 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Act
-        Row(cut).QuerySelector(".movies-actions button[aria-label='Add to Radarr']")!.Click();
+        Row(cut).QuerySelector(".list-actions button[aria-label='Add to Radarr']")!.Click();
 
         // Assert
         cut.Find(".radarr-add-title").TextContent.Trim().ShouldBe("Add The Family Stone (2005) to Radarr");
@@ -258,9 +258,9 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Assert
-        IReadOnlyList<IElement> rows = cut.FindAll(".movies-table tbody tr");
+        IReadOnlyList<IElement> rows = cut.FindAll(".list-table tbody tr");
         ActionLabels(rows[0]).ShouldBe(["Retry"]);
-        rows[1].QuerySelectorAll(".movies-actions button").ShouldBeEmpty();
+        rows[1].QuerySelectorAll(".list-actions button").ShouldBeEmpty();
     }
 
     [Fact]
@@ -271,7 +271,7 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         // Act
-        Row(cut).QuerySelector(".movies-actions button[aria-label='Retry']")!.Click();
+        Row(cut).QuerySelector(".list-actions button[aria-label='Retry']")!.Click();
 
         // Assert
         cut.WaitForAssertion(() => _retryHandler.Received(1).Handle(
@@ -349,7 +349,7 @@ public sealed class MoviesPageTests : BunitContext
     }
 
     [Theory]
-    [InlineData("movies-tmdb", "TMDB")]
+    [InlineData("list-match", "TMDB")]
     [InlineData("movies-status", "Status")]
     public void StatusCells_CarryTheirColumnLabel_ForTheStackedLayout(string cellClass, string label)
     {
@@ -364,9 +364,9 @@ public sealed class MoviesPageTests : BunitContext
     }
 
     [Theory]
-    [InlineData("movies-poster-cell")]
-    [InlineData("movies-title")]
-    [InlineData("movies-actions")]
+    [InlineData("list-poster-cell")]
+    [InlineData("list-title")]
+    [InlineData("list-actions")]
     public void UnlabelledCells_CarryTheirClass_ForTheStackedLayout(string cellClass)
     {
         // Arrange
@@ -380,13 +380,13 @@ public sealed class MoviesPageTests : BunitContext
     }
 
     [Theory]
-    [InlineData(".movies-table", "table")]
-    [InlineData(".movies-table thead", "rowgroup")]
-    [InlineData(".movies-table tbody", "rowgroup")]
-    [InlineData(".movies-table thead tr", "row")]
-    [InlineData(".movies-table tbody tr", "row")]
-    [InlineData(".movies-table th", "columnheader")]
-    [InlineData(".movies-table td", "cell")]
+    [InlineData(".list-table", "table")]
+    [InlineData(".list-table thead", "rowgroup")]
+    [InlineData(".list-table tbody", "rowgroup")]
+    [InlineData(".list-table thead tr", "row")]
+    [InlineData(".list-table tbody tr", "row")]
+    [InlineData(".list-table th", "columnheader")]
+    [InlineData(".list-table td", "cell")]
     public void TableParts_KeepTheirTableRole_WhenTheStackedLayoutChangesTheirDisplay(string selector, string role)
     {
         // Arrange
