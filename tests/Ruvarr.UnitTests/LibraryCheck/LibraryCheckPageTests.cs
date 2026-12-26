@@ -28,6 +28,9 @@ public sealed class LibraryCheckPageTests : BunitContext
     private readonly IFfmpegService _ffmpeg = Substitute.For<IFfmpegService>();
     private readonly string _framesDirectory = FakeEdgeFrames.NewDirectory();
     private readonly LibraryCheckFrames _frames;
+
+    // A 2 s start cut and no end cut.
+    private EdgeMeasurements _measurements = new([2.0], [new Silence(1.5, 2.5)], 0.1, [], []);
     private readonly ActivityHarness _h = new();
     private readonly ServiceProvider _backend;
     private readonly LibraryCheckService _checks;
@@ -67,8 +70,7 @@ public sealed class LibraryCheckPageTests : BunitContext
             .Returns(StreamFormat.FromVariant((1920, 1080), "avc1.640028"));
         _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call => FakeEdgeFrames.Write(
             call.ArgAt<string>(1),
-            new EdgeMeasurements(
-            [2.0], [new Silence(1.5, 2.5)], 0.1, [], [])));
+            _measurements));
     }
 
     protected override async ValueTask DisposeAsyncCore()
@@ -149,7 +151,7 @@ public sealed class LibraryCheckPageTests : BunitContext
             rows[0].QuerySelector("b")!.TextContent.ShouldBe("S01E01");
             rows[0].TextContent.ShouldContain("Skrímslið");
             rows[0].TextContent.ShouldContain("No end date on RÚV");
-            rows[0].TextContent.ShouldContain("Start: 2.0 s removed");
+            rows[0].TextContent.ShouldContain("2.0 s removed");
             rows[0].TextContent.ShouldContain("End unchanged");
             Confirm(cut).TextContent.ShouldBe("Replace 3 episodes");
             Confirm(cut).HasAttribute("disabled").ShouldBeFalse();
@@ -258,5 +260,94 @@ public sealed class LibraryCheckPageTests : BunitContext
         // Assert
         cut.Find(".library-check__outcome").TextContent.ShouldBe("Queued 3 episodes.");
         _checks.Current.Rows.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task StartCut_ShowsTheRemovedPictureGreyThenTheKeptOne()
+    {
+        // Arrange
+        await GivenAFinishedCheckAsync();
+        LibraryCheckRow row = _checks.Current.Rows.Single(r => r.EpisodeRuvId == "ep101");
+
+        // Act
+        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IReadOnlyList<IElement> figures = cut.FindAll(".library-check__row")[0].QuerySelectorAll("figure").ToList();
+            figures.Select(f => f.ClassList.Contains("library-check__frame--gone")).ShouldBe([true, false]);
+            figures.Select(f => f.QuerySelector("figcaption")!.TextContent).ShouldBe(["2.0 s removed", "New start"]);
+            figures.Select(f => f.QuerySelector("img")!.GetAttribute("src")).ShouldBe([
+                $"/library-check/frames/{row.StartFrames!.Removed}",
+                $"/library-check/frames/{row.StartFrames.Kept}",
+            ]);
+            figures.Select(f => f.QuerySelector("img")!.GetAttribute("alt")).ShouldBe([
+                "Eplabær S01E01: picture before the start cut, removed",
+                "Eplabær S01E01: picture after the start cut, kept",
+            ]);
+        });
+    }
+
+    [Fact]
+    public async Task EndCut_ShowsTheKeptPictureThenTheRemovedOne()
+    {
+        // Arrange: a 3 s end cut as well.
+        _measurements = _measurements with { EndSceneCuts = [5.0], EndSilences = [new Silence(4.0, 5.1)] };
+        await GivenAFinishedCheckAsync();
+
+        // Act
+        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement endPair = cut.FindAll(".library-check__row")[0].QuerySelectorAll(".library-check__pair")[1];
+            endPair.QuerySelectorAll("figcaption").Select(c => c.TextContent).ShouldBe(["New end", "3.0 s removed"]);
+            endPair.QuerySelectorAll("figure").Select(f => f.ClassList.Contains("library-check__frame--gone")).ShouldBe([false, true]);
+            endPair.QuerySelectorAll("img").Select(i => i.GetAttribute("alt")).ShouldBe([
+                "Eplabær S01E01: picture before the end cut, kept",
+                "Eplabær S01E01: picture after the end cut, removed",
+            ]);
+            cut.FindAll(".library-check__none").ShouldBeEmpty();
+        });
+    }
+
+    [Fact]
+    public async Task EndWithoutACut_SaysItIsUnchangedInsteadOfPictures()
+    {
+        // Arrange
+        await GivenAFinishedCheckAsync();
+
+        // Act
+        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement row = cut.FindAll(".library-check__row")[0];
+            row.QuerySelectorAll(".library-check__pair").Length.ShouldBe(1);
+            row.QuerySelector(".library-check__none")!.TextContent.ShouldBe("End unchanged");
+        });
+    }
+
+    [Fact]
+    public async Task PictureThatCouldNotBeRead_ShowsTheCutLengthWithoutIt()
+    {
+        // Arrange
+        _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => new EdgeFrames(_measurements, WindowFrames.None, WindowFrames.None));
+        await GivenAFinishedCheckAsync();
+
+        // Act
+        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement row = cut.FindAll(".library-check__row")[0];
+            row.QuerySelectorAll("img").ShouldBeEmpty();
+            row.QuerySelectorAll("figcaption").Select(c => c.TextContent).ShouldBe(["2.0 s removed", "New start"]);
+        });
     }
 }
