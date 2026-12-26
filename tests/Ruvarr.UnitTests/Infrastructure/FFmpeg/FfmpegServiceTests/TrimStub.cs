@@ -3,7 +3,8 @@ namespace Ruvarr.UnitTests.Infrastructure.FFmpeg.FfmpegServiceTests;
 /// <summary>
 /// A stub ffmpeg and ffprobe that record every call. ffprobe answers from files the test writes; ffmpeg writes
 /// "trimmed" to its output file, prints the decode errors to stderr for a null output, and exits 1 for any call
-/// whose arguments contain the fail-on text.
+/// whose arguments contain the fail-on text. A measuring call with a picture output writes frame-count.txt
+/// (default 80) numbered JPEG files, each holding its own number.
 /// </summary>
 internal static class TrimStub
 {
@@ -25,6 +26,11 @@ internal static class TrimStub
           echo $$ > "$dir/pid"
           exec sleep 30
         fi
+        case "$last" in *%03d.jpg)
+          count=80; [ -f "$dir/frame-count.txt" ] && count="$(cat "$dir/frame-count.txt")"
+          i=0; while [ "$i" -lt "$count" ]; do printf '%d' "$i" > "$(printf "$last" "$i")"; i=$((i+1)); done
+          last=-
+        ;; esac
         if [ "$last" = "-" ]; then
           [ -f "$dir/decode-errors.txt" ] && cat "$dir/decode-errors.txt" >&2
           [ -f "$dir/measure-stdout.txt" ] && case "$*" in
