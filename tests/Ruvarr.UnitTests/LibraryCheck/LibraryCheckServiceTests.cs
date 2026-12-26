@@ -246,4 +246,37 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
         // Assert
         File.Exists(leftOver).ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task FailedCheck_DeletesThePicturesOfTheRowsItDrops()
+    {
+        // Arrange: the first file is listed with pictures, then reading the second fails unexpectedly.
+        await SeedAsync();
+        await using (AsyncServiceScope scope = _services.CreateAsyncScope())
+        {
+            RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+            RuvProgram program = await dbContext.Set<RuvProgram>().Include(p => p.Episodes).SingleAsync(TestContext.Current.CancellationToken);
+            program.TryAddEpisode("ep2", new Uri("http://ruv.test/ep2.m3u8"), "Episode 2", "", DateTime.UtcNow, TimeSpan.FromSeconds(1419));
+            program.Episodes[^1].Match(102, 1, 2, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        _sonarr.GetEpisodesAsync(SonarrSeriesId, Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new SonarrEpisode(301, SonarrSeriesId, 101, 1, 1, true, true, 1001,
+                new SonarrEpisodeFile(1001, "RUV", new SonarrMediaInfo("23:45", "1920x1080"))),
+            new SonarrEpisode(302, SonarrSeriesId, 102, 1, 2, true, true, 1002,
+                new SonarrEpisodeFile(1002, "RUV", new SonarrMediaInfo("23:45", "1920x1080"))),
+        });
+        _streamInspector.ReadStreamDurationAsync(new Uri("http://ruv.test/ep2.m3u8"), Arg.Any<CancellationToken>())
+            .Returns<double?>(_ => throw new InvalidOperationException("unexpected"));
+
+        // Act
+        _sut.TryStart();
+        _sonarrAnswers.SetResult();
+        await Poll.UntilAsync(() => _sut.Current is LibraryCheckState.Failed);
+
+        // Assert
+        Directory.Exists(_framesDirectory).ShouldBeFalse();
+    }
 }

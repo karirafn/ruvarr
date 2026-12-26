@@ -157,6 +157,7 @@ internal sealed class LibraryCheckService(
         {
             logger.LogError(ex, "Library check failed");
             Set(new LibraryCheckState.Failed(runId, "Something went wrong; see the log"));
+            frames.Clear();
         }
     }
 
