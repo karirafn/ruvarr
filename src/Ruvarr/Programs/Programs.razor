@@ -252,6 +252,7 @@ else
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTvdbEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<EpisodeMatchedEvent>(_cts.Token));
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<EpisodeUnmatchedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMonitoredStatusChangedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMissingEpisodesChangedEvent>(_cts.Token));
         _ = LoadProgramsCoreAsync();

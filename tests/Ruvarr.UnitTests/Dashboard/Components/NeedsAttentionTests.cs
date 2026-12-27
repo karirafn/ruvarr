@@ -9,6 +9,8 @@ using Ruvarr.Dashboard;
 using Ruvarr.Dashboard.Components;
 using Ruvarr.Dashboard.Queries.GetNeedsAttention;
 using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
+using Ruvarr.Programs.Events;
+using Ruvarr.Testing.Builders;
 using Ruvarr.SonarrFolderCheck;
 using Ruvarr.SonarrWebhook;
 
@@ -240,5 +242,24 @@ public sealed class NeedsAttentionTests : DashboardSectionTestBase
         // Assert
         cut.WaitForElement(".need__title", Wait).TextContent.ShouldBe("Sonarr can't see Ruvarr's download folder");
         cut.Find(".need__code").TextContent.ShouldBe("/data/torrents/tv");
+    }
+
+    [Fact]
+    public void ReloadsWhenAnEpisodeIsUnmatched()
+    {
+        // Arrange
+        IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList> handler = Substitute.For<IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList>>();
+        handler.Handle(Arg.Any<GetNeedsAttentionQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult(new NeedsAttentionList([new UnmatchedEpisodesItem(1, "Before", 2, null)])),
+            Task.FromResult(new NeedsAttentionList([new UnmatchedEpisodesItem(2, "After", 2, null)])));
+        Services.AddSingleton(handler);
+        IRenderedComponent<NeedsAttention> cut = Render<NeedsAttention>();
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("Before"), Wait);
+
+        // Act
+        Publish(new EpisodeUnmatchedEvent(new RuvEpisodeBuilder().Build()));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("After"), Wait);
     }
 }

@@ -38,6 +38,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IDomainEventHandler<ProgramRefreshRequestedEvent>, ProgramRefreshRequestedEventHandler>();
         services.AddTransient<IDomainEventHandler<EpisodeAddedToMatchedProgramEvent>, EpisodeAddedToMatchedProgramEventHandler>();
         services.AddTransient<IDomainEventHandler<EpisodeMatchedEvent>, BroadcastEventHandler<EpisodeMatchedEvent>>();
+        services.AddTransient<IDomainEventHandler<EpisodeUnmatchedEvent>, BroadcastEventHandler<EpisodeUnmatchedEvent>>();
         services.AddTransient<IDomainEventHandler<ProgramMonitoredStatusChangedEvent>, BroadcastEventHandler<ProgramMonitoredStatusChangedEvent>>();
         services.AddTransient<IDomainEventHandler<ProgramMissingEpisodesChangedEvent>, BroadcastEventHandler<ProgramMissingEpisodesChangedEvent>>();
         services.AddTransient<IDomainEventHandler<MovieRadarrStatusChangedEvent>, BroadcastEventHandler<MovieRadarrStatusChangedEvent>>();

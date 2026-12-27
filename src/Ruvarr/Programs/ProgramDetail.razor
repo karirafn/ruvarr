@@ -206,6 +206,7 @@ else
     private Task WatchStatusChangesAsync() => Task.WhenAll(
         WatchOnPoolAsync<EpisodeSonarrStatusChangedEvent>(e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync),
         WatchOnPoolAsync<EpisodeNumbersChangedEvent>(e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync),
+        WatchOnPoolAsync<EpisodeUnmatchedEvent>(e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync),
         WatchOnPoolAsync<MovieRadarrStatusChangedEvent>(e => e.Movie.TmdbId == _program?.TmdbMovieId, _programReload, ReloadProgramDetailsAsync));
 
     // Subscribes before the first render, so an event published right after it is not missed.

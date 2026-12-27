@@ -1,4 +1,5 @@
 using Ruvarr.Programs.Domain;
+using Ruvarr.Programs.Events;
 using Ruvarr.Testing.Builders;
 
 using Shouldly;
@@ -21,6 +22,33 @@ public sealed class Unmatch
             () => sut.TvdbEpisodes.ShouldBeEmpty(),
             () => sut.Matched.ShouldBeNull(),
             () => sut.MatchOrigin.ShouldBeNull());
+    }
+
+    [Fact]
+    public void RaisesOneEpisodeUnmatchedEvent_WhenTheEpisodeHasATvdbLink()
+    {
+        // Arrange
+        RuvEpisode sut = new RuvEpisodeBuilder().BuildMatched();
+        sut.ClearDomainEvents();
+
+        // Act
+        sut.Unmatch();
+
+        // Assert
+        sut.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<EpisodeUnmatchedEvent>().Episode.ShouldBe(sut);
+    }
+
+    [Fact]
+    public void RaisesNoEpisodeUnmatchedEvent_WhenTheEpisodeHasNoTvdbLink()
+    {
+        // Arrange
+        RuvEpisode sut = new RuvEpisodeBuilder().Build();
+
+        // Act
+        sut.Unmatch();
+
+        // Assert
+        sut.DomainEvents.OfType<EpisodeUnmatchedEvent>().ShouldBeEmpty();
     }
 
     [Fact]

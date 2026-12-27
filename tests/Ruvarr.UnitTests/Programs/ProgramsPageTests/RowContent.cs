@@ -248,6 +248,23 @@ public sealed class RowContent : BunitContext
     }
 
     [Fact]
+    public async Task ReloadsInPlace_WhenAnEpisodeIsUnmatched()
+    {
+        // Arrange
+        _rows = [Summary(name: "Before")];
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+        _rows = [Summary(name: "After")];
+
+        // Act
+        _broadcaster.Publish(new EpisodeUnmatchedEvent(new RuvEpisodeBuilder()
+            .WithProgram(new RuvProgramBuilder().WithRuvId(1).Build())
+            .Build()));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find("a.program-link").TextContent.ShouldBe("After"));
+    }
+
+    [Fact]
     public void AddToSonarr_OpensTheAddToSonarrDialog()
     {
         // Arrange
