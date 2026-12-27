@@ -23,6 +23,7 @@ namespace Ruvarr.UnitTests.Programs.ProgramsPageTests;
 
 public sealed class RowContent : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
     private readonly DomainEventBroadcaster _broadcaster = new();
     private readonly IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> _programsHandler =
         Substitute.For<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
@@ -32,6 +33,7 @@ public sealed class RowContent : BunitContext
     public RowContent()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_broadcaster);
         Services.AddSingleton(new ProgramsFilterState());
         Services.AddTransient(_ => _programsHandler);
@@ -342,4 +344,10 @@ public sealed class RowContent : BunitContext
         RuvRuntimeMinutes: null,
         TmdbMovieId: null,
         NextLookup: nextLookup);
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
+    }
 }

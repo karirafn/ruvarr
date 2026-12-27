@@ -22,6 +22,7 @@ namespace Ruvarr.UnitTests.Programs.ProgramsPageTests;
 
 public sealed class ReloadOnProgramCreated : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
     private readonly DomainEventBroadcaster _broadcaster = new();
     private readonly RecordingLogger<ProgramsPage> _logger = new();
     private readonly IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> _programsHandler =
@@ -30,6 +31,7 @@ public sealed class ReloadOnProgramCreated : BunitContext
     public ReloadOnProgramCreated()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_broadcaster);
         Services.AddSingleton(new ProgramsFilterState());
         Services.AddSingleton<ILogger<ProgramsPage>>(_logger);
@@ -160,5 +162,11 @@ public sealed class ReloadOnProgramCreated : BunitContext
     {
         await wait;
         yield break;
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

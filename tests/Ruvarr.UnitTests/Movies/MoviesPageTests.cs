@@ -313,6 +313,37 @@ public sealed class MoviesPageTests : BunitContext
     }
 
     [Fact]
+    public void OpenedWhileTheMovieIsQueuedForRefresh_FirstRenderWithDataShowsTheClock()
+    {
+        // Arrange
+        GivenMovies(Movie(ruvId: 7));
+        _refreshNotifier.Enqueue(7, "Stone-fjölskyldan");
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        Row(cut).QuerySelector("[aria-label='Pending']").ShouldNotBeNull();
+        Row(cut).QuerySelector("button[aria-label='Refresh']").ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task OpenedWhileTheMovieIsInTheRefreshRunButNotQueued_FirstRenderWithDataShowsTheSpinner()
+    {
+        // Arrange
+        GivenMovies(Movie(ruvId: 7));
+        await _h.SeedProgramAsync(7, "Stone-fjölskyldan", matched: false, "a");
+        await _h.RefreshAsync(7);
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        Row(cut).QuerySelector("[aria-label='Refreshing']").ShouldNotBeNull();
+        Row(cut).QuerySelector("button[aria-label='Refresh']").ShouldBeNull();
+    }
+
+    [Fact]
     public void FixMatch_OpensTheMatchDialogInFixMode_WithTheCurrentMovieMarked()
     {
         // Arrange

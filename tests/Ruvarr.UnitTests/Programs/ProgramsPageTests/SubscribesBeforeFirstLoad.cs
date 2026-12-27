@@ -20,6 +20,7 @@ namespace Ruvarr.UnitTests.Programs.ProgramsPageTests;
 
 public sealed class SubscribesBeforeFirstLoad : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
     [Fact]
     public async Task SubscribesToEveryReloadEvent_BeforeTheFirstQuery()
     {
@@ -53,6 +54,7 @@ public sealed class SubscribesBeforeFirstLoad : BunitContext
             });
 
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton(broadcaster);
         Services.AddSingleton(new ProgramsFilterState());
         Services.AddTransient(_ => handler);
@@ -78,5 +80,11 @@ public sealed class SubscribesBeforeFirstLoad : BunitContext
         }
 
         return AsyncEnumerable.Empty<TEvent>();
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

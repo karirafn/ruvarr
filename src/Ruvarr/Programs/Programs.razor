@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using Ruvarr.Abstractions
+@using Ruvarr.Activity
 @using System.Collections.ObjectModel
 @using Ruvarr.Components.Lists
 @using Ruvarr.Contracts
@@ -16,6 +17,7 @@
 @using Ruvarr.Programs.Queries.GetPrograms
 @inject IServiceScopeFactory ScopeFactory
 @inject ProgramRefreshNotifier RefreshNotifier
+@inject ActivityMonitor Activity
 @inject IDomainEventBroadcaster Broadcaster
 @inject ProgramsFilterState FilterState
 @inject IJSRuntime JS
@@ -194,13 +196,14 @@ else
                                             <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
                                         </span>
                                     }
-                                    @if (_refreshQueue.TryGetValue(program.ProgramRuvId, out ProgramRefreshStatus status) && status == ProgramRefreshStatus.Processing)
+                                    @{ ProgramRefreshStatus? refreshStatus = _refreshButtons.StatusOf(program.ProgramRuvId); }
+                                    @if (refreshStatus == ProgramRefreshStatus.Processing)
                                     {
                                         <span class="icon-button" title="Refreshing">
                                             <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Refreshing" />
                                         </span>
                                     }
-                                    else if (_refreshQueue.ContainsKey(program.ProgramRuvId) || _pendingRefresh.Contains(program.ProgramRuvId))
+                                    else if (refreshStatus == ProgramRefreshStatus.Pending)
                                     {
                                         <span class="icon-button" title="Queued for refresh">
                                             <Icon Type="IconType.Clock" Class="icon" AriaLabel="Pending" />
@@ -236,8 +239,7 @@ else
         (ProgramsSortColumn.Name, "RÚV"), (ProgramsSortColumn.Tvdb, "TVDB"), (ProgramsSortColumn.Episodes, "Episodes"),
         (ProgramsSortColumn.Missing, "Missing"), (ProgramsSortColumn.Monitored, "Monitored"), (ProgramsSortColumn.Matched, "Matched"),
     ];
-    private readonly HashSet<int> _pendingRefresh = [];
-    private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
+    private readonly ProgramRefreshButtonState _refreshButtons = new();
     private readonly CancellationTokenSource _cts = new();
     private bool _shouldRestoreScroll;
     private bool _dataLoaded;
@@ -246,8 +248,10 @@ else
     protected override Task OnInitializedAsync()
     {
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
+        _refreshButtons.Update(RefreshNotifier.Items, Activity.Current.Refreshing);
         // Every subscription is made before the first load starts, so an event published right after it is not missed.
         _ = WatchAsync();
+        _ = WatchActivityAsync();
         _ = WatchCreatedAsync();
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTvdbEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
@@ -277,13 +281,47 @@ else
     {
         await foreach (QueueChangedEvent<ProgramRefreshQueueItemSummary> _ in Broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(_cts.Token))
         {
-            _refreshQueue = RefreshNotifier.Items.ToDictionary(x => x.RuvId, x => x.Status);
-            foreach (int ruvId in _pendingRefresh.Where(id => _refreshQueue.ContainsKey(id)).ToList())
-            {
-                _pendingRefresh.Remove(ruvId);
-            }
-            await InvokeAsync(StateHasChanged);
+            await InvokeAsync(UpdateRefreshButtonsAsync);
         }
+    }
+
+    private Task WatchActivityAsync() =>
+        Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token)
+            .HandleEachAsync(_ => InvokeAsync(UpdateRefreshButtonsAsync), Logger, _cts.Token);
+
+    // Reads the monitor's current state rather than waiting for its throttled broadcast, so a
+    // refresh button does not show between its program leaving the RÚV sync queue and the next
+    // broadcast. The list reloads before a finished refresh releases its button.
+    private async Task UpdateRefreshButtonsAsync()
+    {
+        (bool changed, IReadOnlyList<int> finished) = _refreshButtons.Update(RefreshNotifier.Items, Activity.Current.Refreshing);
+        if (changed)
+        {
+            StateHasChanged();
+        }
+
+        if (finished.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await LoadProgramsCoreAsync();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // A failed reload keeps the current list on screen; the refresh itself is done.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Logger.LogWarning(ex, "Reloading the programs after a refresh failed");
+        }
+
+        _refreshButtons.Finish(finished);
+        StateHasChanged();
     }
 
     private readonly ReloadThrottle _reloadThrottle = new();
@@ -501,7 +539,7 @@ else
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
     private async Task RefreshProgram(int ruvId)
     {
-        _pendingRefresh.Add(ruvId);
+        _refreshButtons.Request(ruvId);
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         IRequestHandler<RefreshProgramCommand> handler =
             scope.ServiceProvider.GetRequiredService<IRequestHandler<RefreshProgramCommand>>();
