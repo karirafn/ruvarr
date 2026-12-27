@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging;
 
 using NSubstitute;
 
-using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
@@ -126,8 +125,6 @@ public sealed class LibraryCheckFrameEndpointTests(IntegrationTestFactory factor
     {
         // Arrange
         LibraryCheckFrameId id = (await GivenAFinishedCheckAsync()).StartFrames!.Kept!.Value;
-        _sonarr.GetMediaManagementConfigAsync(Arg.Any<CancellationToken>())
-            .Returns(new Result<SonarrMediaManagementConfig>(new SonarrMediaManagementConfig("/recycle")));
         await _app.Services.GetRequiredService<LibraryCheckService>().ReplaceAsync(["ep1"], TestContext.Current.CancellationToken);
         using HttpClient client = _app.CreateClient();
 

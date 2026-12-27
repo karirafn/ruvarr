@@ -57,8 +57,6 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
             new SonarrEpisode(301, SonarrSeriesId, 101, 1, 1, true, true, 1001,
                 new SonarrEpisodeFile(1001, "RUV", new SonarrMediaInfo("23:45", "1920x1080"))),
         });
-        _sonarr.GetMediaManagementConfigAsync(Arg.Any<CancellationToken>())
-            .Returns(new Result<SonarrMediaManagementConfig>(new SonarrMediaManagementConfig("/recycle")));
         _streamInspector.ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(1428);
         _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns(StreamFormat.FromVariant((1920, 1080), "avc1.640028"));
@@ -166,7 +164,7 @@ public sealed class LibraryCheckServiceTests : IAsyncDisposable
         LibraryReplaceOutcome outcome = await _sut.ReplaceAsync(["ep1"], TestContext.Current.CancellationToken);
 
         // Assert
-        outcome.ShouldBeOfType<LibraryReplaceOutcome.Queued>().Rows.Count.ShouldBe(1);
+        outcome.Rows.Count.ShouldBe(1);
         _sut.Current.Rows.ShouldBeEmpty();
     }
 

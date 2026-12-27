@@ -27,7 +27,6 @@ public sealed class LibraryReplacerTests
     public LibraryReplacerTests()
     {
         _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
-        GivenRecycleBin("/data/recycle");
         _sonarr.GetEpisodesAsync(SonarrSeriesId, Arg.Any<CancellationToken>())
             .Returns(new[] { InSonarr(fileId: 1001, runTime: "23:45") });
     }
@@ -35,10 +34,6 @@ public sealed class LibraryReplacerTests
     private RuvarrDbContext CreateDbContext() => new(
         new DbContextOptionsBuilder<RuvarrDbContext>().UseInMemoryDatabase(_databaseName).Options,
         _serviceProvider);
-
-    private void GivenRecycleBin(string? folder) =>
-        _sonarr.GetMediaManagementConfigAsync(Arg.Any<CancellationToken>())
-            .Returns(new Result<SonarrMediaManagementConfig>(new SonarrMediaManagementConfig(folder)));
 
     private static SonarrEpisode InSonarr(int fileId, string runTime) => new(
         Id: 301, SeriesId: SonarrSeriesId, TvdbId: 101, SeasonNumber: 1, EpisodeNumber: 1,
@@ -86,60 +81,15 @@ public sealed class LibraryReplacerTests
         LibraryReplaceOutcome outcome = await ReplaceAsync(Row(repairsMissingPicture));
 
         // Assert
-        outcome.ShouldBeOfType<LibraryReplaceOutcome.Queued>().ShouldSatisfyAllConditions(
-            q => q.Rows.ShouldHaveSingleItem().EpisodeRuvId.ShouldBe("ep1"),
-            q => q.SkippedCount.ShouldBe(0));
+        outcome.ShouldSatisfyAllConditions(
+            o => o.Rows.ShouldHaveSingleItem().EpisodeRuvId.ShouldBe("ep1"),
+            o => o.ChangedCount.ShouldBe(0),
+            o => o.UnreadableCount.ShouldBe(0));
         DownloadQueueItem item = (await ReadItemsAsync()).ShouldHaveSingleItem();
         item.ShouldSatisfyAllConditions(
             () => item.Status.ShouldBe(DownloadQueueStatus.Pending),
             () => item.IsRepair.ShouldBeTrue(),
             () => item.ImportUntrimmed.ShouldBe(repairsMissingPicture));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task RecycleBinNotSetWhenConfirming_QueuesNothing(string? folder)
-    {
-        // Arrange
-        await SeedEpisodeAsync();
-        GivenRecycleBin(folder);
-
-        // Act
-        LibraryReplaceOutcome outcome = await ReplaceAsync(Row());
-
-        // Assert
-        outcome.ShouldBeOfType<LibraryReplaceOutcome.RecycleBinOff>();
-        (await ReadItemsAsync()).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task RecycleBinUnreadableWhenConfirming_QueuesNothing()
-    {
-        // Arrange
-        await SeedEpisodeAsync();
-        _sonarr.GetMediaManagementConfigAsync(Arg.Any<CancellationToken>())
-            .Returns(new Result<SonarrMediaManagementConfig>(SonarrErrors.Unreachable));
-
-        // Act
-        LibraryReplaceOutcome outcome = await ReplaceAsync(Row());
-
-        // Assert
-        outcome.ShouldBeOfType<LibraryReplaceOutcome.RecycleBinUnreadable>();
-        (await ReadItemsAsync()).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Confirming_ReadsTheRecycleBinSettingAgain()
-    {
-        // Arrange
-        await SeedEpisodeAsync();
-
-        // Act
-        await ReplaceAsync(Row());
-
-        // Assert
-        await _sonarr.Received(1).GetMediaManagementConfigAsync(Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -155,9 +105,10 @@ public sealed class LibraryReplacerTests
         LibraryReplaceOutcome outcome = await ReplaceAsync(Row());
 
         // Assert
-        outcome.ShouldBeOfType<LibraryReplaceOutcome.Queued>().ShouldSatisfyAllConditions(
-            q => q.Rows.ShouldBeEmpty(),
-            q => q.SkippedCount.ShouldBe(1));
+        outcome.ShouldSatisfyAllConditions(
+            o => o.Rows.ShouldBeEmpty(),
+            o => o.ChangedCount.ShouldBe(1),
+            o => o.UnreadableCount.ShouldBe(0));
         (await ReadItemsAsync()).ShouldBeEmpty();
     }
 
@@ -171,7 +122,26 @@ public sealed class LibraryReplacerTests
         LibraryReplaceOutcome outcome = await ReplaceAsync(Row());
 
         // Assert
-        outcome.ShouldBeOfType<LibraryReplaceOutcome.Queued>().SkippedCount.ShouldBe(1);
+        outcome.ChangedCount.ShouldBe(1);
         (await ReadItemsAsync()).ShouldHaveSingleItem().IsRepair.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SeriesWhoseEpisodesCantBeRead_IsCountedApartFromChangedRows()
+    {
+        // Arrange
+        await SeedEpisodeAsync();
+        _sonarr.GetEpisodesAsync(SonarrSeriesId, Arg.Any<CancellationToken>())
+            .Returns(new Result<IReadOnlyList<SonarrEpisode>>(SonarrErrors.Unreachable));
+
+        // Act
+        LibraryReplaceOutcome outcome = await ReplaceAsync(Row());
+
+        // Assert
+        outcome.ShouldSatisfyAllConditions(
+            o => o.Rows.ShouldBeEmpty(),
+            o => o.ChangedCount.ShouldBe(0),
+            o => o.UnreadableCount.ShouldBe(1));
+        (await ReadItemsAsync()).ShouldBeEmpty();
     }
 }

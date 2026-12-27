@@ -64,7 +64,6 @@ public sealed class LibraryCheckPageTests : BunitContext
         });
         _sonarr.GetEpisodesAsync(41, Arg.Any<CancellationToken>()).Returns(new[] { InSonarr(41, 101, 1), InSonarr(41, 102, 2) });
         _sonarr.GetEpisodesAsync(42, Arg.Any<CancellationToken>()).Returns(new[] { InSonarr(42, 201, 1) });
-        GivenRecycleBin("/recycle");
         _streamInspector.ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(1428);
         _streamInspector.ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns(StreamFormat.FromVariant((1920, 1080), "avc1.640028"));
@@ -86,10 +85,6 @@ public sealed class LibraryCheckPageTests : BunitContext
     private static SonarrEpisode InSonarr(int seriesId, int tvdbId, int number) => new(
         300 + tvdbId, seriesId, tvdbId, 1, number, true, true, 1000 + tvdbId,
         new SonarrEpisodeFile(1000 + tvdbId, "RUV", new SonarrMediaInfo("23:45", "1920x1080")));
-
-    private void GivenRecycleBin(string? folder) =>
-        _sonarr.GetMediaManagementConfigAsync(Arg.Any<CancellationToken>())
-            .Returns(new Result<SonarrMediaManagementConfig>(new SonarrMediaManagementConfig(folder)));
 
     // Two episodes of Eplabær and one of Töfratú, each with a 2 s start cut.
     private async Task GivenAFinishedCheckAsync()
@@ -193,60 +188,6 @@ public sealed class LibraryCheckPageTests : BunitContext
     }
 
     [Fact]
-    public async Task RecycleBinOff_DisablesTheConfirmButtonAndSaysWhy()
-    {
-        // Arrange
-        await GivenAFinishedCheckAsync();
-        GivenRecycleBin("");
-
-        // Act
-        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-        {
-            Confirm(cut).HasAttribute("disabled").ShouldBeTrue();
-            cut.Find(".library-check__warn").TextContent.ShouldContain("Turn on Sonarr's recycle bin first.");
-        });
-    }
-
-    [Fact]
-    public async Task RecycleBinUnreadable_DisablesTheConfirmButtonAndSaysWhy()
-    {
-        // Arrange
-        await GivenAFinishedCheckAsync();
-        _sonarr.GetMediaManagementConfigAsync(Arg.Any<CancellationToken>())
-            .Returns(new Result<SonarrMediaManagementConfig>(SonarrErrors.Unreachable));
-
-        // Act
-        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-        {
-            Confirm(cut).HasAttribute("disabled").ShouldBeTrue();
-            cut.Find(".library-check__warn").TextContent.ShouldContain("Can't read Sonarr's recycle bin setting.");
-        });
-    }
-
-    [Fact]
-    public async Task RecycleBinTurnedOffBeforeConfirming_QueuesNothingAndSaysWhy()
-    {
-        // Arrange
-        await GivenAFinishedCheckAsync();
-        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
-        await cut.WaitForAssertionAsync(() => Confirm(cut).HasAttribute("disabled").ShouldBeFalse());
-        GivenRecycleBin(null);
-
-        // Act
-        await Confirm(cut).ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-
-        // Assert
-        cut.Find(".library-check__warn").TextContent.ShouldContain("Turn on Sonarr's recycle bin first.");
-        _checks.Current.Rows.Count.ShouldBe(3);
-    }
-
-    [Fact]
     public async Task Confirming_QueuesTheTickedEpisodesAndSaysHowMany()
     {
         // Arrange
@@ -260,6 +201,43 @@ public sealed class LibraryCheckPageTests : BunitContext
         // Assert
         cut.Find(".library-check__outcome").TextContent.ShouldBe("Queued 3 episodes.");
         _checks.Current.Rows.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Confirming_ExplainsWhatSonarrDoesWithTheOldFilesAndShowsNoWarning()
+    {
+        // Arrange
+        await GivenAFinishedCheckAsync();
+
+        // Act
+        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            Confirm(cut).HasAttribute("disabled").ShouldBeFalse();
+            cut.Find(".library-check__confirm-row p").TextContent.ShouldBe(
+                "3 of 3 selected. Each one is downloaded again, trimmed and imported by Sonarr. Sonarr deletes the old files, or moves them to its recycle bin if one is set.");
+            cut.FindAll("[role=alert]").ShouldBeEmpty();
+        });
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0, "Queued 1 episode.")]
+    [InlineData(0, 0, 3, "Queued 0 episodes. 3 skipped because Sonarr couldn't be reached.")]
+    [InlineData(0, 2, 0, "Queued 0 episodes. 2 skipped because the file or its downloads changed. Check again to see them.")]
+    [InlineData(1, 2, 3, "Queued 1 episode. 2 skipped because the file or its downloads changed. Check again to see them. 3 skipped because Sonarr couldn't be reached.")]
+    public void OutcomeText_NamesEachKindOfSkip(int queued, int changed, int unreadable, string expected)
+    {
+        // Arrange
+        LibraryCheckRow row = new("ep1", 1, "Eplabær", "S01E01", "Episode 1", 2.0, 3.0, false, null, 42, [301], EpisodeFileId: 1001, LibrarySeconds: 1425);
+        List<LibraryCheckRow> rows = [.. Enumerable.Repeat(row, queued)];
+
+        // Act
+        string text = LibraryCheckPage.OutcomeText(new LibraryReplaceOutcome(rows, changed, unreadable));
+
+        // Assert
+        text.ShouldBe(expected);
     }
 
     [Fact]
