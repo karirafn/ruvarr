@@ -253,6 +253,14 @@
         font-weight: 800;
         font-size: var(--text-lg);
         letter-spacing: -0.01em;
+        color: inherit;
+        text-decoration: none;
+        display: block;
+    }
+
+    .nav__brand:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 1px;
     }
 
     .nav__brand span {
@@ -1697,6 +1705,12 @@
             font-weight: 800;
             color: var(--color-text);
             letter-spacing: -0.01em;
+            text-decoration: none;
+        }
+
+        .mobile-topbar__title:focus-visible {
+            outline: 2px solid var(--color-accent);
+            outline-offset: 1px;
         }
 
         .hamburger-button {

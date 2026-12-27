@@ -47,6 +47,16 @@ public sealed class NavDrawerTests : BunitContext
     }
 
     [Fact]
+    public void TopBarTitleLinksToDashboard()
+    {
+        // Act
+        IRenderedComponent<NavDrawer> cut = Render<NavDrawer>();
+
+        // Assert
+        cut.Find("a.mobile-topbar__title").GetAttribute("href").ShouldBe("/");
+    }
+
+    [Fact]
     public void RendersMainNav()
     {
         // Act

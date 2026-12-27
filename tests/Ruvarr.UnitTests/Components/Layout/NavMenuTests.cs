@@ -25,4 +25,14 @@ public sealed class NavMenuTests : BunitContext
         cut.Find("a[href='/programs']").GetAttribute("aria-current").ShouldBe("page");
         cut.Find("a[href='/']").HasAttribute("aria-current").ShouldBeFalse();
     }
+
+    [Fact]
+    public void BrandWordmarkLinksToDashboard()
+    {
+        // Act
+        IRenderedComponent<NavMenu> cut = Render<NavMenu>();
+
+        // Assert
+        cut.Find("a.nav__brand").GetAttribute("href").ShouldBe("/");
+    }
 }
