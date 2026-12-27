@@ -1,5 +1,6 @@
 using Ruvarr.Abstractions;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.Testing.Time;
 
 using Shouldly;
 
@@ -33,6 +34,104 @@ public sealed class BatchTracking
 
         // Assert
         sut.BatchStartedAt.ShouldBe(firstBatchStart);
+    }
+
+    private static readonly DateTimeOffset Start = new(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Enqueue_WhenOnlyPriorityProgramQueued_SetsBatchStartedAtToNow()
+    {
+        // Arrange
+        ManualTimeProvider time = new(Start);
+        ProgramRefreshNotifier sut = new(time);
+        sut.PriorityEnqueue(1, "Program A");
+        time.Advance(TimeSpan.FromSeconds(5));
+
+        // Act
+        sut.Enqueue(2, "Program B");
+
+        // Assert
+        sut.BatchStartedAt.ShouldBe(Start.AddSeconds(5));
+    }
+
+    [Fact]
+    public void Enqueue_WhenPriorityProgramProcessing_SetsBatchStartedAtToNow()
+    {
+        // Arrange
+        ManualTimeProvider time = new(Start);
+        ProgramRefreshNotifier sut = new(time);
+        sut.PriorityEnqueue(1, "Program A");
+        sut.MarkProcessing(1);
+        time.Advance(TimeSpan.FromSeconds(5));
+
+        // Act
+        sut.Enqueue(2, "Program B");
+
+        // Assert
+        sut.BatchStartedAt.ShouldBe(Start.AddSeconds(5));
+    }
+
+    [Fact]
+    public void Enqueue_AfterAPriorityProgramCompletedWithoutABatch_StartsBatchWithZeroCompleted()
+    {
+        // Arrange
+        ProgramRefreshNotifier sut = new(new ManualTimeProvider(Start));
+        sut.PriorityEnqueue(1, "Program A");
+        sut.PriorityEnqueue(2, "Program B");
+        sut.MarkComplete(1);
+
+        // Act
+        sut.Enqueue(3, "Program C");
+
+        // Assert
+        sut.BatchStartedAt.ShouldBe(Start);
+        sut.CompletedCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Enqueue_WhenBatchRunning_KeepsBatchStartedAtAndCompletedCount()
+    {
+        // Arrange
+        ManualTimeProvider time = new(Start);
+        ProgramRefreshNotifier sut = new(time);
+        sut.Enqueue(1, "Program A");
+        sut.Enqueue(2, "Program B");
+        sut.MarkComplete(1);
+        time.Advance(TimeSpan.FromSeconds(5));
+
+        // Act
+        sut.Enqueue(3, "Program C");
+
+        // Assert
+        sut.BatchStartedAt.ShouldBe(Start);
+        sut.CompletedCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Enqueue_WhenProgramAlreadyQueuedByPriority_DoesNotStartBatch()
+    {
+        // Arrange
+        ProgramRefreshNotifier sut = new(new ManualTimeProvider(Start));
+        sut.PriorityEnqueue(1, "Program A");
+
+        // Act
+        sut.Enqueue(1, "Program A");
+
+        // Assert
+        sut.BatchStartedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void PriorityEnqueue_OnEmptyQueue_DoesNotStartBatch()
+    {
+        // Arrange
+        ProgramRefreshNotifier sut = new(new ManualTimeProvider(Start));
+
+        // Act
+        sut.PriorityEnqueue(1, "Program A");
+
+        // Assert
+        sut.BatchStartedAt.ShouldBeNull();
     }
 
     [Fact]

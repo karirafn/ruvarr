@@ -82,11 +82,12 @@ public sealed class ProgramRefreshNotifier : QueueNotifier<ProgramRefreshQueueIt
     {
         lock (_batchLock)
         {
-            bool wasEmpty = Items.Count == 0 && _completedCount == 0;
-            base.Enqueue(ruvId, programName);
-            if (wasEmpty && Items.Count > 0)
+            // Priority programs can already be queued without a batch, so only a running
+            // batch keeps this one from starting; programs finished before it are not counted.
+            if (TryEnqueue(ruvId, programName) && _batchStartedAt is null)
             {
                 _batchStartedAt = _timeProvider.GetUtcNow();
+                _completedCount = 0;
             }
         }
     }

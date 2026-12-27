@@ -11,17 +11,20 @@ public abstract class QueueNotifier<TItem> where TItem : notnull, IQueueItemSumm
     private readonly LinkedList<int> _order = new();
     private readonly HashSet<int> _read = [];
 
-    public void Enqueue(int ruvId, string programName)
+    public void Enqueue(int ruvId, string programName) => TryEnqueue(ruvId, programName);
+
+    protected bool TryEnqueue(int ruvId, string programName)
     {
         lock (_lock)
         {
-            if (_items.TryGetValue(ruvId, out _))
+            if (_items.ContainsKey(ruvId))
             {
-                return;
+                return false;
             }
 
             LinkedListNode<int> node = _order.AddLast(ruvId);
             _items[ruvId] = new QueueEntry(CreatePending(ruvId, programName), node, false, false);
+            return true;
         }
     }
 
