@@ -264,6 +264,22 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     }
 
     [Fact]
+    public void SyncQueuedBehindPriorityRefresh_RunningForTwoSeconds_ShowsSyncRunning()
+    {
+        // Arrange
+        _sync.PriorityEnqueue(1, "Program 1");
+        _sut.OnSyncQueueChanged();
+        _h.EnqueueSync(2, 3);
+
+        // Act
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        SyncRunning running = _broadcaster.Changes[^1].Snapshot.Sync.ShouldBeOfType<SyncRunning>();
+        running.TotalCount.ShouldBe(3);
+    }
+
+    [Fact]
     public void SyncUnderTwoSeconds_PublishesNothing()
     {
         // Arrange
