@@ -280,14 +280,18 @@ else
             await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
             {
                 int? percent = change.Snapshot.DownloadPercent;
-                if (percent != _percent)
+                await InvokeAsync(() =>
                 {
-                    await InvokeAsync(() =>
+                    // A queue event can arrive before the monitor sees the movie leave the queue, so the
+                    // run's end reaches the page only through this broadcast.
+                    ProgramRefreshButtonUpdate update = _refreshButtons.Update(RefreshNotifier.Items, Activity.Current.Refreshing);
+                    _refreshButtons.Finish(update.Finished);
+                    if (percent != _percent || update.Changed)
                     {
                         _percent = percent;
                         StateHasChanged();
-                    });
-                }
+                    }
+                });
             }
         }
         catch (OperationCanceledException)

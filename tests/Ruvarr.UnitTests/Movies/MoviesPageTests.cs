@@ -328,6 +328,26 @@ public sealed class MoviesPageTests : BunitContext
     }
 
     [Fact]
+    public async Task TheSpinnerClears_WhenTheMonitorReportsTheRunEnded_AfterTheQueueEventWasReadEarly()
+    {
+        // Arrange
+        GivenMovies(Movie(ruvId: 7));
+        await _h.SeedProgramAsync(7, "Stone-fjölskyldan", matched: false, "a");
+        await _h.RefreshAsync(7);
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        // The queue event reaches the page before the monitor has seen the movie leave the queue.
+        _h.Broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+        await cut.WaitForAssertionAsync(() => Row(cut).QuerySelector("[aria-label='Refreshing']").ShouldNotBeNull(), TimeSpan.FromSeconds(10));
+
+        // Act
+        _h.CompleteSync(7);
+        _h.Time.Advance(ActivityMonitor.ThrottleInterval);
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => Row(cut).QuerySelector("button[aria-label='Refresh']").ShouldNotBeNull(), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task OpenedWhileTheMovieIsInTheRefreshRunButNotQueued_FirstRenderWithDataShowsTheSpinner()
     {
         // Arrange
