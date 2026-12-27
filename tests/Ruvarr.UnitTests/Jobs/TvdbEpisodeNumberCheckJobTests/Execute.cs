@@ -5,11 +5,13 @@ using NSubstitute;
 
 using Quartz;
 
+using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Infrastructure.Tvdb.Models;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
+using Ruvarr.Testing.Logging;
 using Ruvarr.TvdbEpisodeLookup.Jobs;
 
 using Shouldly;
@@ -36,8 +38,11 @@ public sealed class Execute
             .Options,
         _serviceProvider);
 
-    private TvdbEpisodeNumberCheckJob CreateJob(RuvarrDbContext dbContext) => new(
-        NullLogger<TvdbEpisodeNumberCheckJob>.Instance,
+    private TvdbEpisodeNumberCheckJob CreateJob(RuvarrDbContext dbContext) =>
+        CreateJob(dbContext, NullLogger<TvdbEpisodeNumberCheckJob>.Instance);
+
+    private TvdbEpisodeNumberCheckJob CreateJob(RuvarrDbContext dbContext, ILogger<TvdbEpisodeNumberCheckJob> logger) => new(
+        logger,
         dbContext,
         _tvdb,
         _settingsStore);
@@ -276,7 +281,6 @@ public sealed class Execute
     {
         using RuvarrDbContext dbContext = CreateDbContext();
         await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, "Þáttur 3 af 3");
-        ReturnsShortSeason(hasIsl: true);
         _tvdb.GetSeriesAsync(42, Arg.Any<CancellationToken>()).Returns(SeriesWith(
             42, TvdbEpisode(100, 1, 3, hasIsl: true), TvdbEpisode(101, 1, 1), TvdbEpisode(102, 1, 2)));
 
@@ -308,5 +312,37 @@ public sealed class Execute
         await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
 
         (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task LogsWarningWithEpisodePreviousLabelAndNewestDownloadStatusWhenUnmatching()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        DownloadQueueItem download = DownloadQueueItem.Create(program.Episodes.Single());
+        download.MarkDownloaded();
+        dbContext.Set<DownloadQueueItem>().Add(download);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        ReturnsShortSeason(hasIsl: false);
+        RecordingLogger<TvdbEpisodeNumberCheckJob> logger = new();
+
+        await CreateJob(dbContext, logger).Execute(_context, TestContext.Current.CancellationToken);
+
+        logger.Entries.ShouldContain((LogLevel.Warning,
+            "TVDB episode number check unmatched RÚV episode Series - Þáttur 3 af 10 from S01E03; download status: Complete"));
+    }
+
+    [Fact]
+    public async Task LogsNoneAsDownloadStatusWhenUnmatchedEpisodeHasNoDownload()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: false);
+        RecordingLogger<TvdbEpisodeNumberCheckJob> logger = new();
+
+        await CreateJob(dbContext, logger).Execute(_context, TestContext.Current.CancellationToken);
+
+        logger.Entries.ShouldContain(e =>
+            e.Level == LogLevel.Warning && e.Message.Contains("download status: None"));
     }
 }
