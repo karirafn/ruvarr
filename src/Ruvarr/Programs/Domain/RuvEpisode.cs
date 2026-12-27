@@ -242,6 +242,11 @@ internal sealed partial class RuvEpisode
 
     public void Unmatch()
     {
+        if (_tvdbEpisodes.Count > 0)
+        {
+            _domainEvents.Add(new EpisodeUnmatchedEvent(this));
+        }
+
         _tvdbEpisodes.Clear();
         Matched = null;
         MatchOrigin = null;

@@ -60,6 +60,7 @@ public sealed class SubscribesBeforeFirstLoad : BunitContext
         typeof(EpisodeMatchedEvent),
         typeof(EpisodeSonarrStatusChangedEvent),
         typeof(EpisodeNumbersChangedEvent),
+        typeof(EpisodeUnmatchedEvent),
         typeof(MovieRadarrStatusChangedEvent),
         typeof(ProgramMatchedTvdbEvent),
         typeof(ProgramMatchedTmdbEvent),
