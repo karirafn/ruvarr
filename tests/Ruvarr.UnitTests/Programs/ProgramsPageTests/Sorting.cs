@@ -21,6 +21,7 @@ namespace Ruvarr.UnitTests.Programs.ProgramsPageTests;
 
 public sealed class Sorting : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
     private readonly IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> _programsHandler =
         Substitute.For<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
 
@@ -30,6 +31,7 @@ public sealed class Sorting : BunitContext
     public Sorting()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(new DomainEventBroadcaster());
         Services.AddSingleton(_filterState);
         Services.AddTransient(_ => _programsHandler);
@@ -273,5 +275,11 @@ public sealed class Sorting : BunitContext
         // Assert
         _filterState.ScrollPositionY.ShouldBe(0);
         JSInterop.Invocations["setScrollY"].ShouldContain(i => i.Arguments.Count == 1 && Equals(i.Arguments[0], 0));
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

@@ -45,7 +45,7 @@ else if (_program is null)
 else
 {
     <ProgramHeader Program="_program"
-                   RefreshStatus="GetRefreshStatus(_program.ProgramRuvId)"
+                   RefreshStatus="_refreshButton.StatusOf(_program.ProgramRuvId)"
                    IsRadarrConfigured="SettingsStore.Current.IsRadarrConfigured"
                    DownloadPercent="_percent"
                    Episodes="_episodes"
@@ -98,8 +98,7 @@ else
     }
     private readonly HashSet<string> _downloading = [], _failed = [];
     private int? _percent;
-    private readonly HashSet<int> _pendingRefresh = [];
-    private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
+    private readonly ProgramRefreshButtonState _refreshButton = new();
     private readonly CancellationTokenSource _cts = new();
 
     private MatchProgramDialog? _matchProgramDialog;
@@ -110,19 +109,11 @@ else
     private readonly ReloadThrottle _programReload = new();
     private readonly ReloadThrottle _downloadReload = new();
 
-    private ProgramRefreshStatus? GetRefreshStatus(int ruvId)
-    {
-        if (_refreshQueue.TryGetValue(ruvId, out ProgramRefreshStatus status) && status == ProgramRefreshStatus.Processing)
-        {
-            return ProgramRefreshStatus.Processing;
-        }
-
-        return _refreshQueue.ContainsKey(ruvId) || _pendingRefresh.Contains(ruvId) ? ProgramRefreshStatus.Pending : null;
-    }
-
     protected override async Task OnInitializedAsync()
     {
-        _percent = Activity.Current.DownloadPercent;
+        ActivitySnapshot activity = Activity.Current;
+        _percent = activity.DownloadPercent;
+        _refreshButton.Update(RefreshNotifier.Items, activity.Refreshing);
         _ = WatchActivityAsync();
         _ = WatchDownloadEventsAsync();
         _ = WatchRefreshQueueAsync();
@@ -154,6 +145,8 @@ else
                 _percent = percent;
                 await InvokeAsync(StateHasChanged);
             }
+
+            await InvokeAsync(UpdateRefreshButtonAsync);
         }
     }
 
@@ -185,12 +178,51 @@ else
     {
         await foreach (QueueChangedEvent<ProgramRefreshQueueItemSummary> _ in Broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(_cts.Token))
         {
-            _refreshQueue = RefreshNotifier.Items.ToDictionary(x => x.RuvId, x => x.Status);
-            foreach (int ruvId in _pendingRefresh.Where(id => _refreshQueue.ContainsKey(id)).ToList())
-            {
-                _pendingRefresh.Remove(ruvId);
-            }
-            await InvokeAsync(StateHasChanged);
+            await InvokeAsync(UpdateRefreshButtonAsync);
+        }
+    }
+
+    // Reads the monitor's current state rather than waiting for its throttled broadcast, so the
+    // refresh button does not show between the program leaving the RÚV sync queue and the next
+    // broadcast. The page reloads before a finished refresh releases the button.
+    private async Task UpdateRefreshButtonAsync()
+    {
+        (bool changed, IReadOnlyList<int> finished) = _refreshButton.Update(RefreshNotifier.Items, Activity.Current.Refreshing);
+        if (changed)
+        {
+            StateHasChanged();
+        }
+
+        if (finished.Count == 0)
+        {
+            return;
+        }
+
+        if (finished.Contains(RuvId))
+        {
+            await ReloadAfterRefreshAsync();
+        }
+
+        _refreshButton.Finish(finished);
+        StateHasChanged();
+    }
+
+    private async Task ReloadAfterRefreshAsync()
+    {
+        try
+        {
+            await ReloadProgramDetailsAsync();
+            await LoadEpisodesAsync();
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // A failed reload keeps the current data on screen; the refresh itself is done.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Logger.LogWarning(ex, "Reloading program {RuvId} after its refresh failed", RuvId);
         }
     }
 
@@ -243,6 +275,7 @@ else
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         _program = await scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramQuery, ProgramSummary?>>()
             .Handle(new GetProgramQuery(RuvId), _cts.Token);
+        _notFound = _program is null;
         await InvokeAsync(StateHasChanged);
     }
 
@@ -302,7 +335,7 @@ else
 
     private async Task RefreshProgram(int ruvId)
     {
-        _pendingRefresh.Add(ruvId);
+        _refreshButton.Request(ruvId);
         await RequestRefreshAsync(ruvId);
     }
 
@@ -349,7 +382,7 @@ else
     private async Task OnSeasonsSavedAsync()
     {
         // The save already requested the refresh; this only shows it as pending until the queue reports it.
-        _pendingRefresh.Add(RuvId);
+        _refreshButton.Request(RuvId);
         await ReloadProgramDetailsAsync();
     }
 

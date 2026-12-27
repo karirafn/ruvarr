@@ -13,6 +13,7 @@
 @using Ruvarr.Extensions
 @using Ruvarr.Movies.Filters
 @using Ruvarr.Movies.Queries.GetMovies
+@using Ruvarr.Programs
 @using Ruvarr.Programs.Components
 @using Ruvarr.ProgramRefreshQueue.Notifiers
 @using Ruvarr.Programs.Commands.RefreshProgram
@@ -191,13 +192,14 @@ else
                                             <BrandIcon Type="BrandIconType.Ruv" Class="icon" />
                                         </span>
                                     }
-                                    @if (_refreshQueue.TryGetValue(movie.ProgramRuvId, out ProgramRefreshStatus refreshStatus) && refreshStatus == ProgramRefreshStatus.Processing)
+                                    @{ ProgramRefreshStatus? refreshStatus = _refreshButtons.StatusOf(movie.ProgramRuvId); }
+                                    @if (refreshStatus == ProgramRefreshStatus.Processing)
                                     {
                                         <span class="icon-button" title="Refreshing">
                                             <Icon Type="IconType.Spinner" Class="icon icon--spinning" AriaLabel="Refreshing" />
                                         </span>
                                     }
-                                    else if (_refreshQueue.ContainsKey(movie.ProgramRuvId) || _pendingRefresh.Contains(movie.ProgramRuvId))
+                                    else if (refreshStatus == ProgramRefreshStatus.Pending)
                                     {
                                         <span class="icon-button" title="Queued for refresh">
                                             <Icon Type="IconType.Clock" Class="icon" AriaLabel="Pending" />
@@ -234,13 +236,14 @@ else
     private int? _percent;
     private bool _moreFiltersOpen;
     private List<string> _channels = [];
-    private readonly HashSet<int> _pendingRefresh = [];
-    private Dictionary<int, ProgramRefreshStatus> _refreshQueue = [];
+    private readonly ProgramRefreshButtonState _refreshButtons = new();
 
     protected override Task OnInitializedAsync()
     {
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
-        _percent = Activity.Current.DownloadPercent;
+        ActivitySnapshot activity = Activity.Current;
+        _percent = activity.DownloadPercent;
+        _refreshButtons.Update(RefreshNotifier.Items, activity.Refreshing);
         // Every subscription is made before the first load starts, so an event published right after it is not missed.
         _ = WatchActivityAsync();
         _ = WatchRefreshQueueAsync();
@@ -299,13 +302,12 @@ else
         {
             await foreach (QueueChangedEvent<ProgramRefreshQueueItemSummary> _ in Broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(_cts.Token))
             {
-                _refreshQueue = RefreshNotifier.Items.ToDictionary(x => x.RuvId, x => x.Status);
-                foreach (int ruvId in _pendingRefresh.Where(id => _refreshQueue.ContainsKey(id)).ToList())
+                // A movie has no TVDB step, so nothing to reload once it leaves the refresh run.
+                await InvokeAsync(() =>
                 {
-                    _pendingRefresh.Remove(ruvId);
-                }
-
-                await InvokeAsync(StateHasChanged);
+                    _refreshButtons.Finish(_refreshButtons.Update(RefreshNotifier.Items, Activity.Current.Refreshing).Finished);
+                    StateHasChanged();
+                });
             }
         }
         catch (OperationCanceledException)
@@ -317,7 +319,7 @@ else
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
     private async Task RefreshProgram(int ruvId)
     {
-        _pendingRefresh.Add(ruvId);
+        _refreshButtons.Request(ruvId);
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
         await scope.ServiceProvider
             .GetRequiredService<IRequestHandler<RefreshProgramCommand>>()

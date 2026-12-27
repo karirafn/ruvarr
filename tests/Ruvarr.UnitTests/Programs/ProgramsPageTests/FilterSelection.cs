@@ -20,6 +20,7 @@ namespace Ruvarr.UnitTests.Programs.ProgramsPageTests;
 
 public sealed class FilterSelection : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
     private readonly IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> _programsHandler =
         Substitute.For<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
 
@@ -28,6 +29,7 @@ public sealed class FilterSelection : BunitContext
     public FilterSelection()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(_activity.Monitor);
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(Arg.Any<CancellationToken>())
             .Returns(AsyncEnumerable.Empty<QueueChangedEvent<ProgramRefreshQueueItemSummary>>());
@@ -65,5 +67,11 @@ public sealed class FilterSelection : BunitContext
             _filterState.FilterMonitored.ShouldBe(MonitoredFilter.NotMonitored);
             cut.Find("select[aria-label='Monitored filter']").ParentElement!.ClassList.ShouldContain("filter-chip--active");
         });
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }

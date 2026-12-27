@@ -110,6 +110,8 @@ public sealed class BrandIconLinks : BunitContext
     [Fact]
     public async Task ProgramsListRendersRuvIconLink()
     {
+        await using Ruvarr.UnitTests.Activity.ActivityHarness activity = new();
+        Services.AddSingleton(activity.Monitor);
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster
             .Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(Arg.Any<CancellationToken>())

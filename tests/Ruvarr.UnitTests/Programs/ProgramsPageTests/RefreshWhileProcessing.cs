@@ -3,11 +3,15 @@ using Bunit;
 using NSubstitute;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Activity;
 using Ruvarr.Contracts;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Commands.RefreshProgram;
 using Ruvarr.Programs.Filters;
 using Ruvarr.Programs.Queries.GetPrograms;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
+using Ruvarr.Testing.Logging;
+using Ruvarr.UnitTests.Activity;
 
 using Shouldly;
 
@@ -17,20 +21,29 @@ namespace Ruvarr.UnitTests.Programs.ProgramsPageTests;
 
 public sealed class RefreshWhileProcessing : BunitContext
 {
+    private readonly Ruvarr.UnitTests.Activity.ActivityHarness _activity = new();
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
     private const int ProgramRuvId = 42;
+    private const int OtherRuvId = 43;
     private const string ProgramName = "Kastljós";
 
     private readonly ProgramRefreshNotifier _refreshNotifier;
-    private readonly IDomainEventBroadcaster _broadcaster;
+    private readonly ActivityHarness.RecordingBroadcaster _broadcaster;
+
+    private readonly RecordingLogger<ProgramsPage> _logger = new();
+    private List<ProgramSummary> _programs;
+    private bool _loadsFail;
 
     public RefreshWhileProcessing()
     {
-        _refreshNotifier = new ProgramRefreshNotifier(TimeProvider.System);
+        // The page reads the same RÚV sync queue the refresh run follows.
+        _refreshNotifier = _activity.Sync;
         Services.AddSingleton(_refreshNotifier);
+        Services.AddSingleton(_activity.Monitor);
+        Services.AddSingleton<ILogger<ProgramsPage>>(_logger);
 
-        _broadcaster = Substitute.For<IDomainEventBroadcaster>();
-        SetupBroadcasterDefaults();
-        Services.AddSingleton(_broadcaster);
+        _broadcaster = _activity.Broadcaster;
+        Services.AddSingleton<IDomainEventBroadcaster>(_broadcaster);
 
         Services.AddSingleton(new ProgramsFilterState());
 
@@ -56,12 +69,13 @@ public sealed class RefreshWhileProcessing : BunitContext
             ForeignName: null,
             RuvRuntimeMinutes: null,
             TmdbMovieId: null);
+        _programs = [program];
 
         IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> programsHandler =
             Substitute.For<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
         programsHandler
             .Handle(Arg.Any<GetProgramsQuery>(), Arg.Any<CancellationToken>())
-            .Returns(YieldOne(program));
+            .Returns(_ => Load());
         Services.AddTransient(_ => programsHandler);
 
         IRequestHandler<RefreshProgramCommand> refreshHandler =
@@ -132,26 +146,182 @@ public sealed class RefreshWhileProcessing : BunitContext
         cut.FindAll("[aria-label='Pending']").Count.ShouldBe(0);
     }
 
-    private void EmitOneQueueChangedEvent()
+    [Fact]
+    public async Task AfterTheRuvSync_WhileTheTvdbLookupIsQueued_ShowsTheSpinner()
     {
-        _broadcaster
-            .Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(Arg.Any<CancellationToken>())
-            .Returns(YieldOne(new QueueChangedEvent<ProgramRefreshQueueItemSummary>()));
+        // Arrange
+        await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
+        IRenderedComponent<ProgramsPage> cut = RenderPage();
+        await RefreshAsync(ProgramRuvId);
+
+        // Act
+        _refreshNotifier.MarkComplete(ProgramRuvId);
+        _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.FindAll("[aria-label='Refreshing']").ShouldNotBeEmpty(), Timeout);
+        cut.FindAll("button[title='Refresh']").ShouldBeEmpty();
     }
 
-    private void SetupBroadcasterDefaults()
+    [Fact]
+    public async Task OpenedDuringTheTvdbLookup_FirstRenderWithDataShowsTheSpinner()
     {
-        _broadcaster
-            .Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<QueueChangedEvent<ProgramRefreshQueueItemSummary>>());
-        _broadcaster
-            .Subscribe<Ruvarr.Programs.Events.ProgramCreatedEvent>(Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<Ruvarr.Programs.Events.ProgramCreatedEvent>());
+        // Arrange
+        await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
+        await RefreshAsync(ProgramRuvId);
+        _activity.CompleteSync(ProgramRuvId);
+
+        // Act
+        IRenderedComponent<ProgramsPage> cut = Render<ProgramsPage>();
+        await cut.WaitForElementAsync(".list-table");
+
+        // Assert
+        cut.FindAll("[aria-label='Refreshing']").ShouldNotBeEmpty();
+        cut.FindAll("button[title='Refresh']").ShouldBeEmpty();
     }
 
-    private static async IAsyncEnumerable<T> YieldOne<T>(T item)
+    [Fact]
+    public async Task InATvdbQueueOnlyForABackgroundLookup_ShowsTheRefreshButton()
+    {
+        // Arrange
+        _activity.SeriesLookups.Enqueue(ProgramRuvId, ProgramName);
+        _activity.Monitor.OnQueueChanged();
+
+        // Act
+        IRenderedComponent<ProgramsPage> cut = RenderPage();
+
+        // Assert
+        await Task.Delay(100, Xunit.TestContext.Current.CancellationToken);
+        cut.FindAll("button[title='Refresh']").ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task SeveralProgramsRefreshing_EachButtonReturnsWhenItsProgramIsFinished()
+    {
+        // Arrange
+        _programs.Add(_programs[0] with { ProgramRuvId = OtherRuvId, ProgramName = "Landinn" });
+        await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: false, "a");
+        await _activity.SeedProgramAsync(OtherRuvId, "Landinn", matched: false, "b");
+        IRenderedComponent<ProgramsPage> cut = RenderPage();
+        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(OtherRuvId);
+
+        // Act
+        _activity.CompleteSync(ProgramRuvId);
+        _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => RowActions(cut, ProgramRuvId).QuerySelector("button[title='Refresh']").ShouldNotBeNull(), Timeout);
+        RowActions(cut, OtherRuvId).QuerySelector("button[title='Refresh']").ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RefreshFinished_ReloadsTheList_BeforeTheButtonReturns()
+    {
+        // Arrange
+        await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
+        IRenderedComponent<ProgramsPage> cut = RenderPage();
+        await RefreshAsync(ProgramRuvId);
+        _activity.CompleteSync(ProgramRuvId);
+        _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+        await cut.WaitForAssertionAsync(() => cut.FindAll("[aria-label='Refreshing']").ShouldNotBeEmpty(), Timeout);
+        bool buttonBeforeData = false;
+        cut.OnMarkupUpdated += (_, _) =>
+        {
+            string markup = cut.Markup;
+            buttonBeforeData |= markup.Contains("title=\"Refresh\"", StringComparison.Ordinal)
+                && !markup.Contains("Kastljós á TVDB", StringComparison.Ordinal);
+        };
+        _programs = [_programs[0] with { SeriesName = "Kastljós á TVDB" }];
+
+        // Act
+        FinishEpisodeLookup();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.FindAll("button[title='Refresh']").ShouldHaveSingleItem(), Timeout);
+        cut.Find(".list-match").TextContent.ShouldContain("Kastljós á TVDB");
+        buttonBeforeData.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshFinished_WhenTheReloadFails_LogsAWarning_KeepsTheList_AndTheButtonReturns()
+    {
+        // Arrange
+        await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
+        IRenderedComponent<ProgramsPage> cut = RenderPage();
+        await RefreshAsync(ProgramRuvId);
+        _activity.CompleteSync(ProgramRuvId);
+        _loadsFail = true;
+
+        // Act
+        FinishEpisodeLookup();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.FindAll("button[title='Refresh']").ShouldHaveSingleItem(), Timeout);
+        _logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning);
+        cut.Find(".program-link").TextContent.ShouldBe(ProgramName);
+    }
+
+    [Fact]
+    public async Task RefreshEndedWithAFailedStep_TheButtonReturns()
+    {
+        // Arrange
+        await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
+        IRenderedComponent<ProgramsPage> cut = RenderPage();
+        await RefreshAsync(ProgramRuvId);
+        _activity.CompleteSync(ProgramRuvId);
+        _activity.RefreshFailures.Record(ProgramRuvId, RefreshStep.Tvdb);
+
+        // Act
+        FinishEpisodeLookup();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.FindAll("button[title='Refresh']").ShouldHaveSingleItem(), Timeout);
+    }
+
+    private IRenderedComponent<ProgramsPage> RenderPage()
+    {
+        IRenderedComponent<ProgramsPage> cut = Render<ProgramsPage>();
+        cut.WaitForElement(".list-table");
+        return cut;
+    }
+
+    private static AngleSharp.Dom.IElement RowActions(IRenderedComponent<ProgramsPage> cut, int ruvId) =>
+        cut.FindAll(".list-table tbody tr").Single(r => r.QuerySelector($"a[href='/program/{ruvId}']") is not null);
+
+    // The page learns of the run from the monitor's broadcast, on its own event loop.
+    private async Task RefreshAsync(int ruvId)
+    {
+        await _activity.RefreshAsync(ruvId);
+        await Task.Delay(200, Xunit.TestContext.Current.CancellationToken);
+    }
+
+    private void FinishEpisodeLookup()
+    {
+        _activity.CompleteEpisodeLookup(ProgramRuvId);
+        _activity.Time.Advance(ActivityMonitor.ThrottleInterval);
+    }
+
+    private async IAsyncEnumerable<ProgramSummary> Load()
     {
         await Task.Yield();
-        yield return item;
+        if (_loadsFail)
+        {
+            throw new InvalidOperationException("The database is unavailable");
+        }
+
+        foreach (ProgramSummary program in _programs)
+        {
+            yield return program;
+        }
+    }
+
+    private void EmitOneQueueChangedEvent() =>
+        _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore();
+        await _activity.DisposeAsync();
     }
 }
