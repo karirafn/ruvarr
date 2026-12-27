@@ -9,6 +9,7 @@ using Ruvarr.Contracts;
 using Ruvarr.Extensions;
 using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Infrastructure.Tvdb.Models;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.TvdbSeriesLookup.Notifiers;
@@ -22,7 +23,8 @@ internal sealed class TvdbSeriesLookupJob(
     ITvdbClient tvdb,
     TvdbSeriesLookupNotifier lookupQueue,
     IDomainEventBroadcaster broadcaster,
-    ISettingsStore settingsStore) : IJob
+    ISettingsStore settingsStore,
+    ProgramRefreshFailures refreshFailures) : IJob
 {
     private const int MaxDegreeOfParallelism = 3;
 
@@ -104,12 +106,14 @@ internal sealed class TvdbSeriesLookupJob(
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(ex, "HttpClient timeout during TVDB series lookup for RuvId {RuvId}", ruvId);
+            refreshFailures.Record(ruvId, RefreshStep.Tvdb);
         }
 #pragma warning disable CA1031 // Catch all exceptions except OCE to prevent queue items from getting stuck in Processing state
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "Error during TVDB series lookup for RuvId {RuvId}", ruvId);
+            refreshFailures.Record(ruvId, RefreshStep.Tvdb);
         }
         finally
         {

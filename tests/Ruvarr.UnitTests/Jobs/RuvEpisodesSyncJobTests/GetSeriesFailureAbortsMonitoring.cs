@@ -13,6 +13,7 @@ using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
 using Ruvarr.Jobs;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Programs.Events;
@@ -105,7 +106,7 @@ public sealed class GetSeriesFailureAbortsMonitoring
         _syncQueue.Enqueue(RuvProgramId, "Program One");
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvEpisodesSyncJob sut = new(
-            _logger, _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
+            _logger, _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>(), new ProgramRefreshFailures());
         await sut.Execute(_context, cancellationToken);
     }
 

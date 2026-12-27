@@ -12,6 +12,7 @@ using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
 using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Infrastructure.Tvdb.Models;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
@@ -71,7 +72,8 @@ public sealed class MatchRecheck : IDisposable
                 new EpisodeNumberMatchingStrategy(NullLogger<EpisodeNumberMatchingStrategy>.Instance),
                 new PartOneSiblingMatchingStrategy(NullLogger<PartOneSiblingMatchingStrategy>.Instance),
             ],
-            NullLogger<TvdbEpisodeMatcher>.Instance));
+            NullLogger<TvdbEpisodeMatcher>.Instance),
+        new ProgramRefreshFailures());
 
     private void TvdbEpisode(int id, int season, int number, string? islName = null)
     {

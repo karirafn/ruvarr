@@ -23,7 +23,7 @@ internal sealed class ClearManualSeasonsHandler(RuvarrDbContext dbContext) : IRe
 
         program.ClearManualSeasons();
         // Matching falls back to the season parsed from the name, so links are re-checked against it.
-        program.RequestRefresh();
+        program.RequestRefresh(userRequested: true);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return RuvarrResult.Success;

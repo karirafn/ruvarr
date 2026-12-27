@@ -20,7 +20,7 @@ internal sealed class RefreshProgramHandler(RuvarrDbContext dbContext)
             return ProgramErrors.ProgramNotFound;
         }
 
-        program.RequestRefresh();
+        program.RequestRefresh(userRequested: true);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return RuvarrResult.Success;

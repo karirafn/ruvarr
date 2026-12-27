@@ -43,7 +43,7 @@ internal sealed class SetManualSeasonsHandler(
         }
 
         // The re-check unmatches Automatic links outside the set and the strategies re-match within it.
-        program.RequestRefresh();
+        program.RequestRefresh(userRequested: true);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return RuvarrResult.Success;

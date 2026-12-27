@@ -59,4 +59,22 @@ public sealed class Handle
         // Assert
         result.IsSuccess.ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task RequestsARefreshTheUserAskedFor()
+    {
+        // Arrange
+        RecordingRefreshRequestedHandler refreshes = new();
+        refreshes.RegisterWith(_serviceProvider);
+        using RuvarrDbContext dbContext = CreateDbContext();
+        dbContext.Set<RuvProgram>().Add(new RuvProgramBuilder().WithRuvId(1).Build());
+        await dbContext.SaveChangesAsync(CancellationToken.None);
+        refreshes.Events.Clear();
+
+        // Act
+        await CreateHandler(dbContext).Handle(new RefreshProgramCommand(1), CancellationToken.None);
+
+        // Assert
+        refreshes.Events.ShouldHaveSingleItem().UserRequested.ShouldBeTrue();
+    }
 }

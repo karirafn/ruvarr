@@ -13,6 +13,7 @@ using Ruvarr.Infrastructure.Tvdb.Models;
 using Ruvarr.Settings;
 using Ruvarr.TvdbEpisodeLookup.Jobs;
 using Ruvarr.TvdbEpisodeLookup.Notifiers;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Testing.Builders;
 
@@ -47,7 +48,7 @@ public sealed class EarlyReturns
 
     private TvdbEpisodeLookupJob CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<TvdbEpisodeLookupJob>.Instance,
-        dbContext, _tvdb, _sonarr, _notifier, new DomainEventBroadcaster(), _settingsStore, _matcher);
+        dbContext, _tvdb, _sonarr, _notifier, new DomainEventBroadcaster(), _settingsStore, _matcher, new ProgramRefreshFailures());
 
     [Fact]
     public async Task ReturnsWhenQueueIsEmpty()

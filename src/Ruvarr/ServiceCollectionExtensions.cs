@@ -19,6 +19,7 @@ using Ruvarr.Infrastructure.Tmdb;
 using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Jobs;
 using Ruvarr.Jobs.Monitoring;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.RadarrFolderCheck;
 using Ruvarr.RadarrFolderCheck.Jobs;
@@ -47,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDomainEventBroadcaster, DomainEventBroadcaster>();
         services.AddSingleton<JobOutcomeNotifier>();
         services.AddSingleton<ProgramRefreshNotifier>();
+        services.AddSingleton<ProgramRefreshFailures>();
         services.AddSingleton<TvdbSeriesLookupNotifier>();
         services.AddSingleton<TvdbEpisodeLookupNotifier>();
         services.AddMemoryCache(options => options.SizeLimit = 512);

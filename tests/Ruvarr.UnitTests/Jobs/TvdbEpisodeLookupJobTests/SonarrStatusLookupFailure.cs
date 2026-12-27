@@ -8,6 +8,7 @@ using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Infrastructure.Tvdb.Models;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
@@ -59,7 +60,7 @@ public sealed class SonarrStatusLookupFailure
         _notifier.Enqueue(1, program.Name);
 
         TvdbEpisodeLookupJob sut = new(
-            _logger, dbContext, _tvdb, _sonarr, _notifier, new DomainEventBroadcaster(), _settingsStore, _matcher);
+            _logger, dbContext, _tvdb, _sonarr, _notifier, new DomainEventBroadcaster(), _settingsStore, _matcher, new ProgramRefreshFailures());
         await sut.Execute(_context, cancellationToken);
     }
 
