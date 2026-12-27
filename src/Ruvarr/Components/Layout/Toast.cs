@@ -3,6 +3,7 @@ using System.Globalization;
 using Ruvarr.Activity;
 using Ruvarr.Contracts;
 using Ruvarr.Dashboard;
+using Ruvarr.ProgramRefreshQueue;
 
 namespace Ruvarr.Components.Layout;
 
@@ -41,6 +42,7 @@ internal sealed record Toast(
     private const string DownloadsHref = "/downloads";
     private const string DashboardHref = "/";
     private const string LibraryCheckHref = "/library-check";
+    private const string ProgramsHref = "/programs";
 
     public static Toast From(DownloadActivity activity, TimeZoneInfo localZone) => activity switch
     {
@@ -117,6 +119,25 @@ internal sealed record Toast(
             LibraryCheckHref,
             Bar: null,
             Announcement: $"Library check failed. {failed.Reason}"),
+        _ => throw new ArgumentOutOfRangeException(nameof(activity), activity, null),
+    };
+
+    public static Toast From(RefreshActivity activity) => activity switch
+    {
+        RefreshRunningOne running => new Toast(
+            Key: $"{running.RunId.Value}:running",
+            DismissKey: running.RunId.Value,
+            ToastTone.Running,
+            ToastIcon.Sync,
+            Title: $"Refreshing {running.Program.Name}",
+            Meta: running.Step == RefreshStep.Ruv ? "Checking RÚV" : "Checking TVDB",
+            RefreshHref(running.Program),
+            new ToastBar(null, running.Step == RefreshStep.Ruv ? "Checking RÚV" : "Checking TVDB"),
+            Announcement: $"Refreshing {running.Program.Name}"),
+        RefreshRunningSeveral running => Running(running),
+        RefreshDone done => Finished(done.RunId, $"Refreshed {Name(done.Target)}", RefreshMeta(done.Changes), RefreshHref(done.Target)),
+        RefreshGone gone => Finished(gone.RunId, $"Refreshed {gone.Name}", "No longer on RÚV", ProgramsHref),
+        RefreshFailed failed => RefreshFailure(failed),
         _ => throw new ArgumentOutOfRangeException(nameof(activity), activity, null),
     };
 
@@ -208,6 +229,96 @@ internal sealed record Toast(
             new ToastBar(percent, progress),
             Announcement: "Checking library");
     }
+
+    private static Toast Running(RefreshRunningSeveral running)
+    {
+        int percent = running.TotalCount == 0 ? 0 : running.DoneCount * 100 / running.TotalCount;
+        string progress = string.Create(CultureInfo.InvariantCulture, $"{running.DoneCount} of {running.TotalCount} programs");
+        string title = string.Create(CultureInfo.InvariantCulture, $"Refreshing {running.TotalCount} programs");
+
+        return new Toast(
+            Key: $"{running.RunId.Value}:running",
+            DismissKey: running.RunId.Value,
+            ToastTone.Running,
+            ToastIcon.Sync,
+            title,
+            progress,
+            ProgramsHref,
+            new ToastBar(percent, progress),
+            Announcement: title);
+    }
+
+    private static Toast Finished(ActivityRunId runId, string title, string meta, string href) => new(
+        Key: $"{runId.Value}:done",
+        DismissKey: runId.Value,
+        ToastTone.Done,
+        ToastIcon.Done,
+        title,
+        meta,
+        href,
+        new ToastBar(100, "Done"),
+        Announcement: $"{title}. {meta}");
+
+    private static Toast RefreshFailure(RefreshFailed failed)
+    {
+        string title = failed.Target is RefreshOfOne one
+            ? $"Refreshing {one.Name} failed"
+            : string.Create(CultureInfo.InvariantCulture, $"Refreshing {failed.FailedCount} of {failed.Target.ProgramCount} programs failed");
+        string step = failed.FailedSteps switch
+        {
+            { Ruv: true, Tvdb: true } => "The RÚV and TVDB checks failed",
+            { Ruv: true } => "The RÚV check failed",
+            _ => "The TVDB check failed",
+        };
+        string meta = Join([step, .. ChangeCounts(failed.Changes ?? RefreshChanges.None)]);
+
+        return new Toast(
+            Key: $"{failed.RunId.Value}:failed",
+            DismissKey: $"{failed.RunId.Value}:failed",
+            ToastTone.Failed,
+            ToastIcon.Warning,
+            title,
+            meta,
+            RefreshHref(failed.Target),
+            Bar: null,
+            Announcement: $"{title}. {meta}");
+    }
+
+    private static string Name(RefreshTarget target) => target switch
+    {
+        RefreshOfOne one => one.Name,
+        _ => string.Create(CultureInfo.InvariantCulture, $"{target.ProgramCount} programs"),
+    };
+
+    private static string RefreshHref(RefreshTarget target) => target switch
+    {
+        RefreshOfOne one => string.Create(CultureInfo.InvariantCulture, $"/program/{one.RuvId}"),
+        _ => ProgramsHref,
+    };
+
+    // Null changes mean the state before or after could not be read, so nothing can be said about them.
+    private static string RefreshMeta(RefreshChanges? changes)
+    {
+        if (changes is not { } known)
+        {
+            return "Finished";
+        }
+
+        string[] counts = ChangeCounts(known);
+        return counts.Length == 0 ? "No changes" : Join(counts);
+    }
+
+    private static string[] ChangeCounts(RefreshChanges changes) =>
+    [
+        .. new[]
+        {
+            changes.SeriesFound > 0 ? string.Create(CultureInfo.InvariantCulture, $"{changes.SeriesFound} TVDB series found") : null,
+            changes.NewEpisodes > 0 ? Count(changes.NewEpisodes, "new episode", "new episodes") : null,
+            changes.NewMatches > 0 ? Count(changes.NewMatches, "new match", "new matches") : null,
+            changes.MatchesCleared > 0 ? Count(changes.MatchesCleared, "match cleared", "matches cleared") : null,
+            changes.EpisodesRemoved > 0 ? Count(changes.EpisodesRemoved, "episode removed", "episodes removed") : null,
+        }.OfType<string>(),
+    ];
 
     private static Toast Failure(ActivityRunId runId, string title, string detail) => new(
         Key: $"{runId.Value}:failed",
