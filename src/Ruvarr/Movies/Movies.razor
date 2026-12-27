@@ -95,8 +95,8 @@ else
     }
     else
     {
-        <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadAsync" />
-        <AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="LoadCoreAsync" />
+        <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="ReloadAsync" />
+        <AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="ReloadAsync" />
         <div class="list-table-scroll" style="--list-row-height: @(ListRow.Height)px">
             @* Explicit roles keep the table semantics that some browsers drop when the stacked layout sets display: block or grid. *@
             <table class="list-table list-table--movies" role="table">
@@ -111,7 +111,7 @@ else
                 </thead>
                 <tbody role="rowgroup">
                     <Virtualize Items="visible" Context="movie" ItemSize="ListRow.Height" OverscanCount="5">
-                        <tr role="row" @key="movie.ProgramRuvId" class="@(movie.TmdbTitle is not null ? "list-row--matched" : null)">
+                        <tr role="row" @key="movie.ProgramRuvId" data-id="@movie.ProgramRuvId" class="@(movie.TmdbTitle is not null ? "list-row--matched" : null)">
                             <td role="cell" class="list-poster-cell">
                                 @if (movie.ImageUrl is not null)
                                 {
@@ -231,6 +231,7 @@ else
     private MatchProgramDialog? _matchProgramDialog;
     private AddToRadarrDialog? _addToRadarrDialog;
     private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _showLock = new(1, 1);
     private bool _shouldRestoreScroll;
     private bool _dataLoaded;
     private int? _percent;
@@ -255,7 +256,7 @@ else
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadRetryScheduledEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadDismissedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<MovieRadarrStatusChangedEvent>(_cts.Token));
-        _ = LoadCoreAsync();
+        _ = LoadCoreAsync(holdPosition: false);
         return Task.CompletedTask;
     }
 
@@ -348,13 +349,13 @@ else
                 }
 
                 _statusReload.Mark();
-                await LoadCoreAsync();
+                await ReloadAsync();
             },
             Logger,
             _cts.Token);
 
     private Task ReloadOnAsync<TEvent>(IAsyncEnumerable<TEvent> events) where TEvent : class =>
-        events.HandleEachAsync(_ => LoadCoreAsync(), Logger, _cts.Token);
+        events.HandleEachAsync(_ => ReloadAsync(), Logger, _cts.Token);
 
     public async ValueTask DisposeAsync()
     {
@@ -425,10 +426,13 @@ else
     private async Task LoadAsync()
     {
         FilterState.ScrollPositionY = 0;
-        await LoadCoreAsync();
+        await LoadCoreAsync(holdPosition: false);
     }
 
-    private async Task LoadCoreAsync()
+    // A reload the user did not cause through a filter, search or sort keeps the rows on screen where they are.
+    private Task ReloadAsync() => LoadCoreAsync(holdPosition: true);
+
+    private async Task LoadCoreAsync(bool holdPosition)
     {
         GetMoviesQuery query = new(
             FilterState.FilterMatch switch
@@ -457,23 +461,51 @@ else
                 _ => null
             });
 
+        IReadOnlyList<MovieSummary> loaded;
         await using (AsyncServiceScope scope = ScopeFactory.CreateAsyncScope())
         {
-            IReadOnlyList<MovieSummary> loaded = await scope.ServiceProvider
+            loaded = await scope.ServiceProvider
                 .GetRequiredService<IRequestHandler<GetMoviesQuery, IReadOnlyList<MovieSummary>>>()
                 .Handle(query, _cts.Token);
-            _movies = [.. loaded];
         }
 
-        _dataLoaded = true;
-        _channels = [.. _movies.Select(m => m.Channel).Distinct().Order()];
-        if (!string.IsNullOrEmpty(FilterState.FilterChannel) && !_channels.Contains(FilterState.FilterChannel))
-        {
-            FilterState.FilterChannel = string.Empty;
-        }
-
-        await InvokeAsync(StateHasChanged);
+        await InvokeAsync(() => ShowAsync([.. loaded], holdPosition));
     }
+
+    // One reload at a time reads the rows on screen, swaps the rows and renders, so each shift is measured
+    // against the rows the browser shows. The shift is requested before StateHasChanged so the browser has
+    // its observer in place when the render batch arrives over the same circuit.
+    private async Task ShowAsync(List<MovieSummary> loaded, bool holdPosition)
+    {
+        await _showLock.WaitAsync(_cts.Token);
+        try
+        {
+            bool hold = holdPosition && _movies is not null;
+            IReadOnlyList<string> onScreen = hold ? await ListScrollAnchor.RowsOnScreenAsync(JS) : [];
+            List<int> oldOrder = hold ? VisibleIds() : [];
+
+            _movies = loaded;
+            _dataLoaded = true;
+            _channels = [.. _movies.Select(m => m.Channel).Distinct().Order()];
+            if (!string.IsNullOrEmpty(FilterState.FilterChannel) && !_channels.Contains(FilterState.FilterChannel))
+            {
+                FilterState.FilterChannel = string.Empty;
+            }
+
+            if (onScreen.Count > 0)
+            {
+                await ListScrollAnchor.ShiftOnRenderAsync(JS, ListScrollAnchor.Shift(onScreen, oldOrder, VisibleIds()));
+            }
+
+            StateHasChanged();
+        }
+        finally
+        {
+            _showLock.Release();
+        }
+    }
+
+    private List<int> VisibleIds() => [.. GetVisible().Select(m => m.ProgramRuvId)];
 
     // The query knows which episode downloads; ActivityMonitor knows how far. Ruvarr runs one download at a time.
     private LibraryStatusView? WithPercent(LibraryStatusView? status) =>
@@ -511,7 +543,7 @@ else
                 .Handle(new RetryDownloadQueueItemCommand(episodeRuvId), _cts.Token);
         }
 
-        await LoadCoreAsync();
+        await ReloadAsync();
     }
 
     internal static bool MatchesSearch(MovieSummary movie, string searchText) =>

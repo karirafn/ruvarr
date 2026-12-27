@@ -78,8 +78,8 @@ else
     }
     else
     {
-        <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadProgramsAsync" />
-        <AddToSonarrDialog @ref="_addToSonarrDialog" OnAddComplete="LoadProgramsCoreAsync" />
+        <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="ReloadAsync" />
+        <AddToSonarrDialog @ref="_addToSonarrDialog" OnAddComplete="ReloadAsync" />
         <div class="list-table-scroll list-table-scroll--programs" style="--list-row-height: @(ListRow.Height)px">
             @* Explicit roles keep the table semantics that some browsers drop when the card layout sets display: block or grid. *@
             <table class="list-table list-table--programs" role="table">
@@ -97,7 +97,7 @@ else
                 </thead>
                 <tbody role="rowgroup">
                     <Virtualize Items="visibleList" Context="program" ItemSize="ListRow.Height" OverscanCount="5">
-                        <tr role="row" @key="program.ProgramRuvId" class="@(program.TvdbSeriesId is not null || program.TmdbMovieId is not null ? "list-row--matched" : null)">
+                        <tr role="row" @key="program.ProgramRuvId" data-id="@program.ProgramRuvId" class="@(program.TvdbSeriesId is not null || program.TmdbMovieId is not null ? "list-row--matched" : null)">
                             <td role="cell" class="list-poster-cell">
                                 @if (program.ImageUrl is not null)
                                 {
@@ -242,6 +242,7 @@ else
     ];
     private readonly ProgramRefreshButtonState _refreshButtons = new();
     private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _showLock = new(1, 1);
     private bool _shouldRestoreScroll;
     private bool _dataLoaded;
     private bool _moreFiltersOpen;
@@ -260,7 +261,7 @@ else
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<EpisodeUnmatchedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMonitoredStatusChangedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMissingEpisodesChangedEvent>(_cts.Token));
-        _ = LoadProgramsCoreAsync();
+        _ = LoadProgramsCoreAsync(holdPosition: false);
         return Task.CompletedTask;
     }
 
@@ -308,7 +309,7 @@ else
 
         try
         {
-            await LoadProgramsCoreAsync();
+            await ReloadAsync();
         }
         catch (OperationCanceledException) when (_cts.IsCancellationRequested)
         {
@@ -343,7 +344,7 @@ else
                 }
 
                 _reloadThrottle.Mark();
-                await LoadProgramsCoreAsync();
+                await ReloadAsync();
             },
             Logger,
             _cts.Token);
@@ -351,7 +352,7 @@ else
     // A new program refreshes the list in place: the current list stays visible while it loads, and if it fails.
     private Task WatchCreatedAsync() =>
         Broadcaster.Subscribe<ProgramCreatedEvent>(_cts.Token)
-            .HandleEachAsync(_ => LoadProgramsCoreAsync(), Logger, _cts.Token);
+            .HandleEachAsync(_ => ReloadAsync(), Logger, _cts.Token);
 
     public async ValueTask DisposeAsync()
     {
@@ -427,10 +428,13 @@ else
     private async Task LoadProgramsAsync()
     {
         FilterState.ScrollPositionY = 0;
-        await LoadProgramsCoreAsync();
+        await LoadProgramsCoreAsync(holdPosition: false);
     }
 
-    private async Task LoadProgramsCoreAsync()
+    // A reload the user did not cause through a filter, search or sort keeps the rows on screen where they are.
+    private Task ReloadAsync() => LoadProgramsCoreAsync(holdPosition: true);
+
+    private async Task LoadProgramsCoreAsync(bool holdPosition)
     {
         GetProgramsQuery query = new(
             null,
@@ -483,17 +487,44 @@ else
             }
         }
 
-        _programs = loaded;
-        _dataLoaded = true;
-        _channels = [.. _programs.Select(p => p.Channel).Distinct().Order()];
-
-        if (!string.IsNullOrEmpty(FilterState.FilterChannel) && !_channels.Contains(FilterState.FilterChannel))
-        {
-            FilterState.FilterChannel = string.Empty;
-        }
-
-        await InvokeAsync(StateHasChanged);
+        await InvokeAsync(() => ShowAsync(loaded, holdPosition));
     }
+
+    // One reload at a time reads the rows on screen, swaps the rows and renders, so each shift is measured
+    // against the rows the browser shows. The shift is requested before StateHasChanged so the browser has
+    // its observer in place when the render batch arrives over the same circuit.
+    private async Task ShowAsync(List<ProgramSummary> loaded, bool holdPosition)
+    {
+        await _showLock.WaitAsync(_cts.Token);
+        try
+        {
+            bool hold = holdPosition && _programs is not null;
+            IReadOnlyList<string> onScreen = hold ? await ListScrollAnchor.RowsOnScreenAsync(JS) : [];
+            List<int> oldOrder = hold ? VisibleIds() : [];
+
+            _programs = loaded;
+            _dataLoaded = true;
+            _channels = [.. _programs.Select(p => p.Channel).Distinct().Order()];
+
+            if (!string.IsNullOrEmpty(FilterState.FilterChannel) && !_channels.Contains(FilterState.FilterChannel))
+            {
+                FilterState.FilterChannel = string.Empty;
+            }
+
+            if (onScreen.Count > 0)
+            {
+                await ListScrollAnchor.ShiftOnRenderAsync(JS, ListScrollAnchor.Shift(onScreen, oldOrder, VisibleIds()));
+            }
+
+            StateHasChanged();
+        }
+        finally
+        {
+            _showLock.Release();
+        }
+    }
+
+    private List<int> VisibleIds() => [.. GetVisible().Select(p => p.ProgramRuvId)];
 
     internal static bool MatchesSearch(ProgramSummary program, string searchText) =>
         program.ProgramName.ToNfc().Contains(searchText.ToNfc(), StringComparison.OrdinalIgnoreCase)
