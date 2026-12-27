@@ -270,7 +270,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         _sync.PriorityEnqueue(1, "Program 1");
-        _sut.OnSyncQueueChanged();
+        _sut.OnQueueChanged();
         _h.EnqueueSync(2, 3);
 
         // Act
