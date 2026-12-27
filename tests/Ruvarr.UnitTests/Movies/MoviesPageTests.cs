@@ -127,6 +127,19 @@ public sealed class MoviesPageTests : BunitContext
     }
 
     [Fact]
+    public void ShowsTheTmdbTitleAsAClampedName_WhenMatchedWithoutATmdbId()
+    {
+        // Arrange
+        GivenMovies(Movie() with { TmdbMovieId = null });
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        cut.Find("td.list-match .list-match-name").TextContent.ShouldBe("The Family Stone (2005)");
+    }
+
+    [Fact]
     public void HidesTheRadarrNotConnectedCard_WhenRadarrIsConfigured()
     {
         // Arrange

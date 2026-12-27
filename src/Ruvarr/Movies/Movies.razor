@@ -4,8 +4,8 @@
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using Ruvarr.Abstractions
 @using Ruvarr.Activity
-@using Ruvarr.Components.Lists
 @using System.Collections.ObjectModel
+@using Ruvarr.Components.Lists
 @using Ruvarr.Contracts
 @using Ruvarr.Dashboard.Components
 @using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
@@ -134,7 +134,7 @@ else
                                     }
                                     else
                                     {
-                                        @FormatTmdb(movie)
+                                        <span class="list-match-name">@FormatTmdb(movie)</span>
                                     }
                                 }
                                 else if (movie.NextLookup is { } next)

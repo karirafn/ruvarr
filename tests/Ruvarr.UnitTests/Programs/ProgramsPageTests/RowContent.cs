@@ -131,6 +131,19 @@ public sealed class RowContent : BunitContext
     }
 
     [Fact]
+    public void ShowsTheSeriesNameAsAClampedName_WhenMatchedWithoutATvdbLink()
+    {
+        // Arrange
+        _rows = [Summary(seriesName: "Belfer", tvdbSeriesId: 5)];
+
+        // Act
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        // Assert
+        cut.Find("td.list-match .list-match-name").TextContent.ShouldBe("Belfer");
+    }
+
+    [Fact]
     public void ShowsALazyPoster_AndAnEmptyCell_WithoutAnImage()
     {
         // Arrange
