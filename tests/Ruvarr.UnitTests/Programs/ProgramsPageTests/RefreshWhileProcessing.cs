@@ -175,7 +175,8 @@ public sealed class RefreshWhileProcessing : BunitContext
 
         // Act
         IRenderedComponent<ProgramsPage> cut = Render<ProgramsPage>();
-        await cut.WaitForElementAsync(".list-table");
+        // Virtualize renders the table before its rows, so the first render with data is the first with a row.
+        await cut.WaitForElementAsync(".list-table tbody tr");
 
         // Assert
         cut.FindAll("[aria-label='Refreshing']").ShouldNotBeEmpty();
