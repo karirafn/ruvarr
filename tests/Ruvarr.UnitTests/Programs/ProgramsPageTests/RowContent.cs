@@ -116,6 +116,59 @@ public sealed class RowContent : BunitContext
     }
 
     [Fact]
+    public void MarksTheRowMatched_WhenItHasATvdbSeries()
+    {
+        _rows = [Summary(seriesName: "Belfer", tvdbSeriesId: 5)];
+
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        cut.Find(".list-table tbody tr").ClassList.ShouldContain("list-row--matched");
+    }
+
+    [Fact]
+    public void MarksTheRowMatched_WhenItHasOnlyATmdbMovie()
+    {
+        _rows = [Summary(tmdbMovieId: 9)];
+
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        cut.Find(".list-table tbody tr").ClassList.ShouldContain("list-row--matched");
+    }
+
+    [Fact]
+    public void LeavesTheRowUnmarked_WhenUnmatched()
+    {
+        _rows = [Summary()];
+
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        cut.Find(".list-table tbody tr").ClassList.ShouldNotContain("list-row--matched");
+    }
+
+    [Fact]
+    public void LeavesTheMatchedCellEmpty_WhenThereIsNoTvdbSeries()
+    {
+        _rows = [Summary(tmdbMovieId: 9)];
+
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        cut.Find("td.list-icon--matched").InnerHtml.Trim().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(EpisodeMatchStatus.FullyMatched, "icon--matched-all")]
+    [InlineData(EpisodeMatchStatus.PartiallyMatched, "icon--matched-partial")]
+    [InlineData(EpisodeMatchStatus.NoneMatched, "icon--matched-none")]
+    public void ShowsTheMatchedCheckForTheEpisodeMatchStatus_WhenThereIsATvdbSeries(EpisodeMatchStatus status, string cssClass)
+    {
+        _rows = [Summary(seriesName: "Belfer", tvdbSeriesId: 5, matchStatus: status)];
+
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        cut.Find("td.list-icon--matched svg").ClassList.ShouldContain(cssClass);
+    }
+
+    [Fact]
     public void ShowsTheSeriesNameLinkedToTvdb_WhenMatched()
     {
         // Arrange
@@ -351,7 +404,9 @@ public sealed class RowContent : BunitContext
         Uri? ruvUrl = null,
         Uri? imageUrl = null,
         bool isMonitored = false,
-        DateTime? nextLookup = null) => new(
+        DateTime? nextLookup = null,
+        EpisodeMatchStatus matchStatus = EpisodeMatchStatus.NoneMatched,
+        int? tmdbMovieId = null) => new(
         Channel: "RÚV",
         ProgramName: name,
         ProgramRuvId: id,
@@ -361,7 +416,7 @@ public sealed class RowContent : BunitContext
         TvdbUrl: tvdbUrl,
         TvdbSeriesId: tvdbSeriesId,
         RuvUrl: ruvUrl,
-        EpisodeMatchStatus: EpisodeMatchStatus.NoneMatched,
+        EpisodeMatchStatus: matchStatus,
         ImageUrl: imageUrl,
         IsMovieMatch: false,
         Description: null,
@@ -372,7 +427,7 @@ public sealed class RowContent : BunitContext
         IsMovieCandidate: false,
         ForeignName: foreignName,
         RuvRuntimeMinutes: null,
-        TmdbMovieId: null,
+        TmdbMovieId: tmdbMovieId,
         NextLookup: nextLookup);
 
     protected override async ValueTask DisposeAsyncCore()

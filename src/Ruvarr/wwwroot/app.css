@@ -932,6 +932,15 @@
     }
 
     .list-table tbody tr { height: var(--list-row-height); }
+    .list-table tbody tr {
+        --list-row-base: transparent;
+        --list-row-tint: transparent;
+        background: linear-gradient(var(--list-row-tint), var(--list-row-tint)), var(--list-row-base);
+    }
+    .list-table tbody tr:hover { --list-row-base: var(--color-surface); }
+    .list-table tbody .list-row--matched { --list-row-tint: color-mix(in oklch, var(--color-status-done) 10%, transparent); }
+    .list-row--matched .series-link,
+    .list-row--matched .list-match-name { color: var(--color-text); }
 
     .list-table .program-link { font-weight: 600; }
 
@@ -1243,7 +1252,7 @@
 
     .icon--matched-all { color: var(--color-status-done); }
 
-    .icon--matched-partial { color: var(--color-text-muted); }
+    .icon--matched-partial { color: var(--color-status-waiting); }
 
     .icon--matched-none { color: var(--color-text-muted); }
 

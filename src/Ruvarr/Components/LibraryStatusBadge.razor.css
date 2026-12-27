@@ -17,6 +17,7 @@
 
 /* The words stay readable by assistive technology on wide screens and show beside the icon on narrow ones. */
 .library-status__text {
+    color: color-mix(in oklch, currentColor 80%, var(--color-text));
     position: absolute;
     inline-size: 1px;
     block-size: 1px;

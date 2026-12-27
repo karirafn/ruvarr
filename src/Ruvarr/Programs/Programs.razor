@@ -97,7 +97,7 @@ else
                 </thead>
                 <tbody role="rowgroup">
                     <Virtualize Items="visibleList" Context="program" ItemSize="ListRow.Height" OverscanCount="5">
-                        <tr role="row" @key="program.ProgramRuvId">
+                        <tr role="row" @key="program.ProgramRuvId" class="@(program.TvdbSeriesId is not null || program.TmdbMovieId is not null ? "list-row--matched" : null)">
                             <td role="cell" class="list-poster-cell">
                                 @if (program.ImageUrl is not null)
                                 {
@@ -155,16 +155,17 @@ else
                                 }
                             </td>
                             <td role="cell" class="col-center list-icon list-icon--matched">
-                                @{
+                                @if (program.TvdbSeriesId is not null)
+                                {
                                     (string cssClass, string ariaLabel) = program.EpisodeMatchStatus switch
                                     {
                                         EpisodeMatchStatus.FullyMatched => ("icon--matched-all", "All episodes matched"),
                                         EpisodeMatchStatus.PartiallyMatched => ("icon--matched-partial", "Some episodes matched"),
                                         _ => ("icon--matched-none", "No episodes matched"),
                                     };
+                                    <span title="@ariaLabel"><Icon Type="IconType.CheckmarkCircle" Class="@($"icon {cssClass}")" AriaLabel="@ariaLabel" /></span>
                                 }
-                                <span title="@ariaLabel"><Icon Type="IconType.CheckmarkCircle" Class="@($"icon {cssClass}")" AriaLabel="@ariaLabel" /></span>
-                            </td>
+                                </td>
                             <td role="cell" class="list-actions">
                                 <div class="row-actions">
                                     @if (CanAddToSonarr(program))
