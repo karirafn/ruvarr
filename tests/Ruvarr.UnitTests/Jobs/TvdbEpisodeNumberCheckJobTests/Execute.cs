@@ -43,13 +43,13 @@ public sealed class Execute
         _settingsStore);
 
     private static async Task<RuvProgram> AddProgramAsync(
-        RuvarrDbContext dbContext, int ruvId, int seriesId, int tvdbId, int season, int number, MatchOrigin origin)
+        RuvarrDbContext dbContext, int ruvId, int seriesId, int tvdbId, int season, int number, MatchOrigin origin, string title = "Ep", string programName = "Series")
     {
-        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithMultipleEpisodes().Build();
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithName(programName).WithMultipleEpisodes().Build();
         program.MatchTvdb(TvdbSeries.Create(id: seriesId, name: "Series", slug: "series"));
         dbContext.Set<RuvProgram>().Add(program);
 
-        RuvEpisode episode = RuvEpisode.Create(program, $"ep{ruvId}", new Uri("http://test.com"), "Ep", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        RuvEpisode episode = RuvEpisode.Create(program, $"ep{ruvId}", new Uri("http://test.com"), title, "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
         episode.Match(tvdbId: tvdbId, season: season, episode: number, sonarrStatuses: SonarrStatuses.NotTracked, origin: origin, hasIslTranslation: false);
         episode.ClearDomainEvents();
         dbContext.Set<RuvEpisode>().Add(episode);
@@ -63,9 +63,9 @@ public sealed class Execute
     private static SeriesData SeriesWith(int seriesId, params Episode[] episodes) =>
         new TvdbSeriesDataBuilder().WithId(seriesId).WithEpisodes(episodes).Build();
 
-    private static Episode TvdbEpisode(int id, int season, int number) => new(
+    private static Episode TvdbEpisode(int id, int season, int number, bool hasIsl = false) => new(
         Id: id, SeriesId: 42, Name: $"Episode {number}", Overview: "", Aired: "2025-01-01", Runtime: 30,
-        NameTranslations: [], OverviewTranslations: [], Image: new Uri("http://example.com/img.jpg"),
+        NameTranslations: hasIsl ? ["isl"] : [], OverviewTranslations: [], Image: new Uri("http://example.com/img.jpg"),
         ImageType: 1, IsMovie: 0, Number: number, AbsoluteNumber: number, SeasonNumber: season,
         LastUpdated: "2025-01-01", FinaleType: null, Year: "2025", AirsAfterSeason: 0,
         AirsBeforeSeason: 0, AirsBeforeEpisode: 0);
@@ -166,5 +166,147 @@ public sealed class Execute
 
         RuvProgram reloaded = await dbContext.Set<RuvProgram>().SingleAsync(x => x.RuvId == program.RuvId, TestContext.Current.CancellationToken);
         reloaded.MatchRecheckRequested.ShouldBeFalse();
+    }
+
+    private const string StatedTitle = "Þáttur 3 af 10";
+
+    private static async Task<RuvEpisode> ReloadEpisodeAsync(RuvarrDbContext dbContext) =>
+        await dbContext.Set<RuvEpisode>().Include(x => x.TvdbEpisodes).SingleAsync(TestContext.Current.CancellationToken);
+
+    private void ReturnsShortSeason(bool hasIsl) =>
+        _tvdb.GetSeriesAsync(42, Arg.Any<CancellationToken>()).Returns(SeriesWith(42, TvdbEpisode(100, 1, 3, hasIsl)));
+
+    [Fact]
+    public async Task UnmatchesTooShortSeasonLinkWithoutIslTranslationAndSkipsTranslationRequest()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: false);
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.ShouldBeEmpty();
+        await _tvdb.DidNotReceive().GetEpisodeTranslationAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SchedulesLookupForUnmatchedEpisode()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: false);
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).NextLookup.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task RequestsNoRefreshWhenUnmatchingTooShortSeasonLink()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: false);
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        RuvProgram reloaded = await dbContext.Set<RuvProgram>().SingleAsync(x => x.RuvId == program.RuvId, TestContext.Current.CancellationToken);
+        reloaded.MatchRecheckRequested.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task UnmatchesWhenIslTitleDiffersFromRuvTitleWithOneTranslationRequest()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: true);
+        _tvdb.GetEpisodeTranslationAsync(100, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new EpisodeTranslation("Annar titill", "", "isl", true));
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.ShouldBeEmpty();
+        await _tvdb.Received(1).GetEpisodeTranslationAsync(100, Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task KeepsLinkWhenIslTitleMatchesRuvTitle()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: true);
+        _tvdb.GetEpisodeTranslationAsync(100, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new EpisodeTranslation(StatedTitle, "", "isl", true));
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task KeepsLinkWhenTranslationRequestReturnsNull()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: true);
+        _tvdb.GetEpisodeTranslationAsync(100, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns((EpisodeTranslation?)null);
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task KeepsLinkWhenTranslationNameIsNull()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        ReturnsShortSeason(hasIsl: true);
+        _tvdb.GetEpisodeTranslationAsync(100, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new EpisodeTranslation(null!, "", "isl", true));
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task KeepsLinkWithoutTranslationRequestWhenSeasonIsLongEnough()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, "Þáttur 3 af 3");
+        ReturnsShortSeason(hasIsl: true);
+        _tvdb.GetSeriesAsync(42, Arg.Any<CancellationToken>()).Returns(SeriesWith(
+            42, TvdbEpisode(100, 1, 3, hasIsl: true), TvdbEpisode(101, 1, 1), TvdbEpisode(102, 1, 2)));
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
+        await _tvdb.DidNotReceive().GetEpisodeTranslationAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task KeepsManualLinkInTooShortSeason()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Manual, StatedTitle);
+        ReturnsShortSeason(hasIsl: false);
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task KeepsLinkOfProgramWithDeclaredSeason()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle, "Series II");
+        ReturnsShortSeason(hasIsl: false);
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
     }
 }

@@ -74,6 +74,8 @@ internal sealed class TvdbEpisodeNumberCheckJob(
             .Where(p => p.Series != null && p.Series.TvdbId == seriesId)
             .Include(p => p.Episodes)
                 .ThenInclude(e => e.TvdbEpisodes)
+            .Include(p => p.Episodes)
+                .ThenInclude(e => e.DownloadQueueItems)
             .ToListAsync(cancellationToken);
 
         foreach (RuvProgram program in programs)
@@ -93,8 +95,53 @@ internal sealed class TvdbEpisodeNumberCheckJob(
             {
                 program.RequestRefresh();
             }
+
+            await UnmatchTooShortSeasonLinksAsync(program, seriesData, cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    private async Task UnmatchTooShortSeasonLinksAsync(RuvProgram program, SeriesData seriesData, CancellationToken cancellationToken)
+    {
+        foreach (RuvEpisode episode in program.Episodes.Where(x => x.TvdbEpisodes.Count == 1).ToList())
+        {
+            if (!program.RejectsEpisodeNumberLink(episode, seriesData.Episodes, []))
+            {
+                continue;
+            }
+
+            int linkedId = episode.TvdbEpisodes[0].TvdbId;
+            Episode linked = seriesData.Episodes.First(x => x.Id == linkedId);
+
+            if (linked.NameTranslations.Contains("isl"))
+            {
+                EpisodeTranslation? translation = await tvdb.GetEpisodeTranslationAsync(linkedId, cancellationToken: cancellationToken);
+
+                // A failed request returns null, which is no evidence of a wrong match.
+                if (translation?.Name is not string islTitle
+                    || !program.RejectsEpisodeNumberLink(episode, seriesData.Episodes, [islTitle]))
+                {
+                    continue;
+                }
+            }
+
+            string? previousLabel = episode.SeasonEpisodeLabel;
+            episode.Unmatch();
+            episode.ScheduleLookup();
+
+            // Ruvarr does not touch Sonarr, so a completed download may stay imported under the wrong episode.
+            logger.LogWarning(
+                "TVDB episode number check unmatched RÚV episode {Episode} from {PreviousSeasonEpisode}; download status: {DownloadStatus}",
+                episode.ToString(),
+                previousLabel,
+                DownloadStatusOf(episode));
+        }
+    }
+
+    private static string DownloadStatusOf(RuvEpisode episode) =>
+        episode.DownloadQueueItems
+            .OrderByDescending(x => x.Created)
+            .Select(x => x.Status.ToString())
+            .FirstOrDefault() ?? "None";
 }
