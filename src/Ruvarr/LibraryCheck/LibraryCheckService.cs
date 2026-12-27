@@ -76,7 +76,7 @@ internal sealed class LibraryCheckService(
         LibraryReplaceOutcome outcome = await scope.ServiceProvider.GetRequiredService<LibraryReplacer>()
             .ReplaceAsync(confirmed, cancellationToken);
 
-        if (outcome is LibraryReplaceOutcome.Queued { Rows: { Count: > 0 } queued })
+        if (outcome is { Rows: { Count: > 0 } queued })
         {
             lock (_lock)
             {
