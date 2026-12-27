@@ -22,8 +22,8 @@ public sealed class NavMenuTests : BunitContext
         IRenderedComponent<NavMenu> cut = Render<NavMenu>();
 
         // Assert
-        cut.Find("a[href='/programs']").GetAttribute("aria-current").ShouldBe("page");
-        cut.Find("a[href='/']").HasAttribute("aria-current").ShouldBeFalse();
+        cut.Find("a.nav-link[href='/programs']").GetAttribute("aria-current").ShouldBe("page");
+        cut.Find("a.nav-link[href='/']").HasAttribute("aria-current").ShouldBeFalse();
     }
 
     [Fact]
