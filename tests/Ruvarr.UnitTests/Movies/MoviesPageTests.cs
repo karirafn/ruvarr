@@ -97,6 +97,26 @@ public sealed class MoviesPageTests : BunitContext
     private static IElement Row(IRenderedComponent<MoviesPage> cut) => cut.Find(".list-table tbody tr");
 
     [Fact]
+    public void MarksTheRowMatched_WhenTheMovieHasATmdbTitle()
+    {
+        GivenMovies(Movie());
+
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        Row(cut).ClassList.ShouldContain("list-row--matched");
+    }
+
+    [Fact]
+    public void LeavesTheRowUnmarked_WhenTheMovieHasNoTmdbTitle()
+    {
+        GivenMovies(Movie(tmdbTitle: null));
+
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        Row(cut).ClassList.ShouldNotContain("list-row--matched");
+    }
+
+    [Fact]
     public void ShowsTheRadarrNotConnectedCard_WithAnOpenSettingsButtonToSettings_WhenRadarrIsNotConfigured()
     {
         // Arrange

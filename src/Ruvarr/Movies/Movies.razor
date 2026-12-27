@@ -111,7 +111,7 @@ else
                 </thead>
                 <tbody role="rowgroup">
                     <Virtualize Items="visible" Context="movie" ItemSize="ListRow.Height" OverscanCount="5">
-                        <tr role="row" @key="movie.ProgramRuvId">
+                        <tr role="row" @key="movie.ProgramRuvId" class="@(movie.TmdbTitle is not null ? "list-row--matched" : null)">
                             <td role="cell" class="list-poster-cell">
                                 @if (movie.ImageUrl is not null)
                                 {
