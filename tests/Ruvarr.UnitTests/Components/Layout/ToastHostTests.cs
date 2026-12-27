@@ -14,6 +14,7 @@ using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Jobs;
 using Ruvarr.LibraryCheck;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Testing.Builders;
 using Ruvarr.UnitTests.Activity;
@@ -614,4 +615,205 @@ public sealed class ToastHostTests : BunitContext
         .WithProgram(new RuvProgramBuilder().WithName(programName).Build())
         .WithTitle(title)
         .Build();
+
+    [Fact]
+    public async Task RefreshOfOneProgram_ShowsAtOnceWhileCheckingRuvThenTvdb()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        await _h.SeedProgramAsync(1001, "Kraftaflan", matched: true, "a", "b");
+
+        // Act
+        await _h.RefreshAsync(1001);
+
+        // Assert
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast--running");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Refreshing Kraftaflan");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("Checking RÚV");
+            toast.QuerySelector(".toast__fill--indeterminate").ShouldNotBeNull();
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/program/1001");
+        });
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+        _h.CompleteSync(1001);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+            cut.Find(".toast--running .toast__meta").TextContent.ShouldBe("Checking TVDB"));
+    }
+
+    [Fact]
+    public async Task RefreshOfSeveralPrograms_ShowsProgramsDoneOfTotal()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.SeedProgramAsync(2, "Landinn", matched: false, "b");
+        await _h.RefreshAsync(1);
+        await _h.RefreshAsync(2);
+
+        // Act
+        _h.CompleteSync(1);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast--running");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Refreshing 2 programs");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("1 of 2 programs");
+            toast.QuerySelector("[role=progressbar]")!.GetAttribute("aria-valuenow").ShouldBe("50");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/programs");
+        });
+    }
+
+    [Fact]
+    public async Task FinishedRefresh_ShowsItsChangesThenLeaves()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        await _h.SeedProgramAsync(1001, "Kraftaflan", matched: false, "a", "b");
+        await _h.RefreshAsync(1001);
+        await _h.ChangeProgramAsync(1001, p =>
+            p.TryAddEpisode("c", new Uri("http://ruv.is/c"), "Þáttur c", string.Empty, DateTime.UtcNow, TimeSpan.FromMinutes(30)));
+
+        // Act
+        _h.CompleteSync(1001);
+        _h.CompleteSeriesLookup(1001);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Refresh as RefreshDone);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast--done");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Refreshed Kraftaflan");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("1 new episode");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/program/1001");
+            cut.Find("[role=status]").TextContent.ShouldBe("Refreshed Kraftaflan. 1 new episode");
+        });
+        _h.Time.Advance(ActivityMonitor.DoneWindow + TimeSpan.FromSeconds(1));
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.FindAll(".toast").ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task RefreshOfAProgramRuvNoLongerHas_SaysSoAndLinksToPrograms()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        await _h.SeedProgramAsync(1001, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1001);
+        await _h.ChangeAsync(db => db.Set<RuvProgram>().Remove(db.Set<RuvProgram>().Single(p => p.RuvId == 1001)));
+
+        // Act
+        _h.CompleteSync(1001);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Refresh as RefreshGone);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast--done");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("No longer on RÚV");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/programs");
+        });
+    }
+
+    [Fact]
+    public async Task FailedRefresh_ShowsTheFailedCheckUntilHidden()
+    {
+        // Arrange
+        NavigateTo("/programs");
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        await _h.SeedProgramAsync(1001, "Kraftaflan", matched: true, "a", "b");
+        await _h.RefreshAsync(1001);
+        _h.CompleteSync(1001);
+
+        // Act
+        _h.RefreshFailures.Record(1001, RefreshStep.Tvdb);
+        _h.CompleteEpisodeLookup(1001);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Refresh as RefreshFailed);
+        _h.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // Assert
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast--failed");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Refreshing Kraftaflan failed");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("The TVDB check failed");
+            toast.QuerySelector("[role=progressbar]").ShouldBeNull();
+        });
+        await cut.Find(".toast--failed .toast__x").ClickAsync(new MouseEventArgs());
+        cut.FindAll(".toast").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RefreshAndEpisodeSync_ShowTwoToasts()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        await _h.SeedProgramAsync(1001, "Kraftaflan", matched: false, "a");
+        _h.EnqueueSync(5, 6);
+        _h.Time.Advance(TimeSpan.FromSeconds(2));
+
+        // Act
+        await _h.RefreshAsync(1001);
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        await cut.WaitForAssertionAsync(timeout: Wait, assertion: () =>
+            cut.FindAll(".toast--running .toast__title").Select(t => t.TextContent).ShouldBe(["Syncing RÚV episodes", "Refreshing Kraftaflan"], ignoreOrder: true));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 0, 0, "No changes")]
+    [InlineData(1, 0, 0, 0, 0, "1 TVDB series found")]
+    [InlineData(0, 1, 1, 1, 1, "1 new episode · 1 new match · 1 match cleared · 1 episode removed")]
+    [InlineData(2, 3, 4, 5, 6, "2 TVDB series found · 3 new episodes · 4 new matches · 5 matches cleared · 6 episodes removed")]
+    [InlineData(0, 0, 0, 4, 0, "4 matches cleared")]
+    public void DoneRefreshToast_JoinsTheNonZeroCountsInOrder(int seriesFound, int newEpisodes, int newMatches, int matchesCleared, int episodesRemoved, string meta)
+    {
+        // Arrange
+        RefreshChanges changes = new(seriesFound, newEpisodes, newMatches, matchesCleared, episodesRemoved);
+
+        // Act
+        Toast toast = Toast.From(new RefreshDone(new ActivityRunId("refresh-1"), new RefreshOfSeveral(3), changes));
+
+        // Assert
+        toast.Title.ShouldBe("Refreshed 3 programs");
+        toast.Meta.ShouldBe(meta);
+        toast.Tone.ShouldBe(ToastTone.Done);
+        toast.Href.ShouldBe("/programs");
+    }
+
+    [Fact]
+    public void DoneRefreshToastWithoutCounts_SaysFinished()
+    {
+        // Act
+        Toast toast = Toast.From(new RefreshDone(new ActivityRunId("refresh-1"), new RefreshOfOne(1001, "Kraftaflan"), Changes: null));
+
+        // Assert
+        toast.Meta.ShouldBe("Finished");
+    }
+
+    [Theory]
+    [InlineData(true, false, true, 0, "The RÚV check failed")]
+    [InlineData(false, true, true, 2, "The TVDB check failed · 2 new episodes")]
+    [InlineData(true, true, false, 0, "The RÚV and TVDB checks failed")]
+    public void FailedRefreshToast_NamesTheFailedChecksThenTheCounts(bool ruvFailed, bool tvdbFailed, bool countsKnown, int newEpisodes, string meta)
+    {
+        // Arrange
+        RefreshChanges? changes = countsKnown ? RefreshChanges.None with { NewEpisodes = newEpisodes } : null;
+
+        // Act
+        Toast toast = Toast.From(new RefreshFailed(
+            new ActivityRunId("refresh-1"), new RefreshOfSeveral(5), 2, new RefreshStepFailures(ruvFailed, tvdbFailed), changes));
+
+        // Assert
+        toast.Title.ShouldBe("Refreshing 2 of 5 programs failed");
+        toast.Meta.ShouldBe(meta);
+        toast.Tone.ShouldBe(ToastTone.Failed);
+        toast.Icon.ShouldBe(ToastIcon.Warning);
+        toast.DismissKey.ShouldBe("refresh-1:failed");
+    }
 }
