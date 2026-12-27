@@ -28,7 +28,7 @@
 <h1>Programs</h1>
 
 @{ int moreCount = FilterState.ActiveMoreFilterCount; bool moreActive = moreCount > 0; }
-<div class="filter-panel">
+<div class="filter-panel filter-panel--programs">
     <input type="text" class="filter-search" placeholder="Search programs" aria-label="Search programs" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Program filters">
         <FilterSelect Label="Match" @bind-Value="FilterState.FilterMatch" @bind-Value:after="LoadProgramsAsync"
@@ -80,7 +80,7 @@ else
     {
         <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadProgramsAsync" />
         <AddToSonarrDialog @ref="_addToSonarrDialog" OnAddComplete="LoadProgramsCoreAsync" />
-        <div class="list-table-scroll">
+        <div class="list-table-scroll list-table-scroll--programs" style="--list-row-height: @(ListRow.Height)px">
             @* Explicit roles keep the table semantics that some browsers drop when the card layout sets display: block or grid. *@
             <table class="list-table list-table--programs" role="table">
                 <thead role="rowgroup">
@@ -96,7 +96,7 @@ else
                     </tr>
                 </thead>
                 <tbody role="rowgroup">
-                    <Virtualize Items="visibleList" Context="program" ItemSize="64" OverscanCount="5">
+                    <Virtualize Items="visibleList" Context="program" ItemSize="ListRow.Height" OverscanCount="5">
                         <tr role="row" @key="program.ProgramRuvId">
                             <td role="cell" class="list-poster-cell">
                                 @if (program.ImageUrl is not null)
