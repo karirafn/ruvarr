@@ -500,8 +500,12 @@ internal sealed class ActivityMonitor(
             return ActivitySnapshot.Idle;
         }
 
-        return new ActivitySnapshot(BuildDownload(now), BuildSync(now), BuildLibraryCheck(now), BuildRefresh(now));
+        return new ActivitySnapshot(BuildDownload(now), BuildSync(now), BuildLibraryCheck(now), BuildRefresh(now), BuildRefreshing());
     }
+
+    private RefreshingPrograms BuildRefreshing() => _refresh is { Phase: RefreshPhase.Running } run
+        ? RefreshingPrograms.Of(run.Programs.Where(p => p.Queued).Select(p => p.RuvId))
+        : RefreshingPrograms.None;
 
     private DownloadActivity? BuildDownload(DateTimeOffset now)
     {

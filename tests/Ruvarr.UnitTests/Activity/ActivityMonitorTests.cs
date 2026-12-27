@@ -901,4 +901,100 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
         // Assert
         (await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone)).Target.ProgramCount.ShouldBe(1);
     }
+
+    [Fact]
+    public async Task UserRefresh_ListsTheProgramAsRefreshing_UntilItsTvdbLookupIsDone()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+        await _h.RefreshAsync(1);
+
+        // Act
+        _h.CompleteSync(1);
+
+        // Assert
+        _sut.Current.Refreshing.Contains(1).ShouldBeTrue();
+        _h.CompleteEpisodeLookup(1);
+        _sut.Current.Refreshing.Contains(1).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SeriesMatchDuringTheRefresh_KeepsTheProgramRefreshingUntilItsEpisodeLookupIsDone()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a", "b");
+        await _h.RefreshAsync(1);
+        _h.CompleteSync(1);
+
+        // Act: the series match queues the episode lookup before the series lookup completes.
+        _h.EpisodeLookups.Enqueue(1, "Kraftaflan");
+        _h.CompleteSeriesLookup(1);
+
+        // Assert
+        _sut.Current.Refreshing.Contains(1).ShouldBeTrue();
+        _h.CompleteEpisodeLookup(1);
+        _sut.Current.Refreshing.Contains(1).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshOfSeveralPrograms_ListsOnlyTheUnfinishedOnes()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.SeedProgramAsync(2, "Landinn", matched: false, "b");
+        await _h.RefreshAsync(1);
+        await _h.RefreshAsync(2);
+
+        // Act
+        _h.CompleteSync(1);
+
+        // Assert
+        _sut.Current.Refreshing.Contains(1).ShouldBeFalse();
+        _sut.Current.Refreshing.Contains(2).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RefreshRequestedByAJob_ListsNoRefreshingProgram()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+
+        // Act
+        await _h.RefreshAsync(1, userRequested: false);
+
+        // Assert
+        _sut.Current.Refreshing.ShouldBe(RefreshingPrograms.None);
+    }
+
+    [Fact]
+    public async Task UserRefresh_WhileSettingsAreNotReady_ListsNoRefreshingProgram()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+        _h.Settings.Current.Returns(RuvarrSettings.Empty);
+
+        // Act
+        await _h.RefreshAsync(1);
+
+        // Assert
+        _sut.Current.Refreshing.ShouldBe(RefreshingPrograms.None);
+    }
+
+    [Fact]
+    public async Task RunningRefresh_WithNothingChanged_PublishesNoFurtherSnapshotOnTicks()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+        await _h.SeedProgramAsync(2, "Landinn", matched: true, "c", "d");
+        await _h.RefreshAsync(1);
+        await _h.RefreshAsync(2);
+        _time.Advance(TimeSpan.FromSeconds(2));
+        int before = _broadcaster.Changes.Count;
+
+        // Act
+        _time.Advance(TimeSpan.FromSeconds(3));
+
+        // Assert
+        _broadcaster.Changes.Count.ShouldBe(before);
+    }
 }
