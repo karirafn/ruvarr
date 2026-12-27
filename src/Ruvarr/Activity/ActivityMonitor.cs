@@ -9,9 +9,12 @@ using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Jobs;
 using Ruvarr.Jobs.Monitoring;
 using Ruvarr.LibraryCheck;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
+using Ruvarr.TvdbEpisodeLookup.Notifiers;
+using Ruvarr.TvdbSeriesLookup.Notifiers;
 
 namespace Ruvarr.Activity;
 
@@ -22,6 +25,9 @@ internal sealed class ActivityMonitor(
     IDomainEventBroadcaster broadcaster,
     DownloadProgressNotifier downloadNotifier,
     ProgramRefreshNotifier syncNotifier,
+    TvdbSeriesLookupNotifier seriesLookupNotifier,
+    TvdbEpisodeLookupNotifier episodeLookupNotifier,
+    ProgramRefreshFailures refreshFailures,
     JobOutcomeNotifier jobOutcomes,
     ISettingsStore settingsStore,
     IServiceScopeFactory scopeFactory,
@@ -41,6 +47,7 @@ internal sealed class ActivityMonitor(
 
     private DownloadRun? _download;
     private SyncRun? _sync;
+    private RefreshRun? _refresh;
     private LibraryCheckState _libraryCheck = LibraryCheckState.NotRun;
     private DateTimeOffset? _libraryCheckEndedAt;
 
@@ -79,7 +86,9 @@ internal sealed class ActivityMonitor(
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadFailedEvent>(token), e => OnDownloadFailed(e.Item), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadDiscardedEvent>(token), e => OnDownloadDiscarded(e.Item), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<DownloadRetryScheduledEvent>(token), _ => Refresh(), token));
-        _loops.Add(WatchAsync(broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(token), _ => OnSyncQueueChanged(), token));
+        _loops.Add(WatchAsync(broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(token), _ => OnQueueChanged(), token));
+        _loops.Add(WatchAsync(broadcaster.Subscribe<QueueChangedEvent<TvdbSeriesLookupQueueItemSummary>>(token), _ => OnQueueChanged(), token));
+        _loops.Add(WatchAsync(broadcaster.Subscribe<QueueChangedEvent<TvdbEpisodeLookupQueueItemSummary>>(token), _ => OnQueueChanged(), token));
         _loops.Add(WatchAsync(broadcaster.Subscribe<LibraryCheckChangedEvent>(token), e => OnLibraryCheckChanged(e.State), token));
 
         return Task.CompletedTask;
@@ -219,20 +228,45 @@ internal sealed class ActivityMonitor(
         MarkDirty();
     }
 
-    internal void OnSyncQueueChanged()
+    internal void OnQueueChanged()
     {
-        SyncRun? finished;
+        SyncRun? finishedSync;
+        RefreshRun? finishedRefresh;
         lock (_lock)
         {
-            finished = ReconcileSync(timeProvider.GetUtcNow());
+            DateTimeOffset now = timeProvider.GetUtcNow();
+            finishedSync = ReconcileSync(now);
+            finishedRefresh = ReconcileRefresh(now);
         }
 
-        if (finished is not null)
+        if (finishedSync is not null)
         {
-            _ = CountNewEpisodesAsync(finished);
+            _ = CountNewEpisodesAsync(finishedSync);
+        }
+
+        if (finishedRefresh is not null)
+        {
+            _ = CountRefreshChangesAsync(finishedRefresh);
         }
 
         MarkDirty();
+    }
+
+    // Called once the refresh of a program the user asked for is queued in every step. Before is
+    // its state read before it was queued, or null when that read failed.
+    internal void TrackRefresh(int ruvId, string name, ProgramRefreshState? before)
+    {
+        lock (_lock)
+        {
+            if (_refresh is not { Phase: RefreshPhase.Running })
+            {
+                _refresh = new RefreshRun(timeProvider.GetUtcNow());
+            }
+
+            _refresh.Add(ruvId, name, before);
+        }
+
+        OnQueueChanged();
     }
 
     // Returns a run that has just finished visibly and now needs its new-episode count.
@@ -268,8 +302,73 @@ internal sealed class ActivityMonitor(
         return finished;
     }
 
-    // Ticks also re-read the sync queue, so a missed queue event cannot leave a run open.
-    private void Refresh() => OnSyncQueueChanged();
+    // The run ends only once no program of it is in any of the three queues. Work moves only from
+    // the RÚV sync or the series lookup to the episode lookup, so reading the episode lookup queue
+    // last cannot miss a program passing between two queues.
+    private RefreshRun? ReconcileRefresh(DateTimeOffset now)
+    {
+        if (_refresh is not { Phase: RefreshPhase.Running } run)
+        {
+            return null;
+        }
+
+        HashSet<int> inRuvSync = [.. syncNotifier.Items.Select(x => x.RuvId)];
+        HashSet<int> inTvdbLookup = [.. seriesLookupNotifier.Items.Select(x => x.RuvId)];
+        inTvdbLookup.UnionWith(episodeLookupNotifier.Items.Select(x => x.RuvId));
+
+        run.UpdateQueued(inRuvSync, inTvdbLookup);
+        if (run.DoneCount < run.Programs.Count)
+        {
+            return null;
+        }
+
+        run.Phase = RefreshPhase.Counting;
+        run.EndedAt = now;
+        foreach (RefreshedProgram program in run.Programs)
+        {
+            program.Failures = refreshFailures.Take(program.RuvId);
+        }
+
+        return run;
+    }
+
+    // Ticks also re-read the queues, so a missed queue event cannot leave a run open.
+    private void Refresh() => OnQueueChanged();
+
+    private async Task CountRefreshChangesAsync(RefreshRun run)
+    {
+        List<(RefreshedProgram Program, ProgramRefreshState? After, bool Read)> results = [];
+        foreach (RefreshedProgram program in run.Programs)
+        {
+            try
+            {
+                results.Add((program, await ProgramRefreshState.ReadAsync(scopeFactory, program.RuvId, _stoppingToken), true));
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+#pragma warning disable CA1031 // A failed read only loses the counts; the refresh itself ran.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                logger.LogWarning(ex, "Reading program {RuvId} after its refresh failed", program.RuvId);
+                results.Add((program, null, false));
+            }
+        }
+
+        lock (_lock)
+        {
+            if (!ReferenceEquals(_refresh, run))
+            {
+                return;
+            }
+
+            run.Finish(results, timeProvider.GetUtcNow());
+        }
+
+        MarkDirty();
+    }
 
     private async Task CountNewEpisodesAsync(SyncRun run)
     {
@@ -368,6 +467,11 @@ internal sealed class ActivityMonitor(
         {
             _sync = null;
         }
+
+        if (_refresh is { Phase: RefreshPhase.Done, EndedAt: { } refreshEnded } && now - refreshEnded >= DoneWindow)
+        {
+            _refresh = null;
+        }
     }
 
     private void AdjustTick(DateTimeOffset now)
@@ -375,6 +479,8 @@ internal sealed class ActivityMonitor(
         bool active = _download is { Phase: DownloadPhase.Running }
             || (_download is { Phase: DownloadPhase.Done, EndedAt: { } downloadEnded } && now - downloadEnded < DoneWindow)
             || _sync is not null
+            || _refresh is { Phase: RefreshPhase.Running or RefreshPhase.Counting }
+            || (_refresh is { Phase: RefreshPhase.Done, EndedAt: { } refreshEnded } && now - refreshEnded < DoneWindow)
             || _libraryCheck is LibraryCheckState.Running
             || (_libraryCheck is LibraryCheckState.Finished && now - _libraryCheckEndedAt < DoneWindow);
         TimeSpan period = active ? ActiveTick : IdleTick;
@@ -394,7 +500,7 @@ internal sealed class ActivityMonitor(
             return ActivitySnapshot.Idle;
         }
 
-        return new ActivitySnapshot(BuildDownload(now), BuildSync(now), BuildLibraryCheck(now));
+        return new ActivitySnapshot(BuildDownload(now), BuildSync(now), BuildLibraryCheck(now), BuildRefresh(now));
     }
 
     private DownloadActivity? BuildDownload(DateTimeOffset now)
@@ -461,6 +567,20 @@ internal sealed class ActivityMonitor(
         };
     }
 
+    // A refresh shows from the click, without the wait the other activities have: the user is
+    // waiting for its result. A failure stays until hidden or the next refresh replaces the run.
+    private RefreshActivity? BuildRefresh(DateTimeOffset now)
+    {
+        RefreshRun? run = _refresh;
+        return run?.Phase switch
+        {
+            RefreshPhase.Running or RefreshPhase.Counting => run.ToRunning(),
+            RefreshPhase.Done when now - run.EndedAt < DoneWindow => run.ToDone(),
+            RefreshPhase.Failed => new RefreshFailed(run.RunId, run.Target, run.FailedCount, run.FailedSteps, run.Changes),
+            _ => null,
+        };
+    }
+
     private Task WatchAsync<TEvent>(IAsyncEnumerable<TEvent> events, Action<TEvent> handle, CancellationToken cancellationToken)
         where TEvent : class =>
         events.HandleEachAsync(
@@ -484,6 +604,107 @@ internal sealed class ActivityMonitor(
         Running,
         Counting,
         Done,
+    }
+
+    private enum RefreshPhase
+    {
+        Running,
+        Counting,
+        Done,
+        Failed,
+    }
+
+    private sealed class RefreshedProgram(int ruvId, string name, ProgramRefreshState? before)
+    {
+        public int RuvId { get; } = ruvId;
+
+        public string Name { get; } = name;
+
+        public ProgramRefreshState? Before { get; } = before;
+
+        public bool InRuvSync { get; set; } = true;
+
+        public RefreshStep Step => InRuvSync ? RefreshStep.Ruv : RefreshStep.Tvdb;
+
+        public bool Queued { get; set; } = true;
+
+        public RefreshStepFailures Failures { get; set; }
+    }
+
+    private sealed class RefreshRun(DateTimeOffset startedAt)
+    {
+        public ActivityRunId RunId { get; } = new($"refresh-{startedAt.UtcTicks}");
+
+        public RefreshPhase Phase { get; set; } = RefreshPhase.Running;
+
+        public List<RefreshedProgram> Programs { get; } = [];
+
+        public int DoneCount => Programs.Count(p => !p.Queued);
+
+        public DateTimeOffset? EndedAt { get; set; }
+
+        public RefreshChanges? Changes { get; private set; }
+
+        public bool Gone { get; private set; }
+
+        public int FailedCount => Programs.Count(p => p.Failures.Any);
+
+        public RefreshStepFailures FailedSteps => Programs.Aggregate(RefreshStepFailures.None, (all, p) => all | p.Failures);
+
+        public RefreshTarget Target => Programs is [var only]
+            ? new RefreshOfOne(only.RuvId, only.Name)
+            : new RefreshOfSeveral(Programs.Count);
+
+        public RefreshActivity ToRunning() => Programs is [var only]
+            ? new RefreshRunningOne(RunId, new RefreshOfOne(only.RuvId, only.Name), only.Step)
+            : new RefreshRunningSeveral(RunId, DoneCount, Programs.Count);
+
+        public RefreshActivity ToDone() => Gone
+            ? new RefreshGone(RunId, Programs[0].Name)
+            : new RefreshDone(RunId, Target, Changes);
+
+        // A program already in the run adds nothing: its follow-up pass keeps it queued.
+        public void Add(int ruvId, string name, ProgramRefreshState? before)
+        {
+            if (Programs.Any(p => p.RuvId == ruvId))
+            {
+                return;
+            }
+
+            Programs.Add(new RefreshedProgram(ruvId, name, before));
+        }
+
+        public void UpdateQueued(HashSet<int> inRuvSync, HashSet<int> inTvdbLookup)
+        {
+            foreach (RefreshedProgram program in Programs)
+            {
+                program.InRuvSync = inRuvSync.Contains(program.RuvId);
+                program.Queued = program.InRuvSync || inTvdbLookup.Contains(program.RuvId);
+            }
+        }
+
+        // A program missing after the run was deleted by the RÚV sync; it adds no counts.
+        public void Finish(IReadOnlyList<(RefreshedProgram Program, ProgramRefreshState? After, bool Read)> results, DateTimeOffset now)
+        {
+            RefreshChanges total = RefreshChanges.None;
+            bool known = true;
+            foreach ((RefreshedProgram program, ProgramRefreshState? after, bool read) in results)
+            {
+                if (!read || program.Before is null)
+                {
+                    known = false;
+                }
+                else if (after is not null)
+                {
+                    total += program.Before.ChangesTo(after);
+                }
+            }
+
+            Changes = known ? total : null;
+            Gone = results is [{ Read: true, After: null }];
+            Phase = FailedCount > 0 ? RefreshPhase.Failed : RefreshPhase.Done;
+            EndedAt = now;
+        }
     }
 
     private sealed class DownloadRun

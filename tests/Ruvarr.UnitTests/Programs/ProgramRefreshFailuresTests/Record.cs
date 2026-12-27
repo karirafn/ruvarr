@@ -33,7 +33,7 @@ public sealed class Record
     }
 
     [Fact]
-    public void WatchingAgainForgetsEarlierFailures()
+    public void WatchingAgainKeepsEarlierFailures()
     {
         // Arrange
         _sut.Watch(1);
@@ -43,7 +43,7 @@ public sealed class Record
         _sut.Watch(1);
 
         // Assert
-        _sut.Take(1).Any.ShouldBeFalse();
+        _sut.Take(1).Tvdb.ShouldBeTrue();
     }
 
     [Fact]

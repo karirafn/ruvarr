@@ -1,11 +1,16 @@
 using Ruvarr.Contracts;
 using Ruvarr.Dashboard;
+using Ruvarr.ProgramRefreshQueue;
 
 namespace Ruvarr.Activity;
 
 internal readonly record struct ActivityRunId(string Value);
 
-internal sealed record ActivitySnapshot(DownloadActivity? Download, SyncActivity? Sync, LibraryCheckActivity? LibraryCheck = null)
+internal sealed record ActivitySnapshot(
+    DownloadActivity? Download,
+    SyncActivity? Sync,
+    LibraryCheckActivity? LibraryCheck = null,
+    RefreshActivity? Refresh = null)
 {
     public static ActivitySnapshot Idle { get; } = new(null, null);
 
@@ -63,5 +68,31 @@ internal sealed record LibraryCheckRunning(ActivityRunId RunId, int CheckedCount
 internal sealed record LibraryCheckDone(ActivityRunId RunId, int FoundCount) : LibraryCheckActivity(RunId);
 
 internal sealed record LibraryCheckFailed(ActivityRunId RunId, string Reason) : LibraryCheckActivity(RunId);
+
+// A refresh run covers the programs the user refreshed while it ran.
+internal abstract record RefreshTarget(int ProgramCount);
+
+internal sealed record RefreshOfOne(int RuvId, string Name) : RefreshTarget(1);
+
+internal sealed record RefreshOfSeveral(int Count) : RefreshTarget(Count);
+
+internal abstract record RefreshActivity(ActivityRunId RunId);
+
+internal sealed record RefreshRunningOne(ActivityRunId RunId, RefreshOfOne Program, RefreshStep Step) : RefreshActivity(RunId);
+
+internal sealed record RefreshRunningSeveral(ActivityRunId RunId, int DoneCount, int TotalCount) : RefreshActivity(RunId);
+
+// Changes is null when the state before or after the refresh could not be read.
+internal sealed record RefreshDone(ActivityRunId RunId, RefreshTarget Target, RefreshChanges? Changes) : RefreshActivity(RunId);
+
+// The RÚV sync deleted the one refreshed program because RÚV no longer has it.
+internal sealed record RefreshGone(ActivityRunId RunId, string Name) : RefreshActivity(RunId);
+
+internal sealed record RefreshFailed(
+    ActivityRunId RunId,
+    RefreshTarget Target,
+    int FailedCount,
+    RefreshStepFailures FailedSteps,
+    RefreshChanges? Changes) : RefreshActivity(RunId);
 
 internal sealed record ActivityChangedEvent(ActivitySnapshot Snapshot);

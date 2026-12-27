@@ -8,11 +8,15 @@ using Ruvarr.Activity;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Jobs.Monitoring;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
+using Ruvarr.Programs.Events;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 using Ruvarr.Testing.Time;
+using Ruvarr.TvdbEpisodeLookup.Notifiers;
+using Ruvarr.TvdbSeriesLookup.Notifiers;
 
 namespace Ruvarr.UnitTests.Activity;
 
@@ -39,14 +43,18 @@ internal sealed class ActivityHarness : IAsyncDisposable
         _services = new ServiceCollection()
             .AddDbContext<RuvarrDbContext>(o => o.UseInMemoryDatabase(databaseName))
             .BuildServiceProvider();
+        Database = new SwitchableScopeFactory(_services.GetRequiredService<IServiceScopeFactory>());
 
         Monitor = new ActivityMonitor(
             Broadcaster,
             Downloads,
             Sync,
+            SeriesLookups,
+            EpisodeLookups,
+            RefreshFailures,
             JobOutcomes,
             Settings,
-            _services.GetRequiredService<IServiceScopeFactory>(),
+            Database,
             Time,
             NullLogger<ActivityMonitor>.Instance);
         Monitor.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
@@ -61,6 +69,14 @@ internal sealed class ActivityHarness : IAsyncDisposable
     public ProgramRefreshNotifier Sync { get; }
 
     public JobOutcomeNotifier JobOutcomes { get; }
+
+    public TvdbSeriesLookupNotifier SeriesLookups { get; } = new();
+
+    public TvdbEpisodeLookupNotifier EpisodeLookups { get; } = new();
+
+    public ProgramRefreshFailures RefreshFailures { get; } = new();
+
+    public SwitchableScopeFactory Database { get; }
 
     public ISettingsStore Settings { get; } = Substitute.For<ISettingsStore>();
 
@@ -94,13 +110,81 @@ internal sealed class ActivityHarness : IAsyncDisposable
             Sync.Enqueue(ruvId, $"Program {ruvId}");
         }
 
-        Monitor.OnSyncQueueChanged();
+        Monitor.OnQueueChanged();
     }
 
     public void CompleteSync(int ruvId)
     {
         Sync.MarkComplete(ruvId);
-        Monitor.OnSyncQueueChanged();
+        Monitor.OnQueueChanged();
+    }
+
+    public void CompleteSeriesLookup(int ruvId)
+    {
+        SeriesLookups.MarkComplete(ruvId);
+        Monitor.OnQueueChanged();
+    }
+
+    public void CompleteEpisodeLookup(int ruvId)
+    {
+        EpisodeLookups.MarkComplete(ruvId);
+        Monitor.OnQueueChanged();
+    }
+
+    // Requests a refresh of a stored program the way RuvarrDbContext dispatches it after a save.
+    public async Task RefreshAsync(int ruvId, bool userRequested = true)
+    {
+        RuvProgram program = await QueryAsync(db => db.Set<RuvProgram>().Include(x => x.Series).SingleAsync(x => x.RuvId == ruvId));
+        program.ClearDomainEvents();
+        program.RequestRefresh(userRequested);
+        ProgramRefreshRequestedEvent @event = program.DomainEvents.OfType<ProgramRefreshRequestedEvent>().Single();
+        ProgramRefreshRequestedEventHandler handler = new(
+            Sync, SeriesLookups, EpisodeLookups, Broadcaster, Monitor, RefreshFailures, Database,
+            NullLogger<ProgramRefreshRequestedEventHandler>.Instance);
+        await handler.Handle(@event, TestContext.Current.CancellationToken);
+    }
+
+    public async Task<RuvProgram> SeedProgramAsync(int ruvId, string name, bool matched, params string[] episodeIds)
+    {
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithName(name).WithMultipleEpisodes(episodeIds.Length > 1).Build();
+        if (matched)
+        {
+            program.MatchTvdb(new TvdbSeriesBuilder().WithId(ruvId * 10).Build());
+        }
+
+        foreach (string episodeId in episodeIds)
+        {
+            program.TryAddEpisode(episodeId, new Uri($"http://ruv.is/{episodeId}"), $"Þáttur {episodeId}", string.Empty, DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        }
+
+        await ChangeAsync(db => db.Set<RuvProgram>().Add(program));
+        return program;
+    }
+
+    public async Task ChangeAsync(Action<RuvarrDbContext> change)
+    {
+        await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        change(dbContext);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    public async Task ChangeProgramAsync(int ruvId, Action<RuvProgram> change)
+    {
+        await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        RuvProgram program = await dbContext.Set<RuvProgram>()
+            .Include(x => x.Series)
+            .Include(x => x.Episodes).ThenInclude(x => x.TvdbEpisodes)
+            .SingleAsync(x => x.RuvId == ruvId, TestContext.Current.CancellationToken);
+        change(program);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<T> QueryAsync<T>(Func<RuvarrDbContext, Task<T>> query)
+    {
+        await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<RuvarrDbContext>());
     }
 
     public async Task SeedEpisodesAsync(int count)
@@ -135,6 +219,15 @@ internal sealed class ActivityHarness : IAsyncDisposable
         await Monitor.StopAsync(CancellationToken.None);
         await Monitor.DisposeAsync();
         await _services.DisposeAsync();
+    }
+
+    // The database boundary: while Failing, every scope the monitor or the handler opens throws.
+    internal sealed class SwitchableScopeFactory(IServiceScopeFactory inner) : IServiceScopeFactory
+    {
+        public bool Failing { get; set; }
+
+        public IServiceScope CreateScope() =>
+            Failing ? throw new InvalidOperationException("The database is unavailable") : inner.CreateScope();
     }
 
     internal sealed class RecordingBroadcaster(TimeProvider time) : IDomainEventBroadcaster
