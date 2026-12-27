@@ -25,6 +25,34 @@ public sealed class RequestRefresh
     }
 
     [Fact]
+    public void MarksTheRefreshAsNotUserRequestedByDefault()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.ClearDomainEvents();
+
+        // Act
+        sut.RequestRefresh();
+
+        // Assert
+        sut.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProgramRefreshRequestedEvent>().UserRequested.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void MarksTheRefreshAsUserRequestedWhenTheUserAsked()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.ClearDomainEvents();
+
+        // Act
+        sut.RequestRefresh(userRequested: true);
+
+        // Assert
+        sut.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<ProgramRefreshRequestedEvent>().UserRequested.ShouldBeTrue();
+    }
+
+    [Fact]
     public void SetsHasSeriesToTrueWhenProgramHasSeries()
     {
         // Arrange

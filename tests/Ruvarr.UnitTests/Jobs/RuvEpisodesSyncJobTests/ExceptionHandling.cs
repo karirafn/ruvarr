@@ -12,6 +12,7 @@ using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -45,7 +46,7 @@ public sealed class ExceptionHandling
 
     private RuvEpisodesSyncJob CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<RuvEpisodesSyncJob>.Instance,
-        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
+        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>(), new ProgramRefreshFailures());
 
     [Fact]
     public async Task SyncsRuvEpisodesAndMarksComplete_WhenSonarrClientThrows()

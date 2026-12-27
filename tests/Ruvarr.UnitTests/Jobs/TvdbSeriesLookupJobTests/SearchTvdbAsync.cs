@@ -8,6 +8,7 @@ using Quartz;
 using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Infrastructure.Tvdb.Models;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
@@ -47,7 +48,8 @@ public sealed class SearchTvdbAsync
         _tvdb,
         _lookupQueue,
         new DomainEventBroadcaster(),
-        _settingsStore);
+        _settingsStore,
+        new ProgramRefreshFailures());
 
     private static SearchResponse CreateSearchResponse(params Datum[] data) => new(
         Status: "success",

@@ -10,6 +10,7 @@ using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -25,7 +26,8 @@ internal sealed class RuvEpisodesSyncJob(
     ProgramRefreshNotifier syncQueue,
     IDomainEventBroadcaster broadcaster,
     ISettingsStore settingsStore,
-    IRadarrClient radarr) : IJob
+    IRadarrClient radarr,
+    ProgramRefreshFailures refreshFailures) : IJob
 {
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
@@ -111,6 +113,7 @@ internal sealed class RuvEpisodesSyncJob(
                 ruvId);
 
             dbContext.ChangeTracker.Clear();
+            refreshFailures.Record(ruvId, RefreshStep.Ruv);
         }
 #pragma warning disable CA1031 // Catch all non-cancellation exceptions to prevent queue items from getting stuck in Processing state
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -123,6 +126,7 @@ internal sealed class RuvEpisodesSyncJob(
                 ruvId);
 
             dbContext.ChangeTracker.Clear();
+            refreshFailures.Record(ruvId, RefreshStep.Ruv);
         }
     }
 
@@ -187,6 +191,7 @@ internal sealed class RuvEpisodesSyncJob(
                 programName,
                 ruvId,
                 programResult.Error.Code);
+            refreshFailures.Record(ruvId, RefreshStep.Ruv);
             return;
         }
 

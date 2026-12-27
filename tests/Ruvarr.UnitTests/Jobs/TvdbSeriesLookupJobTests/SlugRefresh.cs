@@ -11,6 +11,7 @@ using Ruvarr.Infrastructure.Tvdb.Models;
 using Ruvarr.Settings;
 using Ruvarr.TvdbSeriesLookup.Jobs;
 using Ruvarr.TvdbSeriesLookup.Notifiers;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Testing.Builders;
 
@@ -47,7 +48,8 @@ public sealed class SlugRefresh
         _tvdb,
         _lookupQueue,
         new DomainEventBroadcaster(),
-        _settingsStore);
+        _settingsStore,
+        new ProgramRefreshFailures());
 
     [Fact]
     public async Task CallsGetSeriesAsync_WithParsedTvdbId_WhenSeriesIsNotNull()

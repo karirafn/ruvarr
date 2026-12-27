@@ -8,6 +8,7 @@ using Quartz;
 using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Tvdb;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Settings;
 using Ruvarr.TvdbEpisodeLookup.Jobs;
 using Ruvarr.TvdbEpisodeLookup.Notifiers;
@@ -40,7 +41,7 @@ public sealed class SettingsGate
 
     private TvdbEpisodeLookupJob CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<TvdbEpisodeLookupJob>.Instance,
-        dbContext, _tvdb, _sonarr, _lookupQueue, new DomainEventBroadcaster(), _settingsStore, _matcher);
+        dbContext, _tvdb, _sonarr, _lookupQueue, new DomainEventBroadcaster(), _settingsStore, _matcher, new ProgramRefreshFailures());
 
     [Fact]
     public async Task Skips_WhenTvdbIsNotConfigured()

@@ -10,6 +10,7 @@ using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Jobs;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Settings;
 
@@ -40,7 +41,7 @@ public sealed class SettingsGate
 
     private RuvEpisodesSyncJob CreateJob(RuvarrDbContext dbContext) => new(
         NullLogger<RuvEpisodesSyncJob>.Instance,
-        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
+        _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>(), new ProgramRefreshFailures());
 
     [Fact]
     public async Task Skips_WhenSonarrIsNotConfigured()

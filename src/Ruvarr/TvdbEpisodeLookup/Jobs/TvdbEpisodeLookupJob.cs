@@ -7,6 +7,7 @@ using Ruvarr.Contracts;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.Infrastructure.Tvdb.Models;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 using Ruvarr.TvdbEpisodeLookup.Notifiers;
@@ -22,7 +23,8 @@ internal sealed class TvdbEpisodeLookupJob(
     TvdbEpisodeLookupNotifier lookupQueue,
     IDomainEventBroadcaster broadcaster,
     ISettingsStore settingsStore,
-    ITvdbEpisodeMatcher matcher) : IJob
+    ITvdbEpisodeMatcher matcher,
+    ProgramRefreshFailures refreshFailures) : IJob
 {
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
@@ -65,6 +67,7 @@ internal sealed class TvdbEpisodeLookupJob(
 
             if (seriesData is null)
             {
+                refreshFailures.Record(ruvId, RefreshStep.Tvdb);
                 await ScheduleLookupAsync(program, cancellationToken);
                 return;
             }
@@ -107,12 +110,14 @@ internal sealed class TvdbEpisodeLookupJob(
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(ex, "HttpClient timeout during TVDB episode lookup for RuvId {RuvId}", ruvId);
+            refreshFailures.Record(ruvId, RefreshStep.Tvdb);
         }
 #pragma warning disable CA1031 // Catch all exceptions except OCE to prevent queue items from getting stuck in Processing state
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "Error during TVDB episode lookup for RuvId {RuvId}", ruvId);
+            refreshFailures.Record(ruvId, RefreshStep.Tvdb);
         }
         finally
         {

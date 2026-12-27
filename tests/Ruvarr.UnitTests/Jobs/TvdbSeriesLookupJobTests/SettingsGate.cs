@@ -7,6 +7,7 @@ using Quartz;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.Tvdb;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Settings;
 using Ruvarr.TvdbSeriesLookup.Jobs;
 using Ruvarr.TvdbSeriesLookup.Notifiers;
@@ -41,7 +42,8 @@ public sealed class SettingsGate
         _tvdb,
         _lookupQueue,
         new DomainEventBroadcaster(),
-        _settingsStore);
+        _settingsStore,
+        new ProgramRefreshFailures());
 
     [Fact]
     public async Task Skips_WhenTvdbIsNotConfigured()

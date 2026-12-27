@@ -17,6 +17,7 @@ using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
 using Ruvarr.Jobs;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -95,7 +96,7 @@ public sealed class SonarrRequestRejected
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvEpisodesSyncJob sut = new(
             NullLogger<RuvEpisodesSyncJob>.Instance, _ruv, dbContext, sonarr, _syncQueue,
-            Substitute.For<IDomainEventBroadcaster>(), _settingsStore, Substitute.For<IRadarrClient>());
+            Substitute.For<IDomainEventBroadcaster>(), _settingsStore, Substitute.For<IRadarrClient>(), new ProgramRefreshFailures());
 
         // Act
         await sut.Execute(_context, cancellationToken);

@@ -353,7 +353,7 @@ internal sealed partial class RuvProgram
         _domainEvents.Add(new ProgramMatchedTmdbEvent(RuvId, Name));
     }
 
-    public void RequestRefresh()
+    public void RequestRefresh(bool userRequested = false)
     {
         // Mirrors when ProgramRefreshRequestedEventHandler enqueues the TVDB episode lookup, the only clearer of the flag.
         if (Series is not null && HasMultipleEpisodes)
@@ -361,7 +361,7 @@ internal sealed partial class RuvProgram
             MatchRecheckRequested = true;
         }
 
-        _domainEvents.Add(new ProgramRefreshRequestedEvent(RuvId, Name, Series is not null, HasMultipleEpisodes));
+        _domainEvents.Add(new ProgramRefreshRequestedEvent(RuvId, Name, Series is not null, HasMultipleEpisodes, userRequested));
     }
 
     public void CompleteMatchRecheck() => MatchRecheckRequested = false;

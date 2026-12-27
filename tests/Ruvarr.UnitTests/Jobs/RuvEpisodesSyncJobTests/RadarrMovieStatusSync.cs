@@ -15,6 +15,7 @@ using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
 using Ruvarr.Jobs;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Programs.Events;
@@ -117,7 +118,7 @@ public sealed class RadarrMovieStatusSync
         _syncQueue.Enqueue(RuvProgramId, "Aleinn heima");
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvEpisodesSyncJob sut = new(
-            NullLogger<RuvEpisodesSyncJob>.Instance, _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, _radarr);
+            NullLogger<RuvEpisodesSyncJob>.Instance, _ruv, dbContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, _radarr, new ProgramRefreshFailures());
         await sut.Execute(_context, cancellationToken);
     }
 

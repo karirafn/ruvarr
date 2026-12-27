@@ -53,6 +53,27 @@ public sealed class Handle : IDisposable
     }
 
     [Fact]
+    public async Task RequestsARefreshTheUserAskedFor()
+    {
+        // Arrange
+        RecordingRefreshRequestedHandler refreshes = new();
+        refreshes.RegisterWith(_serviceProvider);
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithMultipleEpisodes().Build();
+        program.MatchTvdb(new TvdbSeriesBuilder().Build());
+        program.SetManualSeasons([2], [1, 2]);
+        program.ClearDomainEvents();
+        _dbContext.Set<RuvProgram>().Add(program);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        await new ClearManualSeasonsHandler(_dbContext)
+            .Handle(new ClearManualSeasonsCommand(1), TestContext.Current.CancellationToken);
+
+        // Assert
+        refreshes.Events.ShouldHaveSingleItem().UserRequested.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ReturnsProgramNotFoundForAnUnknownProgram()
     {
         // Act

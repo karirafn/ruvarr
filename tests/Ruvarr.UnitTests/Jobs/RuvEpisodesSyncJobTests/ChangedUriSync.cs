@@ -12,6 +12,7 @@ using Ruvarr.Infrastructure.Ruv.Models;
 using Ruvarr.Infrastructure.Sonarr;
 using Ruvarr.Infrastructure.Sonarr.Models;
 using Ruvarr.Jobs;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -88,7 +89,7 @@ public sealed class ChangedUriSync
         {
             RuvEpisodesSyncJob sut = new(
                 NullLogger<RuvEpisodesSyncJob>.Instance,
-                _ruv, actContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
+                _ruv, actContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>(), new ProgramRefreshFailures());
             await sut.Execute(_context, cancellationToken);
         }
 
@@ -132,7 +133,7 @@ public sealed class ChangedUriSync
         using RuvarrDbContext actContext = CreateDbContext();
         RuvEpisodesSyncJob sut = new(
             NullLogger<RuvEpisodesSyncJob>.Instance,
-            _ruv, actContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>());
+            _ruv, actContext, _sonarr, _syncQueue, new DomainEventBroadcaster(), _settingsStore, Substitute.For<IRadarrClient>(), new ProgramRefreshFailures());
         List<string> modifiedWhileSaving = [];
         actContext.SavingChanges += (_, _) => modifiedWhileSaving.AddRange(
             actContext.ChangeTracker.Entries<RuvEpisode>()

@@ -77,6 +77,21 @@ public sealed class Handle : IDisposable
     }
 
     [Fact]
+    public async Task RequestsARefreshTheUserAskedFor()
+    {
+        // Arrange
+        RecordingRefreshRequestedHandler refreshes = new();
+        refreshes.RegisterWith(_serviceProvider);
+        await SeedAsync();
+
+        // Act
+        await CreateSut().Handle(new SetManualSeasonsCommand(1, [1]), TestContext.Current.CancellationToken);
+
+        // Assert
+        refreshes.Events.ShouldHaveSingleItem().UserRequested.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task RejectsASeasonTheSeriesDoesNotHave()
     {
         // Arrange
