@@ -923,10 +923,12 @@
     .list-table td.col-center,
     .list-table .list-table__status { text-align: center; }
 
+    /* The line height keeps two name lines and a secondary line inside the fixed row height, so rows match Virtualize's ItemSize. */
     .list-table td {
         padding: var(--space-2);
         border-block-end: 1px solid var(--color-line);
         vertical-align: middle;
+        line-height: 1.35;
     }
 
     .list-table tbody tr { height: var(--list-row-height); }
@@ -1105,7 +1107,7 @@
         .list-icon--matched { grid-area: matched; }
     }
 
-    .list-table .program-link, .list-table .series-link { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .list-table .program-link, .list-table .series-link, .list-table .list-match-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     .list-table .list-secondary, .list-table .list-muted { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     @container list-table (min-width: 641px) {
@@ -1128,12 +1130,12 @@
     }
 
     @container list-table (max-width: 640px) {
-        .list-table .program-link, .list-table .series-link { -webkit-line-clamp: 1; word-break: break-all; }
+        .list-table .program-link, .list-table .series-link, .list-table .list-match-name { -webkit-line-clamp: 1; word-break: break-all; }
         .list-table .list-secondary { display: none; }
     }
 
     @container programs-table (max-width: 860px) {
-        .list-table .program-link, .list-table .series-link { -webkit-line-clamp: 1; word-break: break-all; }
+        .list-table .program-link, .list-table .series-link, .list-table .list-match-name { -webkit-line-clamp: 1; word-break: break-all; }
         .list-table .list-secondary { display: none; }
     }
 
