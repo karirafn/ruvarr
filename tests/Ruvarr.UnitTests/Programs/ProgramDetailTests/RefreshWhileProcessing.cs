@@ -158,7 +158,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         IRenderedComponent<ProgramDetail> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
 
         // Act
         _refreshNotifier.MarkComplete(ProgramRuvId);
@@ -182,7 +182,9 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Act
         clicked = true;
         await cut.Find("button[title='Refresh program']").ClickAsync(new());
-        await RefreshAsync(ProgramRuvId);
+        await _activity.RefreshAsync(ProgramRuvId);
+        // The click already shows the clock, so nothing on the page marks the run's broadcast arriving.
+        await Task.Delay(200, Xunit.TestContext.Current.CancellationToken);
         _refreshNotifier.MarkComplete(ProgramRuvId);
         _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
         await cut.WaitForAssertionAsync(() => cut.FindAll("[aria-label='Refreshing']").ShouldNotBeEmpty(), Timeout);
@@ -201,7 +203,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: false, "a", "b");
         IRenderedComponent<ProgramDetail> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
         _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
 
@@ -222,7 +224,7 @@ public sealed class RefreshWhileProcessing : BunitContext
     {
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
-        await RefreshAsync(ProgramRuvId);
+        await _activity.RefreshAsync(ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
 
         // Act
@@ -267,7 +269,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         IRenderedComponent<ProgramDetail> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
         _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
         await cut.WaitForAssertionAsync(() => cut.FindAll("[aria-label='Refreshing']").ShouldNotBeEmpty(), Timeout);
@@ -298,7 +300,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         _episodes = [Episode("Fyrsti þáttur")];
         IRenderedComponent<ProgramDetail> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
         _loadsFail = true;
 
@@ -318,7 +320,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         IRenderedComponent<ProgramDetail> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
         _activity.RefreshFailures.Record(ProgramRuvId, RefreshStep.Tvdb);
 
@@ -335,7 +337,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: false, "a");
         IRenderedComponent<ProgramDetail> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _program = null;
 
         // Act
@@ -351,10 +353,12 @@ public sealed class RefreshWhileProcessing : BunitContext
         Render<ProgramDetail>(parameters => parameters.Add(p => p.RuvId, ProgramRuvId));
 
     // The page learns of the run from the monitor's broadcast, on its own event loop.
-    private async Task RefreshAsync(int ruvId)
+    // The page learns of the run from the monitor's broadcast, on its own event loop. Nothing but that
+    // broadcast makes the page read the queue, so the clock shows once the page has seen the run.
+    private async Task RefreshAsync(IRenderedComponent<ProgramDetail> cut, int ruvId)
     {
         await _activity.RefreshAsync(ruvId);
-        await Task.Delay(200, Xunit.TestContext.Current.CancellationToken);
+        await cut.WaitForAssertionAsync(() => cut.FindAll("[aria-label='Pending']").ShouldNotBeEmpty(), Timeout);
     }
 
     private void FinishEpisodeLookup()
