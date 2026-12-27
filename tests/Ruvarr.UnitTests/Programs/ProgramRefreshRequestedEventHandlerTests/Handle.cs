@@ -1,23 +1,38 @@
+using Microsoft.Extensions.Logging.Abstractions;
+
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Events;
 using Ruvarr.TvdbEpisodeLookup.Notifiers;
 using Ruvarr.TvdbSeriesLookup.Notifiers;
+using Ruvarr.UnitTests.Activity;
 
 using Shouldly;
 
 namespace Ruvarr.UnitTests.Programs.ProgramRefreshRequestedEventHandlerTests;
 
-public sealed class Handle
+public sealed class Handle : IAsyncDisposable
 {
-    private readonly ProgramRefreshNotifier _programRefreshNotifier = new(TimeProvider.System);
-    private readonly TvdbSeriesLookupNotifier _tvdbSeriesLookupNotifier = new();
-    private readonly TvdbEpisodeLookupNotifier _tvdbEpisodeLookupNotifier = new();
-    private readonly DomainEventBroadcaster _broadcaster = new();
+    private readonly ActivityHarness _h = new();
+    private readonly ProgramRefreshNotifier _programRefreshNotifier;
+    private readonly TvdbSeriesLookupNotifier _tvdbSeriesLookupNotifier;
+    private readonly TvdbEpisodeLookupNotifier _tvdbEpisodeLookupNotifier;
+    private readonly ActivityHarness.RecordingBroadcaster _broadcaster;
+
+    public Handle()
+    {
+        _programRefreshNotifier = _h.Sync;
+        _tvdbSeriesLookupNotifier = _h.SeriesLookups;
+        _tvdbEpisodeLookupNotifier = _h.EpisodeLookups;
+        _broadcaster = _h.Broadcaster;
+    }
+
+    public ValueTask DisposeAsync() => _h.DisposeAsync();
 
     private ProgramRefreshRequestedEventHandler CreateSut() => new(
-        _programRefreshNotifier, _tvdbSeriesLookupNotifier, _tvdbEpisodeLookupNotifier, _broadcaster);
+        _programRefreshNotifier, _tvdbSeriesLookupNotifier, _tvdbEpisodeLookupNotifier, _broadcaster,
+        _h.Monitor, _h.RefreshFailures, _h.Database, NullLogger<ProgramRefreshRequestedEventHandler>.Instance);
 
     [Fact]
     public async Task PriorityEnqueuesProgramRefresh()

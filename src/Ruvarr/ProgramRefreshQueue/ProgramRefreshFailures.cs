@@ -25,17 +25,19 @@ internal readonly record struct RefreshStepFailures(bool Ruv, bool Tvdb)
 
 // The jobs record a failed step here before marking the program complete in their queue, so a
 // refresh run that ends when the queues empty always sees it. Only watched programs are kept,
-// so failures of scheduled work neither pile up nor leak into a later refresh.
+// so failures of scheduled work neither pile up nor leak into a later refresh; the run takes
+// them when it ends.
 internal sealed class ProgramRefreshFailures
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<int, RefreshStepFailures> _watched = [];
 
+    // Watching a program that is already watched keeps its failures: it is still in the same run.
     public void Watch(int ruvId)
     {
         lock (_lock)
         {
-            _watched[ruvId] = RefreshStepFailures.None;
+            _watched.TryAdd(ruvId, RefreshStepFailures.None);
         }
     }
 

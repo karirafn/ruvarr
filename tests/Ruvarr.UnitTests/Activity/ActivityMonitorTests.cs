@@ -1,5 +1,6 @@
 using NSubstitute;
 
+using Ruvarr.Abstractions;
 using Ruvarr.Activity;
 using Ruvarr.Contracts;
 using Ruvarr.Dashboard;
@@ -10,6 +11,7 @@ using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Jobs;
 using Ruvarr.Jobs.Monitoring;
 using Ruvarr.LibraryCheck;
+using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
@@ -509,5 +511,394 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
 
         // Assert
         _sut.Current.Download.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task UserRefresh_ShowsRunningAtOnceWhileCheckingRuv()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+
+        // Act
+        await _h.RefreshAsync(1);
+
+        // Assert
+        RefreshRunningOne running = _broadcaster.Changes[^1].Snapshot.Refresh.ShouldBeOfType<RefreshRunningOne>();
+        running.Program.ShouldBe(new RefreshOfOne(1, "Kraftaflan"));
+        running.Step.ShouldBe(RefreshStep.Ruv);
+        running.RunId.Value.ShouldStartWith("refresh-");
+    }
+
+    [Fact]
+    public async Task UserRefresh_ChecksTvdbOnceTheRuvSyncIsDone()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+        await _h.RefreshAsync(1);
+
+        // Act
+        _h.CompleteSync(1);
+
+        // Assert
+        _sut.Current.Refresh.ShouldBeOfType<RefreshRunningOne>().Step.ShouldBe(RefreshStep.Tvdb);
+    }
+
+    [Fact]
+    public async Task RefreshRequestedByAJob_ShowsNoRefresh()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+
+        // Act
+        await _h.RefreshAsync(1, userRequested: false);
+
+        // Assert
+        _sut.Current.Refresh.ShouldBeNull();
+        _sync.Items.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void PriorityEnqueueOutsideARefresh_ShowsNoRefresh()
+    {
+        // Act
+        _sync.PriorityEnqueue(1, "Kraftaflan");
+        _sut.OnQueueChanged();
+        _time.Advance(TimeSpan.FromSeconds(5));
+
+        // Assert
+        _broadcaster.Changes.ShouldAllBe(c => c.Snapshot.Refresh == null);
+    }
+
+    [Fact]
+    public async Task RefreshEnds_OnlyOnceTheProgramIsInNoQueue()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+        await _h.RefreshAsync(1);
+        _h.CompleteSync(1);
+
+        // Act
+        _h.CompleteEpisodeLookup(1);
+
+        // Assert
+        RefreshDone done = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone);
+        done.Target.ShouldBe(new RefreshOfOne(1, "Kraftaflan"));
+        done.Changes.ShouldBe(RefreshChanges.None);
+    }
+
+    [Fact]
+    public async Task EpisodeLookupQueuedByTheRefreshItself_KeepsTheRunGoing()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a", "b");
+        await _h.RefreshAsync(1);
+        _h.CompleteSync(1);
+
+        // Act: a series match queues the episode lookup before the series lookup completes.
+        _h.EpisodeLookups.Enqueue(1, "Kraftaflan");
+        _h.CompleteSeriesLookup(1);
+
+        // Assert
+        _sut.Current.Refresh.ShouldBeOfType<RefreshRunningOne>().Step.ShouldBe(RefreshStep.Tvdb);
+        _h.CompleteEpisodeLookup(1);
+        (await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone)).Target.ProgramCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task SingleEpisodeProgram_EndsAfterTheRuvSync()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Bíómynd", matched: false, "a");
+        await _h.RefreshAsync(1);
+
+        // Act
+        _h.CompleteSync(1);
+
+        // Assert
+        (await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone)).Target.ProgramCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task OverlappingRefreshes_FormOneRunCountingDonePrograms()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.SeedProgramAsync(2, "Landinn", matched: false, "b");
+        await _h.RefreshAsync(1);
+        await _h.RefreshAsync(2);
+
+        // Act
+        _h.CompleteSync(1);
+
+        // Assert
+        RefreshRunningSeveral running = _sut.Current.Refresh.ShouldBeOfType<RefreshRunningSeveral>();
+        running.DoneCount.ShouldBe(1);
+        running.TotalCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task RefreshingAProgramAlreadyInTheRun_AddsNothing()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1);
+        _sync.TryLeaseNext();
+        _sync.MarkProcessing(1);
+
+        // Act
+        await _h.RefreshAsync(1);
+        _h.CompleteSync(1);
+
+        // Assert: the follow-up pass keeps the program queued, and the run still has one program.
+        _sut.Current.Refresh.ShouldBeOfType<RefreshRunningOne>();
+        _h.CompleteSync(1);
+        RefreshDone done = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone);
+        done.Target.ShouldBe(new RefreshOfOne(1, "Kraftaflan"));
+    }
+
+    [Fact]
+    public async Task FinishedRefresh_CountsEachKindOfChange()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "kept", "linked", "cleared", "gone");
+        await _h.ChangeProgramAsync(1, p =>
+        {
+            p.Episodes.Single(e => e.RuvId == "cleared").Match(501, 1, 1, SonarrEpisodeStatuses.Unavailable, MatchOrigin.Automatic);
+        });
+        await _h.RefreshAsync(1);
+
+        // Act
+        await _h.ChangeProgramAsync(1, p =>
+        {
+            p.MatchTvdb(new TvdbSeriesBuilder().WithId(10).Build());
+            p.RemoveEpisode(p.Episodes.Single(e => e.RuvId == "gone"));
+            p.TryAddEpisode("new", new Uri("http://ruv.is/new"), "Þáttur nýr", string.Empty, DateTime.UtcNow, TimeSpan.FromMinutes(30));
+            p.Episodes.Single(e => e.RuvId == "linked").Match(502, 1, 2, SonarrEpisodeStatuses.Unavailable, MatchOrigin.Automatic);
+            p.Episodes.Single(e => e.RuvId == "cleared").Unmatch();
+        });
+        _h.CompleteSync(1);
+        _h.CompleteSeriesLookup(1);
+
+        // Assert
+        RefreshDone done = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone);
+        done.Changes.ShouldBe(new RefreshChanges(SeriesFound: 1, NewEpisodes: 1, NewMatches: 1, MatchesCleared: 1, EpisodesRemoved: 1));
+    }
+
+    [Fact]
+    public async Task FinishedRefreshOfSeveralPrograms_SumsTheirChanges()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.SeedProgramAsync(2, "Landinn", matched: false, "b");
+        await _h.RefreshAsync(1);
+        await _h.RefreshAsync(2);
+
+        // Act
+        foreach (int ruvId in new[] { 1, 2 })
+        {
+            await _h.ChangeProgramAsync(ruvId, p =>
+                p.TryAddEpisode($"new-{ruvId}", new Uri("http://ruv.is/new"), "Þáttur nýr", string.Empty, DateTime.UtcNow, TimeSpan.FromMinutes(30)));
+        }
+
+        _h.CompleteSync(1);
+        _h.CompleteSync(2);
+
+        // Assert
+        RefreshDone done = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone);
+        done.Target.ShouldBe(new RefreshOfSeveral(2));
+        done.Changes!.Value.NewEpisodes.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ProgramDeletedByTheRefresh_IsNoLongerOnRuv()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1);
+
+        // Act
+        await _h.ChangeAsync(db => db.Set<RuvProgram>().Remove(db.Set<RuvProgram>().Single(p => p.RuvId == 1)));
+        _h.CompleteSync(1);
+
+        // Assert
+        RefreshGone gone = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshGone);
+        gone.Name.ShouldBe("Kraftaflan");
+    }
+
+    [Fact]
+    public async Task FailedReadBeforeTheRefresh_StillRunsItAndShowsNoCounts()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        _h.Database.Failing = true;
+
+        // Act
+        await _h.RefreshAsync(1);
+        _h.Database.Failing = false;
+        _sync.Items.ShouldHaveSingleItem();
+        _h.CompleteSync(1);
+
+        // Assert
+        RefreshDone done = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone);
+        done.Changes.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task FailedReadAfterTheRefresh_ShowsNoCounts()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1);
+
+        // Act
+        _h.Database.Failing = true;
+        _h.CompleteSync(1);
+
+        // Assert
+        RefreshDone done = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone);
+        done.Changes.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task FinishedRefresh_ShowsDoneForTheDoneWindow()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1);
+        _h.CompleteSync(1);
+        (await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone)).Target.ProgramCount.ShouldBe(1);
+
+        // Act
+        _time.Advance(ActivityMonitor.DoneWindow);
+
+        // Assert
+        _sut.Current.Refresh.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task FailedStep_ShowsAFailureThatStaysAfterTheDoneWindow()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+        await _h.RefreshAsync(1);
+        _h.CompleteSync(1);
+
+        // Act
+        _h.RefreshFailures.Record(1, RefreshStep.Tvdb);
+        _h.CompleteEpisodeLookup(1);
+
+        // Assert
+        RefreshFailed failed = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshFailed);
+        failed.FailedCount.ShouldBe(1);
+        failed.FailedSteps.ShouldBe(new RefreshStepFailures(Ruv: false, Tvdb: true));
+        failed.Changes.ShouldBe(RefreshChanges.None);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _sut.Current.Refresh.ShouldBeOfType<RefreshFailed>();
+    }
+
+    [Fact]
+    public async Task FailureOfAnotherProgram_IsNotPartOfTheRun()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1);
+
+        // Act
+        _h.RefreshFailures.Record(2, RefreshStep.Ruv);
+        _h.CompleteSync(1);
+
+        // Assert
+        (await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone)).Target.ProgramCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task NextRefresh_ReplacesAFailure()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1);
+        _h.RefreshFailures.Record(1, RefreshStep.Ruv);
+        _h.CompleteSync(1);
+        RefreshFailed failed = await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshFailed);
+        _time.Advance(TimeSpan.FromSeconds(30));
+
+        // Act
+        await _h.RefreshAsync(1);
+
+        // Assert
+        RefreshRunningOne running = _sut.Current.Refresh.ShouldBeOfType<RefreshRunningOne>();
+        running.RunId.ShouldNotBe(failed.RunId);
+    }
+
+    [Fact]
+    public async Task RunningRefresh_KeepsTheTickActive()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        await _h.RefreshAsync(1);
+
+        // The handler's own queue events reach the monitor on its event loops; let them drain.
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        // Act: the queue empties without a queue event reaching the monitor.
+        _sync.MarkComplete(1);
+        _sut.Current.Refresh.ShouldBeOfType<RefreshRunningOne>();
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        (await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone)).Target.ProgramCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task RefreshChanges_AreStillThrottledToOneBroadcastPerSecond()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: true, "a", "b");
+        await _h.RefreshAsync(1);
+        int before = _broadcaster.Changes.Count;
+
+        // Act
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        _h.CompleteSync(1);
+
+        // Assert
+        _broadcaster.Changes.Count.ShouldBe(before);
+        _time.Advance(TimeSpan.FromMilliseconds(900));
+        _broadcaster.Changes[^1].Snapshot.Refresh.ShouldBeOfType<RefreshRunningOne>().Step.ShouldBe(RefreshStep.Tvdb);
+    }
+
+    [Fact]
+    public async Task RefreshAndEpisodeSync_ShowSideBySide()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a");
+        _h.EnqueueSync(5, 6);
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Act
+        await _h.RefreshAsync(1);
+
+        // Assert
+        ActivitySnapshot snapshot = _sut.Current;
+        snapshot.Sync.ShouldBeOfType<SyncRunning>();
+        snapshot.Refresh.ShouldBeOfType<RefreshRunningOne>();
+    }
+
+    [Fact]
+    public async Task RefreshMessagesBroadcastAsDomainEvents_ReachTheMonitor()
+    {
+        // Arrange
+        await _h.SeedProgramAsync(1, "Kraftaflan", matched: false, "a", "b");
+        await _h.RefreshAsync(1);
+        _sync.MarkComplete(1);
+        _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
+        await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh is RefreshRunningOne { Step: RefreshStep.Tvdb } ? true : (bool?)null);
+
+        // Act
+        _h.SeriesLookups.MarkComplete(1);
+        _broadcaster.Publish(new QueueChangedEvent<TvdbSeriesLookupQueueItemSummary>());
+
+        // Assert
+        (await ActivityHarness.WaitForAsync(() => _sut.Current.Refresh as RefreshDone)).Target.ProgramCount.ShouldBe(1);
     }
 }
