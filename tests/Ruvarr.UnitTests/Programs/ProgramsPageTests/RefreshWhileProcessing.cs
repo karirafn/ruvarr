@@ -7,6 +7,7 @@ using Ruvarr.Activity;
 using Ruvarr.Contracts;
 using Ruvarr.ProgramRefreshQueue;
 using Ruvarr.Programs.Commands.RefreshProgram;
+using Ruvarr.Programs.Events;
 using Ruvarr.Programs.Filters;
 using Ruvarr.Programs.Queries.GetPrograms;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
@@ -33,6 +34,7 @@ public sealed class RefreshWhileProcessing : BunitContext
     private readonly RecordingLogger<ProgramsPage> _logger = new();
     private List<ProgramSummary> _programs;
     private bool _loadsFail;
+    private int _loads;
 
     public RefreshWhileProcessing()
     {
@@ -152,7 +154,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         IRenderedComponent<ProgramsPage> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
 
         // Act
         _refreshNotifier.MarkComplete(ProgramRuvId);
@@ -168,7 +170,7 @@ public sealed class RefreshWhileProcessing : BunitContext
     {
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
-        await RefreshAsync(ProgramRuvId);
+        await _activity.RefreshAsync(ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
 
         // Act
@@ -203,8 +205,8 @@ public sealed class RefreshWhileProcessing : BunitContext
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: false, "a");
         await _activity.SeedProgramAsync(OtherRuvId, "Landinn", matched: false, "b");
         IRenderedComponent<ProgramsPage> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
-        await RefreshAsync(OtherRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
+        await RefreshAsync(cut, OtherRuvId);
 
         // Act
         _activity.CompleteSync(ProgramRuvId);
@@ -221,7 +223,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         IRenderedComponent<ProgramsPage> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
         _broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
         await cut.WaitForAssertionAsync(() => cut.FindAll("[aria-label='Refreshing']").ShouldNotBeEmpty(), Timeout);
@@ -244,12 +246,32 @@ public sealed class RefreshWhileProcessing : BunitContext
     }
 
     [Fact]
+    public async Task RefreshFinished_ReloadsTheList_WhenAThrottledReloadHasJustRun()
+    {
+        // Arrange
+        await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
+        IRenderedComponent<ProgramsPage> cut = RenderPage();
+        await RefreshAsync(cut, ProgramRuvId);
+        _activity.CompleteSync(ProgramRuvId);
+        int loadsBefore = Volatile.Read(ref _loads);
+        _broadcaster.Publish(new ProgramMonitoredStatusChangedEvent(ProgramRuvId, true));
+        await cut.WaitForAssertionAsync(() => Volatile.Read(ref _loads).ShouldBeGreaterThan(loadsBefore), Timeout);
+        _programs = [_programs[0] with { SeriesName = "Kastljós á TVDB" }];
+
+        // Act
+        FinishEpisodeLookup();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find(".list-match").TextContent.ShouldContain("Kastljós á TVDB"), Timeout);
+    }
+
+    [Fact]
     public async Task RefreshFinished_WhenTheReloadFails_LogsAWarning_KeepsTheList_AndTheButtonReturns()
     {
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         IRenderedComponent<ProgramsPage> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
         _loadsFail = true;
 
@@ -268,7 +290,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // Arrange
         await _activity.SeedProgramAsync(ProgramRuvId, ProgramName, matched: true, "a", "b");
         IRenderedComponent<ProgramsPage> cut = RenderPage();
-        await RefreshAsync(ProgramRuvId);
+        await RefreshAsync(cut, ProgramRuvId);
         _activity.CompleteSync(ProgramRuvId);
         _activity.RefreshFailures.Record(ProgramRuvId, RefreshStep.Tvdb);
 
@@ -289,11 +311,12 @@ public sealed class RefreshWhileProcessing : BunitContext
     private static AngleSharp.Dom.IElement RowActions(IRenderedComponent<ProgramsPage> cut, int ruvId) =>
         cut.FindAll(".list-table tbody tr").Single(r => r.QuerySelector($"a[href='/program/{ruvId}']") is not null);
 
-    // The page learns of the run from the monitor's broadcast, on its own event loop.
-    private async Task RefreshAsync(int ruvId)
+    // The page learns of the run from the monitor's broadcast, on its own event loop. Nothing but that
+    // broadcast makes the page read the queue, so the row's clock shows once the page has seen the run.
+    private async Task RefreshAsync(IRenderedComponent<ProgramsPage> cut, int ruvId)
     {
         await _activity.RefreshAsync(ruvId);
-        await Task.Delay(200, Xunit.TestContext.Current.CancellationToken);
+        await cut.WaitForAssertionAsync(() => RowActions(cut, ruvId).QuerySelector("[aria-label='Pending']").ShouldNotBeNull(), Timeout);
     }
 
     private void FinishEpisodeLookup()
@@ -305,6 +328,7 @@ public sealed class RefreshWhileProcessing : BunitContext
     private async IAsyncEnumerable<ProgramSummary> Load()
     {
         await Task.Yield();
+        Interlocked.Increment(ref _loads);
         if (_loadsFail)
         {
             throw new InvalidOperationException("The database is unavailable");
