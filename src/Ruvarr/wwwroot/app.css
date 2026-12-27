@@ -857,6 +857,8 @@
         container: list-table / inline-size;
     }
 
+    .list-table-scroll--programs { container-name: list-table programs-table; }
+
     .list-table {
         inline-size: 100%;
         border-collapse: collapse;
@@ -927,7 +929,7 @@
         vertical-align: middle;
     }
 
-    .list-table tbody tr { height: 64px; }
+    .list-table tbody tr { height: var(--list-row-height); }
 
     .list-table .program-link { font-weight: 600; }
 
@@ -999,9 +1001,12 @@
             display: grid;
             align-items: start;
             column-gap: var(--space-3);
-            row-gap: var(--space-1);
-            height: auto;
-            padding-block: var(--space-2);
+            row-gap: 0;
+            block-size: var(--list-row-height);
+            overflow: hidden;
+            align-content: center;
+            line-height: 1.35;
+            padding-inline-start: 0.6rem;
             border-block-end: 1px solid var(--color-line);
         }
 
@@ -1042,6 +1047,97 @@
         .list-icon--monitored { grid-area: monitored; }
         .list-icon--matched { grid-area: matched; }
     }
+
+    @container programs-table (max-width: 860px) {
+        .list-table,
+        .list-table tbody { display: block; }
+
+        .list-table thead { display: none; }
+
+        .list-table tbody tr {
+            display: grid;
+            align-items: start;
+            column-gap: var(--space-3);
+            row-gap: 0;
+            block-size: var(--list-row-height);
+            overflow: hidden;
+            align-content: center;
+            line-height: 1.35;
+            padding-inline-start: 0.6rem;
+            border-block-end: 1px solid var(--color-line);
+        }
+
+        .list-table td {
+            padding: 0;
+            border: 0;
+            inline-size: auto;
+        }
+
+        .list-poster-cell { grid-area: poster; }
+        .list-title { grid-area: title; }
+        .list-match { grid-area: match; }
+
+        .list-actions {
+            grid-area: actions;
+            display: flex;
+            align-self: center;
+            justify-content: flex-end;
+            gap: var(--space-2);
+        }
+
+        .list-actions > .icon-button + .icon-button { margin-inline-start: 0; }
+
+        .list-actions:empty { display: none; }
+
+        .list-table--programs tbody tr {
+            grid-template-columns: 2.25rem minmax(0, 1fr) auto auto auto auto;
+            grid-template-areas:
+                "poster title title title title actions"
+                "poster match match match match actions"
+                "poster count missing monitored matched actions";
+        }
+
+        .list-table--programs .list-num { grid-area: count; text-align: start; }
+        .list-table--programs .list-num::after { content: " " attr(data-l); color: var(--color-text-muted); }
+        .list-table--programs .list-icon { min-inline-size: 1.5rem; }
+        .list-icon--missing { grid-area: missing; }
+        .list-icon--monitored { grid-area: monitored; }
+        .list-icon--matched { grid-area: matched; }
+    }
+
+    .list-table .program-link, .list-table .series-link { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .list-table .list-secondary, .list-table .list-muted { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    @container list-table (min-width: 641px) {
+        .list-table--movies { table-layout: fixed; }
+        .list-table--movies th:first-child { inline-size: 3.5rem; }
+        .list-table--movies .list-poster-cell { padding-inline-start: 0.75rem; }
+        .list-table--movies th:nth-child(4) { inline-size: 6rem; }
+        .list-table--movies th:last-child { inline-size: 10.5rem; }
+    }
+
+    @container programs-table (min-width: 861px) {
+        .list-table--programs { table-layout: fixed; }
+        .list-table--programs th:first-child { inline-size: 3.5rem; }
+        .list-table--programs .list-poster-cell { padding-inline-start: 0.75rem; }
+        .list-table--programs th:nth-child(4) { inline-size: 5.75rem; }
+        .list-table--programs th:nth-child(5) { inline-size: 5.5rem; }
+        .list-table--programs th:nth-child(6) { inline-size: 6.5rem; }
+        .list-table--programs th:nth-child(7) { inline-size: 5.75rem; }
+        .list-table--programs th:last-child { inline-size: 8.5rem; }
+    }
+
+    @container list-table (max-width: 640px) {
+        .list-table .program-link, .list-table .series-link { -webkit-line-clamp: 1; word-break: break-all; }
+        .list-table .list-secondary { display: none; }
+    }
+
+    @container programs-table (max-width: 860px) {
+        .list-table .program-link, .list-table .series-link { -webkit-line-clamp: 1; word-break: break-all; }
+        .list-table .list-secondary { display: none; }
+    }
+
+    @container (max-width: 860px) { .filter-panel--programs .sort-chip { display: inline-flex; } }
 
     .col-description { color: var(--color-text-muted); font-size: var(--text-sm); }
 
@@ -1792,6 +1888,16 @@
 }
 
 @layer utilities {
+    /* The .NET 11 <Virtualize> spacers render as display: table-row (inline style) inside a display: block tbody in the card layout, which Firefox never settles on.
+       The inline style needs !important to override. */
+    @container list-table (max-width: 640px) {
+        .list-table tbody > :not([role="row"]) { display: block !important; }
+    }
+
+    @container programs-table (max-width: 860px) {
+        .list-table tbody > :not([role="row"]) { display: block !important; }
+    }
+
     .col-center { text-align: center; }
 
     .col-center svg { display: block; margin: 0 auto; }

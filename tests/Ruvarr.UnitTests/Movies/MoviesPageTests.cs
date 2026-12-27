@@ -3,11 +3,13 @@ using AngleSharp.Dom;
 using Bunit;
 
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web.Virtualization;
 
 using NSubstitute;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Activity;
+using Ruvarr.Components.Lists;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
@@ -108,6 +110,20 @@ public sealed class MoviesPageTests : BunitContext
         // Assert
         cut.Find(".movies-notice").TextContent.ShouldContain("Radarr isn't connected");
         Services.GetRequiredService<NavigationManager>().Uri.ShouldEndWith("/settings");
+    }
+
+    [Fact]
+    public void SizesTheVirtualizedRowsAndTheRowHeightPropertyFromTheSharedRowHeight()
+    {
+        // Arrange
+        GivenMovies(Movie());
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        cut.FindComponent<Virtualize<MovieSummary>>().Instance.ItemSize.ShouldBe(ListRow.Height);
+        cut.Find(".list-table-scroll").GetAttribute("style")!.ShouldContain($"--list-row-height: {ListRow.Height}px");
     }
 
     [Fact]

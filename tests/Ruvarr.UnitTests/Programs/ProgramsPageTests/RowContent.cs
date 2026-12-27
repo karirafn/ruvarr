@@ -2,9 +2,12 @@ using AngleSharp.Dom;
 
 using Bunit;
 
+using Microsoft.AspNetCore.Components.Web.Virtualization;
+
 using NSubstitute;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Components.Lists;
 using Ruvarr.Contracts;
 using Ruvarr.ProgramRefreshQueue.Notifiers;
 using Ruvarr.Programs.Commands.MatchProgram;
@@ -43,6 +46,20 @@ public sealed class RowContent : BunitContext
         _programsHandler.Handle(Arg.Any<GetProgramsQuery>(), Arg.Any<CancellationToken>())
             .Returns(_ => _rows.ToAsyncEnumerable());
         JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    [Fact]
+    public void SizesTheVirtualizedRowsAndTheRowHeightPropertyFromTheSharedRowHeight()
+    {
+        // Arrange
+        _rows = [Summary(foreignName: "Belfer")];
+
+        // Act
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        // Assert
+        cut.FindComponent<Virtualize<ProgramSummary>>().Instance.ItemSize.ShouldBe(ListRow.Height);
+        cut.Find(".list-table-scroll").GetAttribute("style")!.ShouldContain($"--list-row-height: {ListRow.Height}px");
     }
 
     [Fact]

@@ -4,8 +4,8 @@
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using Ruvarr.Abstractions
 @using Ruvarr.Activity
-@using System.Collections.ObjectModel
 @using Ruvarr.Components.Lists
+@using System.Collections.ObjectModel
 @using Ruvarr.Contracts
 @using Ruvarr.Dashboard.Components
 @using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
@@ -97,7 +97,7 @@ else
     {
         <MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="LoadAsync" />
         <AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="LoadCoreAsync" />
-        <div class="list-table-scroll">
+        <div class="list-table-scroll" style="--list-row-height: @(ListRow.Height)px">
             @* Explicit roles keep the table semantics that some browsers drop when the stacked layout sets display: block or grid. *@
             <table class="list-table list-table--movies" role="table">
                 <thead role="rowgroup">
@@ -110,7 +110,7 @@ else
                     </tr>
                 </thead>
                 <tbody role="rowgroup">
-                    <Virtualize Items="visible" Context="movie" ItemSize="64" OverscanCount="5">
+                    <Virtualize Items="visible" Context="movie" ItemSize="ListRow.Height" OverscanCount="5">
                         <tr role="row" @key="movie.ProgramRuvId">
                             <td role="cell" class="list-poster-cell">
                                 @if (movie.ImageUrl is not null)
