@@ -911,4 +911,83 @@ public sealed class MoviesPageTests : BunitContext
         reopened.FindAll(".list-table tbody tr").Count.ShouldBe(1);
         reopened.Find(".filter-toggle b").TextContent.ShouldBe("2");
     }
+    private void GivenReload(int[] first, int[] second) =>
+        _moviesHandler.Handle(Arg.Any<GetMoviesQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult<IReadOnlyList<MovieSummary>>([.. first.Select(id => Movie(name: $"Movie {id}", ruvId: id))]),
+            Task.FromResult<IReadOnlyList<MovieSummary>>([.. second.Select(id => Movie(name: $"Movie {id}", ruvId: id))]));
+
+    private void GivenRowsOnScreen(params string[] ids) =>
+        JSInterop.Setup<string[]>("listRowsOnScreen", i => i.Arguments.Count == 1 && Equals(i.Arguments[0], ListRow.Height)).SetResult(ids);
+
+    private static string[] RowIds(IRenderedComponent<MoviesPage> cut) =>
+        [.. cut.FindAll(".list-table tbody tr[data-id]").Select(r => r.GetAttribute("data-id")!)];
+
+    private object?[] Shifts() =>
+        [.. JSInterop.Invocations.Where(i => i.Identifier == "shiftListOnRender").Select(i => i.Arguments[0])];
+
+    [Theory]
+    [InlineData(new[] { 1, 9, 2, 3, 4 }, 1)]
+    [InlineData(new[] { 1, 3, 4 }, -1)]
+    [InlineData(new[] { 2, 3, 1, 4 }, -1)]
+    public async Task HoldsTheFirstRowOnScreen_WhenAReloadChangesRowsAboveIt(int[] reloaded, int rows)
+    {
+        // Arrange
+        GivenReload([1, 2, 3, 4], reloaded);
+        GivenRowsOnScreen("3", "4");
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadCompletedEvent(new DownloadQueueItemBuilder().Build()));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe([.. reloaded.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture))]));
+        Shifts().ShouldBe([rows * ListRow.Height]);
+    }
+
+    [Fact]
+    public async Task DoesNotShift_WhenAFilterChangeReloads()
+    {
+        // Arrange
+        GivenReload([1, 2, 3, 4], [1, 9, 2, 3, 4]);
+        GivenRowsOnScreen("3", "4");
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        await cut.Find("select[aria-label='Match filter']").ChangeAsync(new ChangeEventArgs { Value = MovieMatchFilter.Matched.ToString() });
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
+        Shifts().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ReloadsWithoutShifting_WhenTheRowsOnScreenAreUnknown()
+    {
+        // Arrange
+        GivenReload([1, 2, 3, 4], [1, 9, 2, 3, 4]);
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadCompletedEvent(new DownloadQueueItemBuilder().Build()));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
+        Shifts().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ReloadsWithoutShifting_WhenReadingTheRowsOnScreenFails()
+    {
+        // Arrange
+        GivenReload([1, 2, 3, 4], [1, 9, 2, 3, 4]);
+        JSInterop.Setup<string[]>("listRowsOnScreen", _ => true).SetException(new Microsoft.JSInterop.JSException("script bug"));
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadCompletedEvent(new DownloadQueueItemBuilder().Build()));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
+        Shifts().ShouldBeEmpty();
+    }
 }

@@ -103,6 +103,44 @@
             setTimeout(scroll, 150);
             setTimeout(scroll, 400);
         };
+        // The ids of the list rows on screen, top first; none near the top, where new rows should show.
+        window.listRowsOnScreen = (rowHeight) => {
+            if (window.scrollY < rowHeight) return [];
+            const ids = [];
+            for (const row of document.querySelectorAll('.list-table tbody tr[data-id]')) {
+                const box = row.getBoundingClientRect();
+                if (box.bottom > 0 && box.top < window.innerHeight) ids.push(row.dataset.id);
+            }
+            return ids;
+        };
+        // Called just before a render that moves rows: scrolls by px as each DOM change lands, so no frame shows
+        // the rows moved. Browser scroll anchoring is off meanwhile so it does not correct a second time, and the
+        // correction stops as soon as the user scrolls themselves.
+        window.shiftListOnRender = (px) => {
+            const body = document.querySelector('.list-table tbody');
+            if (!body) return;
+            const root = document.documentElement;
+            root.style.overflowAnchor = 'none';
+            let target = null, userMoved = false;
+            const user = () => { userMoved = true; };
+            const place = () => {
+                if (target === null) target = window.scrollY + px;
+                else if (userMoved) return;
+                if (Math.abs(window.scrollY - target) > 0.5) window.scrollTo(0, target);
+            };
+            const later = () => { if (target !== null) place(); };
+            const observer = new MutationObserver(place);
+            observer.observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+            const inputs = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
+            inputs.forEach(e => window.addEventListener(e, user, { passive: true }));
+            window.addEventListener('scroll', later, { passive: true });
+            setTimeout(() => {
+                observer.disconnect();
+                root.style.overflowAnchor = '';
+                inputs.forEach(e => window.removeEventListener(e, user));
+                window.removeEventListener('scroll', later);
+            }, 500);
+        };
         document.addEventListener('mousedown', (e) => {
             if (e.target.closest('a[href]:not([target])') && window._scrollTracker) {
                 window._trackedScrollY = window.scrollY;
