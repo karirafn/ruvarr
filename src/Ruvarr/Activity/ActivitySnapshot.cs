@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using Ruvarr.Contracts;
 using Ruvarr.Dashboard;
 using Ruvarr.ProgramRefreshQueue;
@@ -10,9 +12,13 @@ internal sealed record ActivitySnapshot(
     DownloadActivity? Download,
     SyncActivity? Sync,
     LibraryCheckActivity? LibraryCheck = null,
-    RefreshActivity? Refresh = null)
+    RefreshActivity? Refresh = null,
+    RefreshingPrograms? Refreshing = null)
 {
     public static ActivitySnapshot Idle { get; } = new(null, null);
+
+    // The programs of the running refresh run that are still in one of its queues.
+    public RefreshingPrograms Refreshing { get; init; } = Refreshing ?? RefreshingPrograms.None;
 
     public int? DownloadPercent =>
         Download is DownloadRunning { TotalSize: > 0 } running
@@ -94,5 +100,35 @@ internal sealed record RefreshFailed(
     int FailedCount,
     RefreshStepFailures FailedSteps,
     RefreshChanges? Changes) : RefreshActivity(RunId);
+
+// Compares by content, so a rebuilt snapshot with the same programs equals the published one.
+internal sealed record RefreshingPrograms
+{
+    private readonly ImmutableSortedSet<int> _ruvIds;
+
+    private RefreshingPrograms(ImmutableSortedSet<int> ruvIds) => _ruvIds = ruvIds;
+
+    public static RefreshingPrograms None { get; } = new(ImmutableSortedSet<int>.Empty);
+
+    public static RefreshingPrograms Of(IEnumerable<int> ruvIds) => new(ruvIds.ToImmutableSortedSet());
+
+    public bool Contains(int ruvId) => _ruvIds.Contains(ruvId);
+
+    // The programs listed here that are no longer listed in next.
+    public IReadOnlyList<int> LeftIn(RefreshingPrograms next) => [.. _ruvIds.Except(next._ruvIds)];
+
+    public bool Equals(RefreshingPrograms? other) => other is not null && _ruvIds.SequenceEqual(other._ruvIds);
+
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+        foreach (int ruvId in _ruvIds)
+        {
+            hash.Add(ruvId);
+        }
+
+        return hash.ToHashCode();
+    }
+}
 
 internal sealed record ActivityChangedEvent(ActivitySnapshot Snapshot);
