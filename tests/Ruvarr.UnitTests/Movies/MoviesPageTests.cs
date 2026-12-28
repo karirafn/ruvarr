@@ -693,6 +693,25 @@ public sealed class MoviesPageTests : BunitContext
         status.QuerySelector(".library-status__ring-arc")!.GetAttribute("stroke-dasharray").ShouldBe("42 100");
     }
 
+    [Fact]
+    public async Task ShowsFinishingUpWithAFullRingOnTheDownloadingRow_OnceTheFileHasArrived()
+    {
+        // Arrange
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _h.FinishDownload();
+        _h.Time.Advance(ActivityMonitor.VisibleAfter);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadFinishing);
+        GivenMovies(Movie(name: "Endursýning", status: Status(LibraryStatus.Downloading)));
+
+        // Act
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        // Assert
+        IElement status = Row(cut).QuerySelector("td.movies-status .library-status")!;
+        status.GetAttribute("title").ShouldBe("Finishing up");
+        status.QuerySelector(".library-status__ring-arc")!.GetAttribute("stroke-dasharray").ShouldBe("100 100");
+    }
+
     [Theory]
     [InlineData("list-match", "TMDB")]
     [InlineData("movies-status", "Status")]

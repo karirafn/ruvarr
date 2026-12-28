@@ -24,8 +24,8 @@ public sealed class LibraryStatusViewSortRankTests
     [Fact]
     public void IgnoresThePercentAndTheRetryTime()
     {
-        LibraryStatusView a = new(LibraryStatus.Downloading, 10);
-        LibraryStatusView b = new(LibraryStatus.Downloading, 90, DateTime.UtcNow);
+        LibraryStatusView a = new(LibraryStatus.Downloading, new PercentDownloaded(10));
+        LibraryStatusView b = new(LibraryStatus.Downloading, new FinishingUp(), DateTime.UtcNow);
 
         a.SortRank.ShouldBe(b.SortRank);
     }

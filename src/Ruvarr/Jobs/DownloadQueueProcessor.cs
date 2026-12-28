@@ -119,6 +119,8 @@ internal sealed class DownloadQueueProcessor(
                 return;
             }
 
+            progressNotifier.FinishDownload();
+
             if (item.Episode.SubtitlesUri is { } subtitlesUri)
             {
                 try
@@ -168,6 +170,7 @@ internal sealed class DownloadQueueProcessor(
         else
         {
             logger.LogInformation("Reusing existing completed file for {Episode}", item.Episode.ToString());
+            progressNotifier.FinishDownload();
         }
 
         progressNotifier.CompleteDownload();

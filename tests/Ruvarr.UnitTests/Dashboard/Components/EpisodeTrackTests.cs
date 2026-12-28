@@ -108,6 +108,25 @@ public sealed class EpisodeTrackTests : BunitContext
         }, TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public void ReadsFinishingUpWithAFullGap_OnceTheFileHasArrived()
+    {
+        // Arrange
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, new LibraryStatusView(LibraryStatus.Downloading)));
+
+        // Act
+        _h.FinishDownload();
+        _h.Time.Advance(ActivityMonitor.VisibleAfter);
+
+        // Assert
+        cut.WaitForAssertion(() =>
+        {
+            cut.Find(".track").GetAttribute("aria-label").ShouldBe("Finishing up");
+            cut.Find(".track__seg--fill").GetAttribute("style")!.ShouldContain("--track-fill: 100%");
+        }, TimeSpan.FromSeconds(10));
+    }
+
     protected override async ValueTask DisposeAsyncCore()
     {
         await base.DisposeAsyncCore();

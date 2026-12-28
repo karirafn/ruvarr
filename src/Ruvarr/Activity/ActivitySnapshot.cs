@@ -20,10 +20,13 @@ internal sealed record ActivitySnapshot(
     // The programs of the running refresh run that are still in one of its queues.
     public RefreshingPrograms Refreshing { get; init; } = Refreshing ?? RefreshingPrograms.None;
 
-    public int? DownloadPercent =>
-        Download is DownloadRunning { TotalSize: > 0 } running
-            ? (int)Math.Clamp(running.BytesDownloaded * 100 / running.TotalSize.Value, 0, 100)
-            : null;
+    // Null while nothing runs or the size of the running download is unknown.
+    public DownloadProgress? DownloadProgress => Download switch
+    {
+        DownloadRunning { Percent: { } percent } => new PercentDownloaded(percent),
+        DownloadFinishing => new FinishingUp(),
+        _ => null,
+    };
 }
 
 internal abstract record DownloadActivity(ActivityRunId RunId, string Title);
@@ -34,7 +37,16 @@ internal sealed record DownloadRunning(
     long BytesDownloaded,
     long? TotalSize,
     double? RateBytesPerSecond,
-    TimeSpan? EstimatedRemaining) : DownloadActivity(RunId, Title);
+    TimeSpan? EstimatedRemaining) : DownloadActivity(RunId, Title)
+{
+    // The estimated total can be too low; 100 is kept for finishing and done.
+    public int? Percent => TotalSize is > 0 and { } total
+        ? (int)Math.Clamp(BytesDownloaded * 100 / total, 0, 99)
+        : null;
+}
+
+// The file has arrived; subtitles, trimming and the import to Sonarr or Radarr still run.
+internal sealed record DownloadFinishing(ActivityRunId RunId, string Title) : DownloadActivity(RunId, Title);
 
 internal sealed record DownloadDone(
     ActivityRunId RunId,

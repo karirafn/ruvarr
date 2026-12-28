@@ -66,7 +66,7 @@ internal sealed class EpisodeStripLayout
 
     public static string EpisodeNoun(int count) => count == 1 ? "episode" : "episodes";
 
-    public static EpisodeStripLayout For(IReadOnlyList<EpisodeSummary> episodes, int? statedSeasonLength, int? downloadPercent, DateTime nowUtc)
+    public static EpisodeStripLayout For(IReadOnlyList<EpisodeSummary> episodes, int? statedSeasonLength, DownloadProgress? downloadProgress, DateTime nowUtc)
     {
         ArgumentNullException.ThrowIfNull(episodes);
 
@@ -75,7 +75,7 @@ internal sealed class EpisodeStripLayout
 
         if (statedSeasonLength is not { } seasonLength || seasonLength < episodes.Count)
         {
-            return new(episodes.Count, stated, [.. byFirstRun.Select(e => EpisodeSegment(e, null, downloadPercent, nowUtc))]);
+            return new(episodes.Count, stated, [.. byFirstRun.Select(e => EpisodeSegment(e, null, downloadProgress, nowUtc))]);
         }
 
         HashSet<int> usableNumbers = [.. episodes
@@ -88,14 +88,14 @@ internal sealed class EpisodeStripLayout
 
         if (usableNumbers.Count == 0)
         {
-            return new(episodes.Count, stated, [.. byFirstRun.Select(e => EpisodeSegment(e, null, downloadPercent, nowUtc))]);
+            return new(episodes.Count, stated, [.. byFirstRun.Select(e => EpisodeSegment(e, null, downloadProgress, nowUtc))]);
         }
 
         EpisodeStripSegment?[] slots = new EpisodeStripSegment?[seasonLength];
         foreach (EpisodeSummary episode in byFirstRun.Where(e => e.RuvEpisodeNumber is { } n && usableNumbers.Contains(n)))
         {
             int number = episode.RuvEpisodeNumber!.Value;
-            slots[number - 1] = EpisodeSegment(episode, number, downloadPercent, nowUtc);
+            slots[number - 1] = EpisodeSegment(episode, number, downloadProgress, nowUtc);
         }
 
         Queue<EpisodeSummary> unnumbered = new(byFirstRun.Where(e => e.RuvEpisodeNumber is not { } n || !usableNumbers.Contains(n)));
@@ -110,7 +110,7 @@ internal sealed class EpisodeStripLayout
 
             string outline = everyTitleNumbered ? $"Episode {i + 1} · Not on RÚV" : "Not on RÚV";
             slots[i] = unnumbered.TryDequeue(out EpisodeSummary? episode)
-                ? EpisodeSegment(episode, null, downloadPercent, nowUtc)
+                ? EpisodeSegment(episode, null, downloadProgress, nowUtc)
                 : EpisodeStripSegment.NotOnRuv(outline);
         }
 
@@ -128,9 +128,9 @@ internal sealed class EpisodeStripLayout
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
-    private static EpisodeStripSegment EpisodeSegment(EpisodeSummary episode, int? placedNumber, int? downloadPercent, DateTime nowUtc)
+    private static EpisodeStripSegment EpisodeSegment(EpisodeSummary episode, int? placedNumber, DownloadProgress? downloadProgress, DateTime nowUtc)
     {
-        LibraryStatusView? status = episode.LibraryStatus?.WithPercent(downloadPercent);
+        LibraryStatusView? status = episode.LibraryStatus?.WithProgress(downloadProgress);
         string words = status?.WordsAt(nowUtc) ?? "Not in library";
         return new EpisodeStripSegment(
             KindOf(status?.Status),

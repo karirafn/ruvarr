@@ -21,7 +21,7 @@
                 <span class="track__dot track__dot--in"></span>
                 break;
             case LibraryStatus.Downloading:
-                <span class="track__seg track__seg--fill" style="--track-fill: @(_percent ?? 0)%"></span>
+                <span class="track__seg track__seg--fill" style="--track-fill: @(_progress?.FilledPercent ?? 0)%"></span>
                 <span class="track__dot track__dot--todo"></span>
                 break;
             case LibraryStatus.Failed or LibraryStatus.Exhausted:
@@ -39,7 +39,7 @@
 
 @code {
     private CancellationTokenSource? _watching;
-    private int? _percent;
+    private DownloadProgress? _progress;
 
     // Null means the episode is not matched to TVDB.
     [Parameter, EditorRequired]
@@ -47,14 +47,14 @@
 
     private string Kind => Status is null ? "notmatched" : Status.Status.ToString().ToLowerInvariant();
 
-    private string Text => Status is null ? "Not matched" : (Status with { Percent = _percent }).Words;
+    private string Text => Status is null ? "Not matched" : (Status with { Progress = _progress }).Words;
 
     protected override void OnParametersSet()
     {
         if (Status?.Status != LibraryStatus.Downloading)
         {
             StopWatching();
-            _percent = null;
+            _progress = null;
             return;
         }
 
@@ -66,7 +66,7 @@
         // The feed knows which episode downloads; ActivityMonitor knows how far, at most once a second.
         _watching = new CancellationTokenSource();
         IAsyncEnumerable<ActivityChangedEvent> changes = Broadcaster.Subscribe<ActivityChangedEvent>(_watching.Token);
-        _percent = Activity.Current.DownloadPercent;
+        _progress = Activity.Current.DownloadProgress;
         _ = WatchAsync(changes, _watching.Token);
     }
 
@@ -76,12 +76,12 @@
         {
             await foreach (ActivityChangedEvent change in changes.WithCancellation(cancellationToken))
             {
-                int? percent = change.Snapshot.DownloadPercent;
-                if (percent != _percent)
+                DownloadProgress? progress = change.Snapshot.DownloadProgress;
+                if (progress != _progress)
                 {
                     await InvokeAsync(() =>
                     {
-                        _percent = percent;
+                        _progress = progress;
                         StateHasChanged();
                     });
                 }

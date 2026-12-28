@@ -267,7 +267,7 @@ else
     public LibraryStatusView? MovieStatus { get; set; }
 
     [Parameter]
-    public int? DownloadPercent { get; set; }
+    public DownloadProgress? DownloadProgress { get; set; }
 
     [Parameter]
     public EventCallback<string> OnRetry { get; set; }
@@ -343,7 +343,7 @@ else
     };
 
     private LibraryStatusView? StatusOf(EpisodeSummary episode) =>
-        (IsMovie ? MovieStatus : episode.LibraryStatus)?.WithPercent(DownloadPercent);
+        (IsMovie ? MovieStatus : episode.LibraryStatus)?.WithProgress(DownloadProgress);
 
     private readonly HashSet<string> _copied = [];
     private readonly HashSet<string> _copyFailed = [];

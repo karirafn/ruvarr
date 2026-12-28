@@ -586,6 +586,25 @@ public sealed class DownloadsTests : BunitContext
     }
 
     [Fact]
+    public async Task DownloadingPill_ReadsFinishingUp_OnceTheFileHasArrived()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading 42%"));
+
+        // Act
+        _h.FinishDownload();
+        _h.Time.Advance(ActivityMonitor.ThrottleInterval);
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Finishing up"));
+    }
+
+    [Fact]
     public async Task OtherStatuses_NeverShowAPercent()
     {
         // Arrange

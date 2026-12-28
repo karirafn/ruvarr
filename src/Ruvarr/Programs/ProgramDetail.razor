@@ -47,7 +47,7 @@ else
     <ProgramHeader Program="_program"
                    RefreshStatus="_refreshButton.StatusOf(_program.ProgramRuvId)"
                    IsRadarrConfigured="SettingsStore.Current.IsRadarrConfigured"
-                   DownloadPercent="_percent"
+                   DownloadProgress="_progress"
                    Episodes="_episodes"
                    OnRefresh="() => RefreshProgram(_program.ProgramRuvId)"
                    OnMatch="OpenMatchProgramDialog"
@@ -63,7 +63,7 @@ else
                   CanMatch="_program.SeriesName is not null && !_program.IsMovie"
                   IsMovie="_program.IsMovie"
                   MovieStatus="_program.LibraryStatus"
-                  DownloadPercent="_percent"
+                  DownloadProgress="_progress"
                   OnDownload="Download"
                   OnRetry="Retry"
                   OnOpenMatch="OpenMatchDialog" />
@@ -97,7 +97,7 @@ else
         }
     }
     private readonly HashSet<string> _downloading = [], _failed = [];
-    private int? _percent;
+    private DownloadProgress? _progress;
     private readonly ProgramRefreshButtonState _refreshButton = new();
     private readonly CancellationTokenSource _cts = new();
 
@@ -112,7 +112,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         ActivitySnapshot activity = Activity.Current;
-        _percent = activity.DownloadPercent;
+        _progress = activity.DownloadProgress;
         _refreshButton.Update(RefreshNotifier.Items, activity.Refreshing);
         _ = WatchActivityAsync();
         _ = WatchDownloadEventsAsync();
@@ -139,10 +139,10 @@ else
     {
         await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
         {
-            int? percent = change.Snapshot.DownloadPercent;
-            if (percent != _percent)
+            DownloadProgress? progress = change.Snapshot.DownloadProgress;
+            if (progress != _progress)
             {
-                _percent = percent;
+                _progress = progress;
                 await InvokeAsync(StateHasChanged);
             }
 

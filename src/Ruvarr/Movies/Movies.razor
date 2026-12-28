@@ -147,7 +147,7 @@ else
                                     <span class="list-muted">Unmatched</span>
                                 }
                             </td>
-                            @{ LibraryStatusView? status = radarrConfigured ? WithPercent(movie.LibraryStatus) : null; }
+                            @{ LibraryStatusView? status = radarrConfigured ? WithProgress(movie.LibraryStatus) : null; }
                             <td role="cell" class="list-table__status movies-status" data-label="Status"><LibraryStatusBadge Status="status" /></td>
                             <td role="cell" class="list-actions">
                                 <div class="row-actions">
@@ -234,7 +234,7 @@ else
     private readonly SemaphoreSlim _showLock = new(1, 1);
     private bool _shouldRestoreScroll;
     private bool _dataLoaded;
-    private int? _percent;
+    private DownloadProgress? _progress;
     private bool _moreFiltersOpen;
     private List<string> _channels = [];
     private readonly ProgramRefreshButtonState _refreshButtons = new();
@@ -243,7 +243,7 @@ else
     {
         _shouldRestoreScroll = FilterState.ScrollPositionY > 0;
         ActivitySnapshot activity = Activity.Current;
-        _percent = activity.DownloadPercent;
+        _progress = activity.DownloadProgress;
         _refreshButtons.Update(RefreshNotifier.Items, activity.Refreshing);
         // Every subscription is made before the first load starts, so an event published right after it is not missed.
         _ = WatchActivityAsync();
@@ -280,16 +280,16 @@ else
         {
             await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
             {
-                int? percent = change.Snapshot.DownloadPercent;
+                DownloadProgress? progress = change.Snapshot.DownloadProgress;
                 await InvokeAsync(() =>
                 {
                     // A queue event can arrive before the monitor sees the movie leave the queue, so the
                     // run's end reaches the page only through this broadcast.
                     ProgramRefreshButtonUpdate update = _refreshButtons.Update(RefreshNotifier.Items, Activity.Current.Refreshing);
                     _refreshButtons.Finish(update.Finished);
-                    if (percent != _percent || update.Changed)
+                    if (progress != _progress || update.Changed)
                     {
-                        _percent = percent;
+                        _progress = progress;
                         StateHasChanged();
                     }
                 });
@@ -508,8 +508,8 @@ else
     private List<int> VisibleIds() => [.. GetVisible().Select(m => m.ProgramRuvId)];
 
     // The query knows which episode downloads; ActivityMonitor knows how far. Ruvarr runs one download at a time.
-    private LibraryStatusView? WithPercent(LibraryStatusView? status) =>
-        status?.WithPercent(_percent);
+    private LibraryStatusView? WithProgress(LibraryStatusView? status) =>
+        status?.WithProgress(_progress);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
     private async Task OpenMatchDialog(MovieSummary movie)

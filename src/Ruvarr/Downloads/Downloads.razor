@@ -85,7 +85,7 @@ else
                                 break;
                             case DownloadQueueStatus.Downloading:
                                 <span class="status-pill status-pill--downloading">
-                                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" /> @(_percent is { } percent ? $"Downloading {percent}%" : "Downloading")
+                                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" /> @(_progress?.Words ?? "Downloading")
                                 </span>
                                 break;
                             case DownloadQueueStatus.Pending:
@@ -218,11 +218,11 @@ else
     private readonly Channel<bool> _reloadRequests = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
 
-    private int? _percent;
+    private DownloadProgress? _progress;
 
     protected override Task OnInitializedAsync()
     {
-        _percent = Activity.Current.DownloadPercent;
+        _progress = Activity.Current.DownloadProgress;
         _ = WatchActivityAsync();
         _ = WatchAsync(Broadcaster.Subscribe<DownloadQueuedEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
@@ -259,12 +259,12 @@ else
         {
             await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
             {
-                int? percent = change.Snapshot.DownloadPercent;
-                if (percent != _percent)
+                DownloadProgress? progress = change.Snapshot.DownloadProgress;
+                if (progress != _progress)
                 {
                     await InvokeAsync(() =>
                     {
-                        _percent = percent;
+                        _progress = progress;
                         StateHasChanged();
                     });
                 }
