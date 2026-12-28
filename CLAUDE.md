@@ -62,7 +62,7 @@ From the repository root, seed a database and a settings file:
 dotnet run --project tests/Ruvarr.DevSeed -- --data-dir src/Ruvarr/data
 ```
 
-It migrates the database through `AddRuvarr`, then inserts 5 programs (one with an Icelandic title) with 14 episodes, some matched to TVDB. It also inserts one Downloaded, one Failed, one Exhausted and one Interrupted download. It writes placeholder TVDB, TMDB and Sonarr settings, which satisfy `RuvarrSettings.IsReady`, so no `.setup-banner` appears. It refuses to replace an existing database unless `--force` is passed. It also seeds a long Pending queue for the Downloads page's "Up next" list. `DownloadQueueProcessor` would try FFmpeg on those items, so start the app with `Ruvarr__PauseDownloadQueue=true`, which makes the processor skip every pick.
+It migrates the database through `AddRuvarr`, then inserts programs (some with Icelandic titles) and episodes, some matched to TVDB. It also inserts one Downloaded, one Failed, one Exhausted and one Interrupted download. It writes placeholder TVDB, TMDB and Sonarr settings, which satisfy `RuvarrSettings.IsReady`, so no `.setup-banner` appears. It refuses to replace an existing database unless `--force` is passed. It also seeds a long Pending queue for the Downloads page's "Up next" list. `DownloadQueueProcessor` would try FFmpeg on those items, so start the app with `Ruvarr__PauseDownloadQueue=true`, which makes the processor skip every pick.
 
 Start the app on port 5156, with the RÚV and TVDB base addresses pointed at a closed port so background jobs reach no real service:
 
