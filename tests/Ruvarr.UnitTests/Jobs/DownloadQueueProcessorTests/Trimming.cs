@@ -341,6 +341,26 @@ public sealed class Trimming : IDisposable
     }
 
     [Fact]
+    public async Task LeftoversReplacementWithOnlyAStartCut_RecordsTheCutAndIsCompleted()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedReplacementAsync(dbContext, importUntrimmed: false);
+        _ffmpeg
+            .TrimAsync(Arg.Any<string>(), Arg.Any<double>(), Arg.Any<double>(), Arg.Any<CancellationToken>())
+            .Returns(new TrimOutcome.Trimmed(3.3, 0.0));
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        item.StartCut.ShouldBe(3.3);
+        item.EndCut.ShouldBe(0);
+        File.Exists(DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, item.FileName!)).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task DamagedFileReplacementLeftUntrimmed_IsStillCompleted()
     {
         // Arrange
