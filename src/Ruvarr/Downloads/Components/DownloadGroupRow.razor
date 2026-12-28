@@ -1,0 +1,68 @@
+@namespace Ruvarr.Downloads.Components
+@using Ruvarr.Components
+@using Ruvarr.Downloads.Queries.GetDownloadQueue
+
+@{
+    string listId = $"download-group-{Group.FirstPosition}";
+    string? expiry = Group.FormatExpiry(Today);
+}
+
+<div class="group-row">
+    <span class="group-row__pos">@Group.FirstPosition–@Group.LastPosition</span>
+    <span class="group-row__thumb"><ProgramThumb ImageUrl="Group.First.ImageUrl" /></span>
+    <span class="group-row__what">
+        <QueueItemWhat Item="Group.First">
+            <Line>@Group.Items.Count episodes, starting with <span class="group-row__se">@(Group.First.SeasonEpisodeLabel ?? Group.First.EpisodeTitle)</span></Line>
+        </QueueItemWhat>
+    </span>
+    <span class="group-row__strip">
+        @if (DownloadsFormat.FormatLength(Group.Total) is { } length)
+        {
+            <span class="group-row__blocks @(Group.Items.Count > DenseFrom ? "group-row__blocks--dense" : null)" aria-hidden="true" style="--share: @DownloadsFormat.LengthShare(Group.Total, Longest)">
+                @foreach (DownloadQueueItemSummary item in Group.Items)
+                {
+                    <i style="--minutes: @DownloadsFormat.BlockWeight(item.Duration)"></i>
+                }
+            </span>
+            <span class="group-row__length">@length</span>
+        }
+    </span>
+    <span class="group-row__expiry @(Group.ExpiresSoon(Today) ? "group-row__expiry--soon" : null)">@expiry</span>
+    <button type="button" class="icon-button group-row__toggle" aria-expanded="@(Open ? "true" : "false")" aria-controls="@listId"
+            aria-label="Episodes of @Group.First.ProgramName, @Group.Items.Count" @onclick="OnToggle">
+        <Icon Type="IconType.ChevronDown" Class="icon" />
+    </button>
+</div>
+<ol class="group-row__episodes" id="@listId" hidden="@(!Open)">
+    @for (int i = 0; i < Group.Items.Count; i++)
+    {
+        DownloadQueueItemSummary item = Group.Items[i];
+        <li>
+            <span class="group-row__pos">@(Group.FirstPosition + i)</span>
+            <span class="group-row__ep">@if (item.SeasonEpisodeLabel is { } label){<span class="group-row__se">@label</span>}@item.EpisodeTitle</span>
+            <span class="group-row__meta">@DownloadsFormat.FormatLength(item.Duration)</span>
+            <span class="group-row__meta group-row__meta--expiry">@DownloadsFormat.FormatExpiry(item.ExpiryDate, Today)</span>
+        </li>
+    }
+</ol>
+
+@code {
+    // Past this many episodes the gaps between blocks would outweigh very short episodes.
+    private const int DenseFrom = 12;
+
+    [Parameter, EditorRequired]
+    public required DownloadGroup Group { get; set; }
+
+    // The longest row in the whole list, so every row's block shares one scale.
+    [Parameter]
+    public TimeSpan Longest { get; set; }
+
+    [Parameter]
+    public DateOnly Today { get; set; }
+
+    [Parameter]
+    public bool Open { get; set; }
+
+    [Parameter, EditorRequired]
+    public EventCallback OnToggle { get; set; }
+}

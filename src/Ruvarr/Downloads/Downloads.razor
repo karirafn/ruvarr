@@ -38,7 +38,7 @@
 }
 else
 {
-    QueueView view = QueueView.Of(_items);
+    QueueView view = _view!;
     DateOnly today = DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime);
 
     @if (view.Failed.Count > 0)
@@ -132,10 +132,17 @@ else
         <section class="downloads-section" aria-labelledby="downloads-up-next">
             <h2 id="downloads-up-next">Up next <span class="downloads-count">@view.UpNext.Count</span></h2>
             <ol class="downloads-list">
-                @for (int i = 0; i < view.UpNext.Count; i++)
+                @foreach (UpNextRow row in view.Rows)
                 {
-                    DownloadQueueItemSummary item = view.UpNext[i];
-                    <li @key="item.EpisodeRuvId"><QueueRow Item="item" Position="i + 1" Longest="view.Longest" Today="today" /></li>
+                    @switch (row)
+                    {
+                        case DownloadGroup group:
+                            <li @key="_groupKeys[group.First.EpisodeRuvId]"><DownloadGroupRow Group="group" Longest="view.Longest" Today="today" Open="IsOpen(group)" OnToggle="() => Toggle(group)" /></li>
+                            break;
+                        case PlainRow plain:
+                            <li @key="plain.Item.EpisodeRuvId"><QueueRow Item="plain.Item" Position="plain.Position" Longest="view.Longest" Today="today" /></li>
+                            break;
+                    }
                 }
             </ol>
         </section>
@@ -173,6 +180,13 @@ else
     }
 
     private IReadOnlyList<DownloadQueueItemSummary>? _items;
+    private QueueView? _view;
+
+    // Open groups by the ids of their episodes, so a group stays open when its first episode leaves it or the list reorders.
+    private readonly HashSet<string> _openEpisodes = [];
+
+    // Each rendered group's key, found again through any episode it still holds, so Blazor keeps its button (and focus).
+    private Dictionary<string, string> _groupKeys = [];
     private readonly Dictionary<string, DownloadRowAction> _inFlight = [];
     private readonly Dictionary<string, ElementReference> _retryButtons = [];
     private readonly Dictionary<string, ElementReference> _dismissButtons = [];
@@ -221,7 +235,7 @@ else
 
     private async Task LoadAsync()
     {
-        _items = await QueryAsync();
+        SetItems(await QueryAsync());
         await InvokeAsync(StateHasChanged);
     }
 
@@ -292,6 +306,48 @@ else
         }
     }
 
+    private void SetItems(IReadOnlyList<DownloadQueueItemSummary> items)
+    {
+        _items = items;
+        _view = QueueView.Of(items);
+
+        List<DownloadGroup> groups = [.. _view.Rows.OfType<DownloadGroup>()];
+        Dictionary<string, string> keys = [];
+        HashSet<string> used = [];
+        foreach (DownloadGroup group in groups)
+        {
+            // A group that split in two leaves one half on the old key, never both, so keys stay unique.
+            string key = group.Items.Select(x => _groupKeys.GetValueOrDefault(x.EpisodeRuvId)).OfType<string>()
+                .Append(group.First.EpisodeRuvId)
+                .FirstOrDefault(used.Add)
+                ?? $"{group.First.EpisodeRuvId}#{used.Count}";
+            used.Add(key);
+            foreach (DownloadQueueItemSummary item in group.Items)
+            {
+                keys[item.EpisodeRuvId] = key;
+            }
+        }
+
+        // A group left with one episode renders as a plain row, so its id leaves the open set.
+        _openEpisodes.IntersectWith(keys.Keys);
+        _groupKeys = keys;
+    }
+
+    private bool IsOpen(DownloadGroup group) => group.Items.Any(x => _openEpisodes.Contains(x.EpisodeRuvId));
+
+    private void Toggle(DownloadGroup group)
+    {
+        IEnumerable<string> ids = group.Items.Select(x => x.EpisodeRuvId);
+        if (IsOpen(group))
+        {
+            _openEpisodes.ExceptWith(ids);
+        }
+        else
+        {
+            _openEpisodes.UnionWith(ids);
+        }
+    }
+
     private async Task<IReadOnlyList<DownloadQueueItemSummary>> QueryAsync()
     {
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
@@ -324,8 +380,9 @@ else
             _ => new ActionFeedback.None(),
         };
 
-        _items = await QueryAsync();
-        _pendingFocus = DownloadsFocusTarget.AfterAction(_items, item.EpisodeRuvId, action, index);
+        IReadOnlyList<DownloadQueueItemSummary> reloaded = await QueryAsync();
+        SetItems(reloaded);
+        _pendingFocus = DownloadsFocusTarget.AfterAction(reloaded, item.EpisodeRuvId, action, index);
         await InvokeAsync(StateHasChanged);
     }
 

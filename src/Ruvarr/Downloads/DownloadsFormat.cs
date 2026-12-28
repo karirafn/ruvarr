@@ -42,4 +42,8 @@ internal static class DownloadsFormat
         longest <= TimeSpan.Zero || length <= TimeSpan.Zero
             ? "0"
             : Math.Round(length / longest, 4).ToString("0.####", CultureInfo.InvariantCulture);
+
+    // The block's flex weight: its minutes, so each episode takes its own share of the group's strip.
+    public static string BlockWeight(TimeSpan length) =>
+        Math.Max(0, Math.Round(length.TotalMinutes, 2)).ToString("0.##", CultureInfo.InvariantCulture);
 }

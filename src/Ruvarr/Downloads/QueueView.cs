@@ -10,10 +10,13 @@ internal sealed record QueueView(
     IReadOnlyList<DownloadQueueItemSummary> UpNext,
     IReadOnlyList<(string Service, IReadOnlyList<DownloadQueueItemSummary> Items)> Waiting)
 {
+    /// <summary>"Up next" with each run of neighbouring episodes of one program folded into a <see cref="DownloadGroup"/>.</summary>
+    public IReadOnlyList<UpNextRow> Rows { get; } = Fold(UpNext);
+
     // Every row's length block is drawn against this, so the whole page shares one scale.
-    public TimeSpan Longest { get; } = UpNext
-        .Concat(Waiting.SelectMany(x => x.Items))
-        .Select(x => x.Duration)
+    public TimeSpan Longest { get; } = Fold(UpNext)
+        .Select(x => x.Total)
+        .Concat(Waiting.SelectMany(x => x.Items).Select(x => x.Duration))
         .DefaultIfEmpty(TimeSpan.Zero)
         .Max();
 
@@ -39,5 +42,27 @@ internal sealed record QueueView(
                 waiting.Add((service, list));
             }
         }
+    }
+
+    private static List<UpNextRow> Fold(IReadOnlyList<DownloadQueueItemSummary> upNext)
+    {
+        List<UpNextRow> rows = [];
+        int start = 0;
+        while (start < upNext.Count)
+        {
+            int end = start + 1;
+            while (!upNext[start].IsMovie && end < upNext.Count && !upNext[end].IsMovie
+                   && upNext[end].ProgramRuvId == upNext[start].ProgramRuvId)
+            {
+                end++;
+            }
+
+            rows.Add(end - start >= 2
+                ? new DownloadGroup([.. upNext.Skip(start).Take(end - start)], start + 1)
+                : new PlainRow(upNext[start], start + 1));
+            start = end;
+        }
+
+        return rows;
     }
 }
