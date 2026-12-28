@@ -1115,6 +1115,29 @@ public sealed class DownloadsTests : BunitContext
             cut.FindAll(".group-row__toggle").Select(x => x.GetAttribute("aria-expanded")).ShouldBe(["true", "true"]));
     }
 
+    [Fact]
+    public async Task GroupWhoseFirstEpisodeIsLeftAsAPlainRow_RendersBothRows()
+    {
+        // Arrange
+        ReturnsQueue(Pending("A", 1), Pending("B", 1), Pending("C", 1));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        IElement opener = await cut.WaitForElementAsync(".group-row__toggle");
+        await cut.InvokeAsync(() => opener.Click());
+        ReturnsQueue(Pending("A", 1), Pending("X", 2), Pending("B", 1), Pending("C", 1));
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
+        await PassReloadDelayAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.FindAll("ol.downloads-list > li > .queue-row .queue-row__pos").Select(x => x.TextContent).ShouldBe(["1", "2"]);
+            cut.Find(".group-row__pos").TextContent.ShouldBe("3–4");
+            cut.Find(".group-row__toggle").GetAttribute("aria-expanded").ShouldBe("true");
+        });
+    }
+
     private void ReturnsQueue(params DownloadQueueItemSummary[] items) =>
         _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>())
             .Returns(items);
