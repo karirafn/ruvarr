@@ -83,28 +83,34 @@ internal sealed class DownloadQueueItem
         ? Episode.Program.Movie!.RadarrStatus == RadarrMovieStatus.Downloaded
         : Episode.SonarrStatus == SonarrEpisodeStatus.Downloaded;
 
-    public static DownloadQueueItem Create(RuvEpisode episode) => new()
+    public static DownloadQueueItem Create(RuvEpisode episode) => Queued(new()
     {
         Episode = episode,
         Created = DateTime.UtcNow,
-    };
+    });
 
-    public static DownloadQueueItem CreateRepair(RuvEpisode episode) => new()
+    public static DownloadQueueItem CreateRepair(RuvEpisode episode) => Queued(new()
     {
         Episode = episode,
         Created = DateTime.UtcNow,
         IsRepair = true,
-    };
+    });
 
     // A library replacement is a repair: Sonarr already holds a file for the episode, so its Downloaded status
     // neither supersedes the item nor confirms its import.
-    public static DownloadQueueItem CreateLibraryReplacement(RuvEpisode episode, bool importUntrimmed) => new()
+    public static DownloadQueueItem CreateLibraryReplacement(RuvEpisode episode, bool importUntrimmed) => Queued(new()
     {
         Episode = episode,
         Created = DateTime.UtcNow,
         IsRepair = true,
         ImportUntrimmed = importUntrimmed,
-    };
+    });
+
+    private static DownloadQueueItem Queued(DownloadQueueItem item)
+    {
+        item._domainEvents.Add(new DownloadQueuedEvent(item));
+        return item;
+    }
 
     public void MarkMoverRedownloadQueued() => MoverRedownloadQueuedAt ??= DateTime.UtcNow;
 

@@ -1,5 +1,6 @@
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Events;
+using Ruvarr.Programs.Domain;
 using Ruvarr.Testing.Builders;
 
 using Shouldly;
@@ -8,11 +9,34 @@ namespace Ruvarr.UnitTests.Downloads.Domain.DownloadQueueItemTests;
 
 public sealed class DomainEvents
 {
+    public static TheoryData<string> Factories => ["Create", "CreateRepair", "CreateLibraryReplacement"];
+
+    [Theory]
+    [MemberData(nameof(Factories))]
+    public void Factory_RaisesDownloadQueuedEvent(string factory)
+    {
+        // Arrange
+        RuvEpisode episode = new RuvEpisodeBuilder().Build();
+
+        // Act
+        DownloadQueueItem sut = factory switch
+        {
+            "Create" => DownloadQueueItem.Create(episode),
+            "CreateRepair" => DownloadQueueItem.CreateRepair(episode),
+            _ => DownloadQueueItem.CreateLibraryReplacement(episode, importUntrimmed: false),
+        };
+
+        // Assert
+        DownloadQueuedEvent @event = sut.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<DownloadQueuedEvent>();
+        @event.Item.ShouldBeSameAs(sut);
+    }
+
     [Fact]
     public void MarkDownloading_RaisesDownloadStartedEvent()
     {
         // Arrange
         DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().Build());
+        sut.ClearDomainEvents();
 
         // Act
         sut.MarkDownloading();
@@ -27,6 +51,7 @@ public sealed class DomainEvents
     {
         // Arrange
         DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().Build());
+        sut.ClearDomainEvents();
 
         // Act
         sut.MarkDownloaded();
@@ -41,6 +66,7 @@ public sealed class DomainEvents
     {
         // Arrange
         DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().Build());
+        sut.ClearDomainEvents();
 
         // Act
         sut.MarkFailed("test reason");

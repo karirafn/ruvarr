@@ -14,6 +14,7 @@ public sealed class MarkFailed
     {
         // Arrange
         DownloadQueueItem sut = DownloadQueueItem.Create(new RuvEpisodeBuilder().Build());
+        sut.ClearDomainEvents();
 
         // Act
         sut.MarkFailed("test reason");

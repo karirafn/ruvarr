@@ -16,6 +16,7 @@ using Ruvarr.Downloads.Events;
 using Ruvarr.Downloads.Queries.GetDownloadQueue;
 using Ruvarr.Testing.Builders;
 using Ruvarr.Testing.Logging;
+using Ruvarr.Testing.Time;
 using Ruvarr.UnitTests.Activity;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.FFmpeg;
@@ -37,6 +38,7 @@ public sealed class DownloadsTests : BunitContext
 
     private readonly ActivityHarness _h = new();
     private readonly RecordingLogger<Ruvarr.Downloads.Downloads> _logger = new();
+    private readonly ManualTimeProvider _time = new(DateTimeOffset.UtcNow);
 
     public DownloadsTests()
     {
@@ -47,6 +49,7 @@ public sealed class DownloadsTests : BunitContext
         Services.AddSingleton(_retryHandler);
         Services.AddSingleton(_h.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
+        Services.AddSingleton<TimeProvider>(_time);
         _dismissHandler.Handle(Arg.Any<DismissDownloadQueueItemCommand>(), Arg.Any<CancellationToken>())
             .Returns(RuvarrResult.Success);
         _retryHandler.Handle(Arg.Any<RetryDownloadQueueItemCommand>(), Arg.Any<CancellationToken>())
@@ -283,9 +286,107 @@ public sealed class DownloadsTests : BunitContext
 
         // Act
         _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+        await PassReloadDelayAsync();
 
         // Assert
         await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task ShowsANewlyQueuedItem_WhenDownloadQueuedEventIsBroadcast()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").Count.ShouldBe(1));
+        ReturnsQueue(
+            Item("EP1", DownloadQueueStatus.Pending, "Episode one"),
+            Item("EP2", DownloadQueueStatus.Pending, "Episode two"));
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
+        await PassReloadDelayAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr")[1].TextContent.ShouldContain("Episode two"));
+    }
+
+    [Fact]
+    public async Task RemovesADiscardedItem_WhenDownloadDiscardedEventIsBroadcast()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").Count.ShouldBe(1));
+        ReturnsQueue();
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadDiscardedEvent(null!));
+        await PassReloadDelayAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find(".empty-message").TextContent.ShouldBe("No downloads in the queue."));
+    }
+
+    [Fact]
+    public async Task ReloadsOnce_When42ItemsAreQueuedTogether()
+    {
+        // Arrange
+        ReturnsQueue();
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForElementAsync(".empty-message");
+
+        // Act
+        for (int i = 0; i < 42; i++)
+        {
+            _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
+        }
+
+        await PassReloadDelayAsync();
+
+        // Assert
+        await WaitForQueryCallsAsync(2);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Xunit.TestContext.Current.CancellationToken);
+        QueryCalls().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ReloadsOnceMore_AfterTheRunningReload_WhenAnEventArrivesDuringIt()
+    {
+        // Arrange
+        int running = 0;
+        int mostAtOnce = 0;
+        TaskCompletionSource heldReload = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int calls = 0;
+        _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>())
+            .Returns(_ => TrackedQueryAsync(Interlocked.Increment(ref calls) == 2 ? heldReload.Task : Task.CompletedTask));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForElementAsync(".empty-message");
+        _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
+        await PassReloadDelayAsync();
+        await WaitForQueryCallsAsync(2);
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadDiscardedEvent(null!));
+        await Task.Delay(TimeSpan.FromMilliseconds(100), Xunit.TestContext.Current.CancellationToken);
+        QueryCalls().ShouldBe(2);
+        heldReload.SetResult();
+        await PassReloadDelayAsync();
+
+        // Assert
+        await WaitForQueryCallsAsync(3);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Xunit.TestContext.Current.CancellationToken);
+        QueryCalls().ShouldBe(3);
+        mostAtOnce.ShouldBe(1);
+
+        async Task<IReadOnlyList<DownloadQueueItemSummary>> TrackedQueryAsync(Task gate)
+        {
+            int now = Interlocked.Increment(ref running);
+            InterlockedMax(ref mostAtOnce, now);
+            await gate;
+            Interlocked.Decrement(ref running);
+            return [];
+        }
     }
 
     [Fact]
@@ -301,11 +402,14 @@ public sealed class DownloadsTests : BunitContext
 
         // Act
         _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+        await PassReloadDelayAsync();
+        await WaitForQueryCallsAsync(2);
         _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+        await PassReloadDelayAsync();
 
         // Assert
         await cut.WaitForAssertionAsync(() => cut.Find("tbody tr").TextContent.ShouldContain("Episode two"));
-        _logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to handle DownloadDismissedEvent")]);
+        _logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to reload the download queue")]);
     }
 
     [Fact]
@@ -510,6 +614,34 @@ public sealed class DownloadsTests : BunitContext
     {
         await base.DisposeAsyncCore();
         await _h.DisposeAsync();
+    }
+
+    // Advances the page's clock only once its reload loop waits on it, so the advance is never spent too early.
+    private async Task PassReloadDelayAsync()
+    {
+        await ActivityHarness.WaitForAsync(() => _time.ScheduledTimerCount > 0 ? (object)true : null);
+        _time.Advance(TimeSpan.FromMilliseconds(Ruvarr.Downloads.Downloads.ReloadDelayMs));
+    }
+
+    private int QueryCalls() =>
+        _queryHandler.ReceivedCalls().Count(c => c.GetMethodInfo().Name == nameof(_queryHandler.Handle));
+
+    private async Task WaitForQueryCallsAsync(int count) =>
+        await ActivityHarness.WaitForAsync(() => QueryCalls() >= count ? (object)true : null);
+
+    private static void InterlockedMax(ref int target, int value)
+    {
+        int current = Volatile.Read(ref target);
+        while (value > current)
+        {
+            int seen = Interlocked.CompareExchange(ref target, value, current);
+            if (seen == current)
+            {
+                return;
+            }
+
+            current = seen;
+        }
     }
 
     private void ReturnsQueue(params DownloadQueueItemSummary[] items) =>
