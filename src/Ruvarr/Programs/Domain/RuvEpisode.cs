@@ -409,7 +409,7 @@ internal sealed partial class RuvEpisode
         });
     }
 
-    [GeneratedRegex(@"^((\d+. (þ|Þ)áttur: )|((Þ|þ)áttur \d+: )|(\d+. (k|K)afli: )|(\d+.))")]
+    [GeneratedRegex(@"^(((\d+\. ?)?(N|n)ýr (þ|Þ)áttur: )|(\d+. (þ|Þ)áttur: )|((Þ|þ)áttur \d+: )|(\d+. (k|K)afli: )|(\d+.))")]
     private static partial Regex PrefixRegex();
 
     [GeneratedRegex(@"(, | - )(s|S)(íðari|einni) hluti$")]
