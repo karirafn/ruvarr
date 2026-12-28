@@ -14,6 +14,7 @@ using Quartz;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads;
 using Ruvarr.Downloads.Domain;
+using Ruvarr.Downloads.Queries.GetDownloadQueue;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Jobs;
@@ -283,6 +284,33 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
         // Assert
         Uri picked = DownloadedUri();
         picked.ShouldBe(EpisodeUri("ep0001"));
+    }
+
+    [Fact]
+    public async Task PicksTheFirstItemTheDownloadsPageLists()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        await SeedPendingItemsAsync(
+            [("ep0001", null), ("ep0002", today.AddDays(10)), ("ep0003", today.AddDays(2))],
+            cancellationToken);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> page = await ListDownloadsPageAsync(cancellationToken);
+        await RunProcessorAsync(cancellationToken);
+
+        // Assert
+        page.Select(x => x.EpisodeRuvId).ShouldBe(["ep0003", "ep0002", "ep0001"]);
+        DownloadedUri().ShouldBe(EpisodeUri(page[0].EpisodeRuvId));
+    }
+
+    private async Task<IReadOnlyList<DownloadQueueItemSummary>> ListDownloadsPageAsync(CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = _host.Services.CreateAsyncScope();
+        return await ActivatorUtilities.CreateInstance<GetDownloadQueueHandler>(scope.ServiceProvider)
+            .Handle(new GetDownloadQueueQuery(), cancellationToken);
     }
 
     private static Uri EpisodeUri(string ruvId) => new($"https://example.com/{ruvId}.m3u8");

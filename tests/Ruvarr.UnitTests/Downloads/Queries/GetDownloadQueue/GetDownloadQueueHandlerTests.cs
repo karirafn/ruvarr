@@ -6,6 +6,7 @@ using Ruvarr.Contracts;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Queries.GetDownloadQueue;
 using Ruvarr.Programs.Domain;
+using Ruvarr.Settings;
 using Ruvarr.Testing.Builders;
 
 using Shouldly;
@@ -15,10 +16,12 @@ namespace Ruvarr.UnitTests.Downloads.Queries.GetDownloadQueue;
 public sealed class GetDownloadQueueHandlerTests
 {
     private readonly IServiceProvider _serviceProvider = Substitute.For<IServiceProvider>();
+    private readonly ISettingsStore _settingsStore = Substitute.For<ISettingsStore>();
 
     public GetDownloadQueueHandlerTests()
     {
         _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
+        SetServices(sonarr: true, radarr: true);
     }
 
     private RuvarrDbContext CreateDbContext() => new(
@@ -26,6 +29,80 @@ public sealed class GetDownloadQueueHandlerTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options,
         _serviceProvider);
+
+    private void SetServices(bool sonarr, bool radarr) => _settingsStore.Current.Returns(new RuvarrSettings(
+        SonarrBaseAddress: sonarr ? "http://sonarr" : "",
+        SonarrApiKey: sonarr ? "key" : "",
+        RadarrBaseAddress: radarr ? "http://radarr" : "",
+        RadarrApiKey: radarr ? "key" : ""));
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task WhenPendingMovieAndEpisode_ListsItemWithoutItsServiceLast(bool sonarr, bool radarr, bool movieLast)
+    {
+        // Arrange
+        SetServices(sonarr, radarr);
+        using RuvarrDbContext dbContext = CreateDbContext();
+
+        RuvProgram show = new RuvProgramBuilder().WithRuvId(1).Build();
+        show.TryAddEpisode("ep-show", new Uri("http://ruv.is/s"), "Show Episode", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        RuvEpisode movieEpisode = new RuvEpisodeBuilder().BuildMovieWithRadarrStatus(RadarrMovieStatus.Missing);
+        dbContext.Set<RuvProgram>().AddRange(show, movieEpisode.Program);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Queued first, so when neither item is held back the order is by Created: episode, then movie.
+        DownloadQueueItem episodeItem = DownloadQueueItem.Create(show.Episodes[0]);
+        dbContext.Set<DownloadQueueItem>().Add(episodeItem);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(movieEpisode));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        GetDownloadQueueHandler sut = new(dbContext, _settingsStore);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> result = await sut.Handle(
+            new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Count.ShouldBe(2);
+        result[1].IsMovie.ShouldBe(movieLast);
+    }
+
+    [Fact]
+    public async Task WhenFailedAndExhaustedItemsExist_ListsExhaustedNewestFirstThenFailedBySoonestRetry()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = new RuvProgramBuilder().Build();
+        foreach (string id in new[] { "ex-old", "ex-new", "f-late", "f-soon" })
+        {
+            program.TryAddEpisode(id, new Uri($"http://ruv.is/{id}"), id, "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        }
+
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Failed first: its retry time is the failure time plus a backoff, so the later failure retries later.
+        foreach ((string id, bool exhausted) in new[] { ("f-soon", false), ("f-late", false), ("ex-old", true), ("ex-new", true) })
+        {
+            DownloadQueueItemBuilder builder = new DownloadQueueItemBuilder().WithEpisode(program.Episodes.Single(e => e.RuvId == id));
+            dbContext.Set<DownloadQueueItem>().Add(exhausted ? builder.Exhausted().Build() : builder.Failed("x").Build());
+            await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
+        }
+
+        GetDownloadQueueHandler sut = new(dbContext, _settingsStore);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> result = await sut.Handle(
+            new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Select(x => x.EpisodeRuvId).ShouldBe(["ex-new", "ex-old", "f-soon", "f-late"]);
+    }
 
     [Fact]
     public async Task WhenFailedItemExists_ReturnsItemWithFailureFields()
@@ -48,7 +125,7 @@ public sealed class GetDownloadQueueHandlerTests
         dbContext.Set<DownloadQueueItem>().Add(item);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        GetDownloadQueueHandler sut = new(dbContext);
+        GetDownloadQueueHandler sut = new(dbContext, _settingsStore);
 
         // Act
         IReadOnlyList<DownloadQueueItemSummary> result = await sut.Handle(
@@ -102,7 +179,7 @@ public sealed class GetDownloadQueueHandlerTests
         dbContext.Set<DownloadQueueItem>().AddRange(pendingItem, downloadingItem, failedItem, exhaustedItem);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        GetDownloadQueueHandler sut = new(dbContext);
+        GetDownloadQueueHandler sut = new(dbContext, _settingsStore);
 
         // Act
         IReadOnlyList<DownloadQueueItemSummary> result = await sut.Handle(
@@ -141,7 +218,7 @@ public sealed class GetDownloadQueueHandlerTests
         dbContext.Set<DownloadQueueItem>().Add(item);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        GetDownloadQueueHandler sut = new(dbContext);
+        GetDownloadQueueHandler sut = new(dbContext, _settingsStore);
 
         // Act
         IReadOnlyList<DownloadQueueItemSummary> result = await sut.Handle(
@@ -181,7 +258,7 @@ public sealed class GetDownloadQueueHandlerTests
         dbContext.Set<DownloadQueueItem>().AddRange(completeItem, pendingItem);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        GetDownloadQueueHandler sut = new(dbContext);
+        GetDownloadQueueHandler sut = new(dbContext, _settingsStore);
 
         // Act
         IReadOnlyList<DownloadQueueItemSummary> result = await sut.Handle(
@@ -197,7 +274,7 @@ public sealed class GetDownloadQueueHandlerTests
     {
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
-        GetDownloadQueueHandler sut = new(dbContext);
+        GetDownloadQueueHandler sut = new(dbContext, _settingsStore);
 
         // Act
         IReadOnlyList<DownloadQueueItemSummary> result = await sut.Handle(
@@ -220,7 +297,7 @@ public sealed class GetDownloadQueueHandlerTests
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext).Handle(
+        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext, _settingsStore).Handle(
             new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
 
         // Assert
@@ -241,7 +318,7 @@ public sealed class GetDownloadQueueHandlerTests
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext).Handle(
+        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext, _settingsStore).Handle(
             new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
 
         // Assert
