@@ -55,4 +55,26 @@ public sealed class IsMatch
         // Assert
         result.ShouldBeTrue();
     }
+
+    [Theory]
+    [InlineData("7. Nýr þáttur: Svarti Pétur", "Svarti Pétur")]
+    [InlineData("6. Nýr þáttur: Fjölmiðlanjósnari", "Fjölmiðlanjósnari")]
+    [InlineData("Nýr þáttur: Svarti Pétur", "Svarti Pétur")]
+    [InlineData("14. Segðu bara: „Fyrirgefðu“", "Segðu bara: „Fyrirgefðu“")]
+    public void WhenTitleHasNewEpisodeLabel_ReturnsTrueForRestOfTitle(string title, string value)
+    {
+        RuvEpisode sut = new RuvEpisodeBuilder().WithTitle(title).Build();
+
+        sut.IsMatch(value).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("7. Nýr þáttur: Svarti Pétur", "Fjölmiðlanjósnari")]
+    [InlineData("14. Segðu bara: „Fyrirgefðu“", "Fyrirgefðu")]
+    public void WhenTitleHasLabelOrColon_ReturnsFalseForDifferentValue(string title, string value)
+    {
+        RuvEpisode sut = new RuvEpisodeBuilder().WithTitle(title).Build();
+
+        sut.IsMatch(value).ShouldBeFalse();
+    }
 }
