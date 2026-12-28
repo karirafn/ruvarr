@@ -17,7 +17,31 @@ public sealed class RuvarrDbContext(DbContextOptions<RuvarrDbContext> options, I
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(RuvarrDbContext).Assembly);
     }
 
+    // Handlers run inside this loop, so whatever they change or raise is saved and dispatched in a later pass.
+    // A handler must not raise an event that leads back to itself, directly or through other handlers,
+    // or this loop never ends.
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        int result = 0;
+        List<IDomainEvent> events = CollectDomainEvents();
+
+        do
+        {
+            if (ChangeTracker.HasChanges())
+            {
+                result += await base.SaveChangesAsync(cancellationToken);
+            }
+
+            await DispatchAsync(events, cancellationToken);
+
+            events = CollectDomainEvents();
+        }
+        while (events.Count > 0 || ChangeTracker.HasChanges());
+
+        return result;
+    }
+
+    private List<IDomainEvent> CollectDomainEvents()
     {
         List<IDomainEvent> events = [
             .. ChangeTracker.Entries<RuvEpisode>().SelectMany(e => e.Entity.DomainEvents),
@@ -46,8 +70,11 @@ public sealed class RuvarrDbContext(DbContextOptions<RuvarrDbContext> options, I
             entry.Entity.ClearDomainEvents();
         }
 
-        int result = await base.SaveChangesAsync(cancellationToken);
+        return events;
+    }
 
+    private async Task DispatchAsync(List<IDomainEvent> events, CancellationToken cancellationToken)
+    {
         foreach (IDomainEvent @event in events)
         {
             Type handlerType = typeof(IDomainEventHandler<>).MakeGenericType(@event.GetType());
@@ -56,12 +83,5 @@ public sealed class RuvarrDbContext(DbContextOptions<RuvarrDbContext> options, I
                 await handler.Handle(@event, cancellationToken);
             }
         }
-
-        if (ChangeTracker.HasChanges())
-        {
-            result += await base.SaveChangesAsync(cancellationToken);
-        }
-
-        return result;
     }
 }
