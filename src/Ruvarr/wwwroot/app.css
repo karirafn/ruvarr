@@ -520,47 +520,6 @@
         50% { opacity: 0.6; }
     }
 
-    .queue-delete-error {
-        color: var(--color-status-failing);
-        font-size: var(--text-xs);
-        margin-left: var(--space-1);
-    }
-
-    .queue-table th:nth-child(1), .queue-table td:nth-child(1) { width: 25%; }
-
-    .sync-queue-table th:nth-child(1), .sync-queue-table td:nth-child(1) { width: auto; }
-
-    .sync-queue-table th:nth-child(2), .sync-queue-table td:nth-child(2) { width: 1%; white-space: nowrap; text-align: right; }
-
-    .sync-queue-table .queue-status .icon { margin-left: auto; margin-right: 0; }
-
-    .queue-table th:nth-child(2), .queue-table td:nth-child(2) { width: auto; }
-
-    .queue-table th:nth-child(3), .queue-table td:nth-child(3) { white-space: nowrap; width: 8rem; }
-
-    .queue-table th:nth-child(4), .queue-table td:nth-child(4) { width: 5rem; text-align: center; }
-
-    .queue-table th:nth-child(5), .queue-table td:nth-child(5) { width: 1%; white-space: nowrap; }
-
-    .queue-status {
-        font-size: var(--text-sm);
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-
-    .queue-status .icon {
-        margin: 0 auto;
-    }
-
-    .queue-status--pending { color: var(--color-text-muted); }
-
-    .queue-status--processing { color: var(--color-accent); }
-
-    .queue-status--downloading { color: var(--color-accent); }
-
-    .queue-status--complete { color: var(--color-status-done); }
-
     .filter-panel {
         display: flex;
         flex-wrap: wrap;
@@ -1290,24 +1249,6 @@
         color: var(--color-text-muted);
         background: color-mix(in oklch, var(--color-text) 4%, transparent);
         border: 1px solid var(--color-line);
-    }
-
-    .status-pill--done {
-        color: var(--color-status-done);
-        background: color-mix(in oklch, var(--color-status-done) 10%, transparent);
-        border: 1px solid color-mix(in oklch, var(--color-status-done) 25%, transparent);
-    }
-
-    .status-pill--waiting {
-        color: var(--color-status-waiting);
-        background: color-mix(in oklch, var(--color-status-waiting) 12%, transparent);
-        border: 1px solid color-mix(in oklch, var(--color-status-waiting) 30%, transparent);
-    }
-
-    .status-pill--failing {
-        color: var(--color-status-failing);
-        background: color-mix(in oklch, var(--color-status-failing) 12%, transparent);
-        border: 1px solid color-mix(in oklch, var(--color-status-failing) 30%, transparent);
     }
 
     /* Dashboard sections (shared across the section components) */

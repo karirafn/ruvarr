@@ -1,0 +1,66 @@
+@namespace Ruvarr.Downloads.Components
+@using System.Globalization
+@using Ruvarr.Downloads.Queries.GetDownloadQueue
+
+@if (Current is { } current)
+{
+    DownloadFigures figures = Figures ?? DownloadFigures.Of(null);
+    <section class="panel" aria-label="Downloading now">
+        <span class="panel__thumb"><ProgramThumb ImageUrl="current.ImageUrl" /></span>
+        <div class="panel__body">
+            <div class="panel__top">
+                <span class="panel__what"><QueueItemWhat Item="current" /></span>
+                <span class="panel__state @(figures.Percent is null ? "panel__state--word" : null)">@figures.State</span>
+            </div>
+            <span class="panel__bar" role="progressbar" aria-label="@BarLabel(current)"
+                  aria-valuemin="0" aria-valuemax="100"
+                  aria-valuenow="@figures.Percent?.ToString(CultureInfo.InvariantCulture)"
+                  aria-valuetext="@figures.ValueText">
+                <span class="panel__fill @FillClass(figures)" style="@(figures.Percent is { } percent ? $"--percent: {percent.ToString(CultureInfo.InvariantCulture)}%" : null)"></span>
+            </span>
+            <div class="panel__facts">
+                <span class="panel__size">@figures.Size</span>
+                <span class="panel__rate">@figures.Rate</span>
+                <span class="panel__left">@figures.Left</span>
+            </div>
+        </div>
+    </section>
+}
+else if (Next is { } next)
+{
+    <section class="panel panel--idle" aria-label="Downloading now">
+        <span class="panel__thumb"><ProgramThumb ImageUrl="next.ImageUrl" /></span>
+        <div class="panel__body">
+            <div class="panel__top">
+                <div class="panel__idle">
+                    <span class="panel__idle-title">Nothing is downloading</span>
+                    <span class="panel__idle-next">Next in line: @(next.ProgramName + " ")@if (next.SeasonEpisodeLabel is { } label){<span class="panel__se">@label</span>}@(next.IsMovie ? next.Title : next.EpisodeTitle)</span>
+                </div>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    // The running download, from the queue.
+    [Parameter]
+    public DownloadQueueItemSummary? Current { get; set; }
+
+    // How far it has come, from ActivityMonitor. Ruvarr runs one download at a time.
+    [Parameter]
+    public DownloadFigures? Figures { get; set; }
+
+    // The item the processor picks next, named while nothing downloads.
+    [Parameter]
+    public DownloadQueueItemSummary? Next { get; set; }
+
+    private static string? FillClass(DownloadFigures figures) => figures.Bar switch
+    {
+        DownloadBar.Unknown => "panel__fill--unknown",
+        DownloadBar.Finishing => "panel__fill--finishing",
+        _ => null,
+    };
+
+    private static string BarLabel(DownloadQueueItemSummary item) =>
+        item.SeasonEpisodeLabel is { } label ? $"{item.ProgramName} {label}" : $"{item.ProgramName} {item.Title}".TrimEnd();
+}

@@ -2,7 +2,7 @@ using Ruvarr.Contracts;
 
 namespace Ruvarr.Downloads.Queries.GetDownloadQueue;
 
-internal sealed record DownloadQueueItemSummary(
+public sealed record DownloadQueueItemSummary(
     string EpisodeRuvId,
     int ProgramRuvId,
     string ProgramName,
