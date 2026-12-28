@@ -22,7 +22,7 @@ public sealed class EpisodeStripLayoutTests
         RuvEpisodeNumber: number);
 
     private static EpisodeStripLayout Layout(int? stated, params EpisodeSummary[] episodes) =>
-        EpisodeStripLayout.For(episodes, stated, downloadPercent: null, Now);
+        EpisodeStripLayout.For(episodes, stated, downloadProgress: null, Now);
 
     private static string[] Ids(EpisodeStripLayout layout) =>
         [.. layout.Segments.Select(s => s.EpisodeRuvId ?? "-")];
@@ -133,12 +133,23 @@ public sealed class EpisodeStripLayoutTests
     public void FillsADownloadingSegmentToTheDownloadPercent()
     {
         // Act
-        EpisodeStripLayout sut = EpisodeStripLayout.For([Episode(1, status: LibraryStatus.Downloading), Episode(2, status: LibraryStatus.InLibrary)], null, 62, Now);
+        EpisodeStripLayout sut = EpisodeStripLayout.For([Episode(1, status: LibraryStatus.Downloading), Episode(2, status: LibraryStatus.InLibrary)], null, new PercentDownloaded(62), Now);
 
         // Assert
         sut.Segments[0].Percent.ShouldBe(62);
         sut.Segments[0].Tooltip.ShouldBe("Downloading 62%");
         sut.Segments[1].Percent.ShouldBeNull();
+    }
+
+    [Fact]
+    public void FillsAFinishingSegment_AndReadsFinishingUp()
+    {
+        // Act
+        EpisodeStripLayout sut = EpisodeStripLayout.For([Episode(1, status: LibraryStatus.Downloading)], null, new FinishingUp(), Now);
+
+        // Assert
+        sut.Segments[0].Percent.ShouldBe(100);
+        sut.Segments[0].Tooltip.ShouldBe("Finishing up");
     }
 
     [Fact]

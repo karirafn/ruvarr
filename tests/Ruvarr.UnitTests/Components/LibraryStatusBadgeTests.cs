@@ -92,10 +92,21 @@ public sealed class LibraryStatusBadgeTests : BunitContext
     public void TheProgressRingArcFollowsThePercent_OrAFixedArcWhenUnknown(int? percent, string arc)
     {
         // Act
-        IRenderedComponent<LibraryStatusBadge> cut = RenderBadge(new LibraryStatusView(LibraryStatus.Downloading, Percent: percent));
+        IRenderedComponent<LibraryStatusBadge> cut = RenderBadge(new LibraryStatusView(
+            LibraryStatus.Downloading, Progress: percent is { } value ? new PercentDownloaded(value) : null));
 
         // Assert
         cut.Find(".library-status__ring-arc").GetAttribute("stroke-dasharray").ShouldBe($"{arc} 100");
+    }
+
+    [Fact]
+    public void TheProgressRingIsFull_WhileFinishingUp()
+    {
+        // Act
+        IRenderedComponent<LibraryStatusBadge> cut = RenderBadge(new LibraryStatusView(LibraryStatus.Downloading, Progress: new FinishingUp()));
+
+        // Assert
+        cut.Find(".library-status__ring-arc").GetAttribute("stroke-dasharray").ShouldBe("100 100");
     }
 
     [Fact]

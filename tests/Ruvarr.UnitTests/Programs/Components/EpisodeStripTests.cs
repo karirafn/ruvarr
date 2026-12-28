@@ -26,11 +26,11 @@ public sealed class EpisodeStripTests : BunitContext
     private static EpisodeSummary[] Numbered(int count, LibraryStatus? status = null) =>
         [.. Enumerable.Range(1, count).Select(n => Episode(n, status))];
 
-    private IRenderedComponent<EpisodeStrip> RenderStrip(IReadOnlyList<EpisodeSummary>? episodes, int? stated, int? percent = null) =>
+    private IRenderedComponent<EpisodeStrip> RenderStrip(IReadOnlyList<EpisodeSummary>? episodes, int? stated, DownloadProgress? progress = null) =>
         Render<EpisodeStrip>(p => p
             .Add(x => x.Episodes, episodes)
             .Add(x => x.StatedSeasonLength, stated)
-            .Add(x => x.DownloadPercent, percent));
+            .Add(x => x.DownloadProgress, progress));
 
     [Fact]
     public void ReadsTheAvailableOfTheStatedCount_WhenRuvStatesMore()
@@ -135,7 +135,7 @@ public sealed class EpisodeStripTests : BunitContext
     public void FillsTheDownloadingSegmentToTheDownloadPercent()
     {
         // Act
-        IRenderedComponent<EpisodeStrip> cut = RenderStrip([Episode(1, LibraryStatus.Downloading), Episode(2)], null, percent: 62);
+        IRenderedComponent<EpisodeStrip> cut = RenderStrip([Episode(1, LibraryStatus.Downloading), Episode(2)], null, progress: new PercentDownloaded(62));
 
         // Assert
         IElement segment = cut.Find(".episode-strip__segment--downloading");

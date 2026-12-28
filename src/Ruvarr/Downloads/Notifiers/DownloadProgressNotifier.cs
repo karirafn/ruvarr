@@ -14,6 +14,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
     private int _bufferCount;
 
     private bool _isDownloading;
+    private bool _isFinishing;
     private string? _programName;
     private string? _episodeTitle;
     private string? _seasonEpisodeLabel;
@@ -27,6 +28,12 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
     public bool IsDownloading
     {
         get { lock (_lock) { return _isDownloading; } }
+    }
+
+    // Set once the file has arrived; CompleteDownload keeps it, because the import still runs after it.
+    public bool IsFinishing
+    {
+        get { lock (_lock) { return _isFinishing; } }
     }
 
     public string? ProgramName
@@ -120,6 +127,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
         lock (_lock)
         {
             _isDownloading = true;
+            _isFinishing = false;
             _programName = programName;
             _episodeTitle = episodeTitle;
             _seasonEpisodeLabel = seasonEpisodeLabel;
@@ -150,6 +158,16 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
         broadcaster.Publish(new DownloadProgressUpdatedEvent());
     }
 
+    public void FinishDownload()
+    {
+        lock (_lock)
+        {
+            _isFinishing = true;
+        }
+
+        broadcaster.Publish(new DownloadProgressUpdatedEvent());
+    }
+
     public void CompleteDownload()
     {
         lock (_lock)
@@ -175,6 +193,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
         lock (_lock)
         {
             _isDownloading = false;
+            _isFinishing = false;
             _failedCount++;
             _programName = null;
             _episodeTitle = null;

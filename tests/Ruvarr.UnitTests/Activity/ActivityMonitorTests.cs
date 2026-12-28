@@ -247,6 +247,196 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     }
 
     [Fact]
+    public void DownloadWithMoreBytesThanItsEstimate_StopsAtNinetyNinePercent()
+    {
+        // Arrange
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _downloads.ReportProgress(new FfmpegProgressData(1500, TimeSpan.FromSeconds(10)));
+        _sut.OnDownloadProgress();
+
+        // Act
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadRunning>().Percent.ShouldBe(99);
+        _sut.Current.DownloadProgress.ShouldBe(new PercentDownloaded(99));
+    }
+
+    [Fact]
+    public void DownloadOfUnknownSize_HasNoProgress()
+    {
+        // Arrange
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: null);
+
+        // Act
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _sut.Current.DownloadProgress.ShouldBeNull();
+    }
+
+    [Fact]
+    public void DownloadWhoseFileHasArrived_IsPublishedAsFinishing()
+    {
+        // Arrange
+        RuvEpisode episode = new RuvEpisodeBuilder()
+            .WithProgram(new RuvProgramBuilder().WithName("Kraftaflan").Build())
+            .WithTitle("Þáttur 16")
+            .Build();
+        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), totalSize: 1000);
+        _time.Advance(TimeSpan.FromSeconds(2));
+        ActivityRunId run = _sut.Current.Download!.RunId;
+
+        // Act
+        _h.FinishDownload();
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        DownloadFinishing finishing = _broadcaster.Changes[^1].Snapshot.Download.ShouldBeOfType<DownloadFinishing>();
+        finishing.RunId.ShouldBe(run);
+        finishing.Title.ShouldBe("Kraftaflan Þáttur 16");
+        _sut.Current.DownloadProgress.ShouldBe(new FinishingUp());
+    }
+
+    [Fact]
+    public void FinishingDownload_StaysFinishing_AfterItsProgressIsCompletedBeforeTheImport()
+    {
+        // Arrange
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _time.Advance(TimeSpan.FromSeconds(2));
+        _h.FinishDownload();
+
+        // Act
+        _downloads.CompleteDownload();
+        _sut.OnDownloadProgress();
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadFinishing>();
+    }
+
+    [Fact]
+    public void FinishingDownloadUnderTwoSeconds_IsNotInSnapshot()
+    {
+        // Arrange
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _h.FinishDownload();
+
+        // Act
+        _time.Advance(TimeSpan.FromMilliseconds(1999));
+
+        // Assert
+        _sut.Current.Download.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ReusedFile_IsFinishingFromTheStart()
+    {
+        // Arrange
+        _h.StartReusedDownload(new DownloadQueueItemBuilder().Build());
+
+        // Act
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadFinishing>();
+    }
+
+    [Fact]
+    public void FinishingDownload_ShowsDoneWithTheDownloadedSize_WhenTheItemCompletes()
+    {
+        // Arrange
+        DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(item, totalSize: 1000);
+        _downloads.ReportProgress(new FfmpegProgressData(900, TimeSpan.FromSeconds(10)));
+        _sut.OnDownloadProgress();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        _h.FinishDownload();
+
+        // Act
+        _h.CompleteDownload(item);
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadDone>().Size.ShouldBe(900);
+    }
+
+    [Fact]
+    public void ProgressHandledAfterTheItemCompleted_KeepsItDone()
+    {
+        // Arrange
+        DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(item, totalSize: 1000);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        _h.FinishDownload();
+        _h.CompleteDownload(item);
+
+        // Act
+        _sut.OnDownloadProgress();
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadDone>();
+    }
+
+    [Fact]
+    public void ImportFailureWhileFinishing_ShowsTheFailure()
+    {
+        // Arrange
+        DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(item, totalSize: 1000);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        ActivityRunId run = _sut.Current.Download!.RunId;
+        _h.FinishDownload();
+        _downloads.CompleteDownload();
+        _sut.OnDownloadProgress();
+
+        // Act
+        _h.FailDownload(item, "Sonarr import failed");
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadFailed>().RunId.ShouldBe(run);
+    }
+
+    [Fact]
+    public void NextDownload_AfterAnImportFailureWhileFinishing_StartsRunning()
+    {
+        // Arrange: the importer fails the item without telling the notifier, so its finishing flag stays set.
+        DownloadQueueItem failed = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(failed, totalSize: 1000);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        _h.FinishDownload();
+        _downloads.CompleteDownload();
+        _sut.OnDownloadProgress();
+        _h.FailDownload(failed, "Sonarr import failed");
+
+        // Act
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadRunning>();
+    }
+
+    [Fact]
+    public void ProgressOfAFinishedDownload_HandledAfterTheNextOneStarted_IsClearedByItsStart()
+    {
+        // Arrange: the previous download's last progress event trails the next item's start.
+        DownloadQueueItem previous = new DownloadQueueItemBuilder().Build();
+        _h.StartDownload(previous, totalSize: 1000);
+        _h.FinishDownload();
+        _h.CompleteDownload(previous);
+        DownloadQueueItem next = new DownloadQueueItemBuilder().Build();
+        _sut.OnDownloadStarted(next);
+        _sut.OnDownloadProgress();
+
+        // Act
+        _downloads.StartDownload("Show", "Episode", null, "Show Episode", 1000);
+        _sut.OnDownloadProgress();
+        _time.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        _sut.Current.Download.ShouldBeOfType<DownloadRunning>();
+    }
+
+    [Fact]
     public void SyncRunningForTwoSeconds_ShowsProgressAndIsIdentifiedByBatchStart()
     {
         // Arrange

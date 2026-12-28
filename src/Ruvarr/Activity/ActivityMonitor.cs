@@ -152,6 +152,13 @@ internal sealed class ActivityMonitor(
                 _download.TotalSize = downloadNotifier.TotalSize;
                 _download.RateBytesPerSecond = downloadNotifier.RateBytesPerSecond;
                 _download.EstimatedRemaining = downloadNotifier.EstimatedRemaining;
+                _download.Finishing = downloadNotifier.IsFinishing;
+            }
+            else if (downloadNotifier.IsFinishing && _download is { Phase: DownloadPhase.Running } run)
+            {
+                // The notifier keeps the flag through the import and after it, so it opens no run
+                // here: a trailing event would otherwise reopen a run that is done or discarded.
+                run.Finishing = true;
             }
         }
 
@@ -512,6 +519,8 @@ internal sealed class ActivityMonitor(
         DownloadRun? run = _download;
         return run?.Phase switch
         {
+            DownloadPhase.Running when run.Finishing && now - run.StartedAt >= VisibleAfter => new DownloadFinishing(
+                run.RunId, run.Title),
             DownloadPhase.Running when now - run.StartedAt >= VisibleAfter => new DownloadRunning(
                 run.RunId, run.Title, run.BytesDownloaded, run.TotalSize,
                 run.RateBytesPerSecond, run.EstimatedRemaining),
@@ -732,6 +741,8 @@ internal sealed class ActivityMonitor(
         public DownloadPhase Phase { get; set; } = DownloadPhase.Running;
 
         public DateTimeOffset? EndedAt { get; set; }
+
+        public bool Finishing { get; set; }
 
         public long BytesDownloaded { get; set; }
 

@@ -287,4 +287,29 @@ public sealed class FilePlacement : IDisposable
             && Directory.GetFiles(incompleteDir).Length > 0;
         incompleteFileExists.ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task WhenMoveToCompletedFails_TheDownloadIsNoLongerFinishing()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await SeedItemAsync(dbContext);
+        _ffmpeg
+            .DownloadAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<FfmpegProgressData>>(), Arg.Any<CancellationToken>())
+            .Returns(async callInfo =>
+            {
+                string targetPath = callInfo.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                await File.WriteAllTextAsync(targetPath, "video-data", CancellationToken.None);
+            });
+        string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
+        Directory.CreateDirectory(Path.GetDirectoryName(completedDir)!);
+        await File.WriteAllTextAsync(completedDir, "blocker", TestContext.Current.CancellationToken);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        _progressNotifier.IsFinishing.ShouldBeFalse();
+    }
 }

@@ -524,6 +524,50 @@ public sealed class ImportOrder : IDisposable
     }
 
     [Fact]
+    public async Task DownloadIsFinishing_WhileTheImportRuns()
+    {
+        // Arrange
+        string completedPath = await SeedMatchedEpisodeAsync();
+        ArrangeSonarrScan(completedPath);
+        bool? finishingDuringImport = null;
+        _sonarr.ManualImportFilesAsync(Arg.Any<IEnumerable<ManualImportRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                finishingDuringImport = _progressNotifier.IsFinishing;
+                return RuvarrResult.Success;
+            });
+
+        // Act
+        await RunProcessorAsync();
+
+        // Assert
+        finishingDuringImport.ShouldBe(true);
+    }
+
+    [Fact]
+    public async Task DownloadIsFinishing_WhileTheImportOfAReusedFileRuns()
+    {
+        // Arrange
+        string completedPath = await SeedMatchedEpisodeAsync();
+        Directory.CreateDirectory(Path.GetDirectoryName(completedPath)!);
+        await File.WriteAllTextAsync(completedPath, "whole", TestContext.Current.CancellationToken);
+        ArrangeSonarrScan(completedPath);
+        bool? finishingDuringImport = null;
+        _sonarr.ManualImportFilesAsync(Arg.Any<IEnumerable<ManualImportRequest>>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                finishingDuringImport = _progressNotifier.IsFinishing;
+                return RuvarrResult.Success;
+            });
+
+        // Act
+        await RunProcessorAsync();
+
+        // Assert
+        finishingDuringImport.ShouldBe(true);
+    }
+
+    [Fact]
     public async Task EpisodeSonarrDidNotImport_IsImportedFromTheLeftoverFile_WhenItsRetryIsDue()
     {
         // Arrange: Sonarr accepts the command but leaves the file in the completed directory.

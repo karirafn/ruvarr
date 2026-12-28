@@ -25,8 +25,8 @@ internal enum ToastIcon
 // Percent is null for an indeterminate bar (download of unknown size).
 internal sealed record ToastBar(int? Percent, string ValueText);
 
-// Key changes with the toast's state, so each start, finish and failure is announced once.
-// DismissKey is the run's for running and done, and its own for a failure, so hiding a run
+// Key changes with the toast's state, so each start, finishing step, finish and failure is announced once.
+// DismissKey is the run's for running, finishing and done, and its own for a failure, so hiding a run
 // never hides its failure.
 internal sealed record Toast(
     string Key,
@@ -40,6 +40,7 @@ internal sealed record Toast(
     string Announcement)
 {
     private const string DownloadsHref = "/downloads";
+    private const string FinishingUp = "Finishing up";
     private const string DashboardHref = "/";
     private const string LibraryCheckHref = "/library-check";
     private const string ProgramsHref = "/programs";
@@ -47,6 +48,16 @@ internal sealed record Toast(
     public static Toast From(DownloadActivity activity, TimeZoneInfo localZone) => activity switch
     {
         DownloadRunning running => Running(running),
+        DownloadFinishing finishing => new Toast(
+            Key: $"{finishing.RunId.Value}:finishing",
+            DismissKey: finishing.RunId.Value,
+            ToastTone.Running,
+            ToastIcon.Download,
+            finishing.Title,
+            Meta: FinishingUp,
+            DownloadsHref,
+            new ToastBar(100, FinishingUp),
+            Announcement: $"{FinishingUp} {finishing.Title}"),
         DownloadDone done => new Toast(
             Key: $"{done.RunId.Value}:done",
             DismissKey: done.RunId.Value,
@@ -170,9 +181,8 @@ internal sealed record Toast(
 
         string meta;
         ToastBar bar;
-        if (running.TotalSize is > 0 and { } total)
+        if (running.Percent is { } percent)
         {
-            int percent = (int)Math.Clamp(running.BytesDownloaded * 100 / total, 0, 100);
             meta = Join($"{percent}%", rate, left);
             bar = new ToastBar(percent, JoinText($"{percent}%", left));
         }

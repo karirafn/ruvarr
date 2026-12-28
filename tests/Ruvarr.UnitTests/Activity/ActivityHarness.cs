@@ -89,6 +89,19 @@ internal sealed class ActivityHarness : IAsyncDisposable
         Monitor.OnDownloadProgress();
     }
 
+    public void FinishDownload()
+    {
+        Downloads.FinishDownload();
+        Monitor.OnDownloadProgress();
+    }
+
+    // The processor reuses a whole completed file: the item starts, then goes straight to the import.
+    public void StartReusedDownload(DownloadQueueItem item)
+    {
+        Monitor.OnDownloadStarted(item);
+        FinishDownload();
+    }
+
     public void CompleteDownload(DownloadQueueItem item)
     {
         item.MarkDownloaded();

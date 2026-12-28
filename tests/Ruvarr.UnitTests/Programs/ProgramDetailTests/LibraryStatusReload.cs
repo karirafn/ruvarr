@@ -100,6 +100,24 @@ public sealed class LibraryStatusReload : BunitContext
         StatusTitle(cut).ShouldBe("Downloading 42%");
     }
 
+    [Fact]
+    public async Task ShowsFinishingUp_FromActivityMonitor_OnceTheFileHasArrived()
+    {
+        // Arrange
+        _h.StartDownload(ItemOf(ProgramRuvId), totalSize: 1000);
+        _h.FinishDownload();
+        _h.Time.Advance(ActivityMonitor.VisibleAfter);
+        await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadFinishing);
+        _episodesHandler.Handle(Arg.Any<GetProgramEpisodesQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Episodes(new LibraryStatusView(LibraryStatus.Downloading)));
+
+        // Act
+        IRenderedComponent<ProgramDetail> cut = await RenderAsync("Finishing up");
+
+        // Assert
+        StatusTitle(cut).ShouldBe("Finishing up");
+    }
+
     private async Task<IRenderedComponent<ProgramDetail>> RenderAsync(string expectedTitle)
     {
         IRenderedComponent<ProgramDetail> cut = Render<ProgramDetail>(parameters => parameters.Add(p => p.RuvId, ProgramRuvId));

@@ -30,7 +30,7 @@ public sealed class LibraryStatusRuleTests
     [Fact]
     public void DownloadingShowsThePercent()
     {
-        LibraryStatusView view = LibraryStatusRule.From([Item(DownloadQueueStatus.Downloading)], ArrStatus.Missing)! with { Percent = 42 };
+        LibraryStatusView view = LibraryStatusRule.From([Item(DownloadQueueStatus.Downloading)], ArrStatus.Missing)!.WithProgress(new PercentDownloaded(42));
 
         view.Status.ShouldBe(LibraryStatus.Downloading);
         view.WordsAt(Now).ShouldBe("Downloading 42%");
@@ -45,6 +45,23 @@ public sealed class LibraryStatusRuleTests
 
         view.Percent.ShouldBeNull();
         view.WordsAt(Now).ShouldBe("Downloading");
+    }
+
+    [Fact]
+    public void DownloadingWhileFinishingUpReadsFinishingUp()
+    {
+        LibraryStatusView view = LibraryStatusRule.From([Item(DownloadQueueStatus.Downloading)], ArrStatus.Missing)!.WithProgress(new FinishingUp());
+
+        view.WordsAt(Now).ShouldBe("Finishing up");
+        view.Percent.ShouldBe(100);
+    }
+
+    [Fact]
+    public void ProgressIsIgnored_WhenTheStatusIsNotDownloading()
+    {
+        LibraryStatusView view = LibraryStatusRule.From([Item(DownloadQueueStatus.Pending)], ArrStatus.Missing)!.WithProgress(new FinishingUp());
+
+        view.WordsAt(Now).ShouldBe("Pending");
     }
 
     [Fact]

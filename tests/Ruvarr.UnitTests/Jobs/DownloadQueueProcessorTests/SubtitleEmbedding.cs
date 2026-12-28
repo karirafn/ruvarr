@@ -121,6 +121,27 @@ public sealed class SubtitleEmbedding : IDisposable
     }
 
     [Fact]
+    public async Task DownloadIsFinishing_WhileSubtitlesAreEmbedded()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        await SeedItemAsync(dbContext, SubtitlesUri);
+        bool? finishingWhileEmbedding = null;
+        _ffmpeg.EmbedSubtitlesAsync(Arg.Any<string>(), Arg.Any<Uri>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                finishingWhileEmbedding = _progressNotifier.IsFinishing;
+                return Task.CompletedTask;
+            });
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        finishingWhileEmbedding.ShouldBe(true);
+    }
+
+    [Fact]
     public async Task WhenEpisodeHasNoSubtitles_DoesNotEmbed()
     {
         // Arrange

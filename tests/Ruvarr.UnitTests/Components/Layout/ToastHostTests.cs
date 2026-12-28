@@ -96,6 +96,64 @@ public sealed class ToastHostTests : BunitContext
     }
 
     [Fact]
+    public void DownloadWithMoreBytesThanItsEstimate_StopsAtNinetyNinePercent()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+
+        // Act
+        Report(120_000_000);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldStartWith("99%");
+            toast.QuerySelector("[role=progressbar]")!.GetAttribute("aria-valuenow").ShouldBe("99");
+        });
+    }
+
+    [Fact]
+    public void FinishingDownload_ShowsFinishingUpWithAFullBar()
+    {
+        // Arrange
+        IRenderedComponent<ToastHost> cut = Render<ToastHost>();
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+        Report(60_000_000);
+        _h.Time.Advance(TimeSpan.FromSeconds(3));
+
+        // Act
+        _h.FinishDownload();
+        _h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        // Assert
+        cut.WaitForAssertion(timeout: Wait, assertion: () =>
+        {
+            IElement toast = cut.Find(".toast--running");
+            toast.QuerySelector(".toast__title")!.TextContent.ShouldBe("Kraftaflan S01E16");
+            toast.QuerySelector(".toast__meta")!.TextContent.ShouldBe("Finishing up");
+            IElement bar = toast.QuerySelector("[role=progressbar]")!;
+            bar.GetAttribute("aria-valuenow").ShouldBe("100");
+            bar.GetAttribute("aria-valuetext").ShouldBe("Finishing up");
+            toast.QuerySelector("a.toast__link")!.GetAttribute("href").ShouldBe("/downloads");
+            cut.Find("[role=status]").TextContent.ShouldBe("Finishing up Kraftaflan S01E16");
+        });
+    }
+
+    [Fact]
+    public void FinishingToast_IsHiddenWithItsRun()
+    {
+        // Act
+        Toast toast = Toast.From(new DownloadFinishing(new ActivityRunId("download-1"), "Kraftaflan S01E16"), TimeZoneInfo.Utc);
+
+        // Assert
+        toast.Key.ShouldBe("download-1:finishing");
+        toast.DismissKey.ShouldBe("download-1");
+    }
+
+    [Fact]
     public void DownloadOfUnknownSize_ShowsBytesWithAnIndeterminateBar()
     {
         // Arrange

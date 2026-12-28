@@ -224,4 +224,75 @@ public sealed class DownloadProgressNotifierTests
         // Assert
         sut.TotalSize.ShouldBe(10_000_000L);
     }
+
+    [Fact]
+    public void IsFinishing_IsFalseByDefault()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+
+        // Act & Assert
+        sut.IsFinishing.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void FinishDownload_SetsIsFinishing_AndPublishesProgressUpdatedEvent()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
+        _broadcaster.ClearReceivedCalls();
+
+        // Act
+        sut.FinishDownload();
+
+        // Assert
+        sut.IsFinishing.ShouldBeTrue();
+        _broadcaster.Received(1).Publish(Arg.Any<DownloadProgressUpdatedEvent>());
+    }
+
+    [Fact]
+    public void CompleteDownload_KeepsIsFinishing()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
+        sut.FinishDownload();
+
+        // Act
+        sut.CompleteDownload();
+
+        // Assert
+        sut.IsFinishing.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FailDownload_ClearsIsFinishing()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", null);
+        sut.FinishDownload();
+
+        // Act
+        sut.FailDownload();
+
+        // Assert
+        sut.IsFinishing.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void StartDownload_ClearsIsFinishing_LeftByTheDownloadBefore()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.FinishDownload();
+        sut.CompleteDownload();
+
+        // Act
+        sut.StartDownload("Show B", "Episode 2", null, "Show B", null);
+
+        // Assert
+        sut.IsFinishing.ShouldBeFalse();
+    }
 }

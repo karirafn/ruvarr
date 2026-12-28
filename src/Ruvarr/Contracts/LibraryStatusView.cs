@@ -1,16 +1,18 @@
 namespace Ruvarr.Contracts;
 
 /// <summary>
-/// One Library status as shown. <see cref="Percent"/> is filled in by the page from ActivityMonitor (ADR 0017).
+/// One Library status as shown. <see cref="Progress"/> is filled in by the page from ActivityMonitor (ADR 0017).
 /// </summary>
 public sealed record LibraryStatusView(
     LibraryStatus Status,
-    int? Percent = null,
+    DownloadProgress? Progress = null,
     DateTime? NextRetryAt = null,
     string? RetryEpisodeRuvId = null)
 {
-    public LibraryStatusView WithPercent(int? percent) =>
-        Status == LibraryStatus.Downloading ? this with { Percent = percent } : this;
+    public LibraryStatusView WithProgress(DownloadProgress? progress) =>
+        Status == LibraryStatus.Downloading ? this with { Progress = progress } : this;
+
+    public int? Percent => Progress?.FilledPercent;
 
     /// <summary>Position in the ascending status order; Failed and Exhausted share the first place because both show as Failed.</summary>
     public int SortRank => Status switch
@@ -30,7 +32,7 @@ public sealed record LibraryStatusView(
 
     public string WordsAt(DateTime nowUtc) => Status switch
     {
-        LibraryStatus.Downloading => Percent is { } percent ? $"Downloading {percent}%" : "Downloading",
+        LibraryStatus.Downloading => Progress?.Words ?? "Downloading",
         LibraryStatus.Pending => "Pending",
         LibraryStatus.Failed => NextRetryAt is { } next ? $"Failed · retry {RelativeTime.Format(next, nowUtc)}" : "Failed",
         LibraryStatus.Exhausted => "Failed",

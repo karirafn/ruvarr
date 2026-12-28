@@ -3,7 +3,7 @@
 
 @if (Episodes is { Count: > 0 } episodes)
 {
-    EpisodeStripLayout strip = EpisodeStripLayout.For(episodes, StatedSeasonLength, DownloadPercent, DateTime.UtcNow);
+    EpisodeStripLayout strip = EpisodeStripLayout.For(episodes, StatedSeasonLength, DownloadProgress, DateTime.UtcNow);
     <div class="episode-strip">
         <p class="episode-strip__count"><b>@strip.AvailableCount</b>@CountRest(strip)</p>
         @if (strip.HasStrip)
@@ -37,7 +37,7 @@
     public int? StatedSeasonLength { get; set; }
 
     [Parameter]
-    public int? DownloadPercent { get; set; }
+    public DownloadProgress? DownloadProgress { get; set; }
 
     private static string CountRest(EpisodeStripLayout strip) => strip.StatedSeasonLength is { } stated
         ? $" of {stated} episodes"
