@@ -50,11 +50,12 @@ public sealed class SettingsGate
             .Options,
         _serviceProvider);
 
-    private DownloadQueueProcessor CreateJob(RuvarrDbContext dbContext) => new(
+    private DownloadQueueProcessor CreateJob(RuvarrDbContext dbContext, IConfiguration? configuration = null) => new(
         NullLogger<DownloadQueueProcessor>.Instance,
         dbContext, _ffmpeg, _streamInspector, _settingsStore, _progressNotifier, _fileStore,
         new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
-        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance));
+        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance),
+        configuration ?? new ConfigurationBuilder().Build());
 
     private static async Task<DownloadQueueItem> SeedPendingItemAsync(RuvarrDbContext dbContext)
     {
@@ -86,5 +87,26 @@ public sealed class SettingsGate
         // Assert
         item.Status.ShouldBe(DownloadQueueStatus.Pending);
         _ = _sonarr.DidNotReceive().GetManualImportsAsync(Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task LeavesTheItemPending_WhenTheDownloadQueueIsPaused()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
+        _settingsStore.Current.Returns(new RuvarrSettings(
+            SonarrBaseAddress: "http://sonarr", SonarrApiKey: "key"));
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Ruvarr:PauseDownloadQueue"] = "true" })
+            .Build();
+        DownloadQueueProcessor sut = CreateJob(dbContext, configuration);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        item.Status.ShouldBe(DownloadQueueStatus.Pending);
+        await _streamInspector.DidNotReceive().ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
     }
 }

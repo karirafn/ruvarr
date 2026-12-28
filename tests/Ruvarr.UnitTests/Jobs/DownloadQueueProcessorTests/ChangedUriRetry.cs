@@ -84,7 +84,8 @@ public sealed class ChangedUriRetry : IDisposable
             new DownloadProgressNotifier(Substitute.For<IDomainEventBroadcaster>(), TimeProvider.System),
             new DownloadFileStore(NullLogger<DownloadFileStore>.Instance),
             new SonarrImporter(Substitute.For<ISonarrClient>(), dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
-            new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance));
+            new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance),
+            new ConfigurationBuilder().Build());
 
         // Act
         await sut.Execute(_context, cancellationToken);

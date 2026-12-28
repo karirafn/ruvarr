@@ -102,7 +102,8 @@ public sealed class Trimming : IDisposable
         _logger,
         dbContext, _ffmpeg, _streamInspector, _settingsStore, _progressNotifier, _fileStore,
         new SonarrImporter(Substitute.For<ISonarrClient>(), dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
-        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance));
+        new RadarrImporter(Substitute.For<IRadarrClient>(), dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance),
+        new ConfigurationBuilder().Build());
 
     private static async Task<DownloadQueueItem> SeedItemAsync(RuvarrDbContext dbContext, Uri? subtitlesUrl)
     {

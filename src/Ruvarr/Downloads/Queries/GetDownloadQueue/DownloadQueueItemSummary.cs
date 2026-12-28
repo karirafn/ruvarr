@@ -13,7 +13,13 @@ internal sealed record DownloadQueueItemSummary(
     DateTime? NextRetryAt,
     DateTime Created,
     string? MovieName = null,
-    int? MovieYear = null)
+    int? MovieYear = null,
+    string? SeasonEpisodeLabel = null,
+    Uri? ImageUrl = null,
+    TimeSpan Duration = default,
+    DateOnly? ExpiryDate = null,
+    // Whether the service that imports the item is set up, so the processor may pick it.
+    bool CanRun = true)
 {
     public bool IsMovie => MovieName is not null;
 

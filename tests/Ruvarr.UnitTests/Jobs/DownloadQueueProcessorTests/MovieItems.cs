@@ -82,7 +82,8 @@ public sealed class MovieItems : IDisposable
         new DownloadProgressNotifier(Substitute.For<IDomainEventBroadcaster>(), TimeProvider.System),
         new DownloadFileStore(NullLogger<DownloadFileStore>.Instance),
         new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
-        new RadarrImporter(_radarr, dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance));
+        new RadarrImporter(_radarr, dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance),
+        new ConfigurationBuilder().Build());
 
     private void WithoutSonarr() => _settings = _settings with { SonarrBaseAddress = "", SonarrApiKey = "" };
 
