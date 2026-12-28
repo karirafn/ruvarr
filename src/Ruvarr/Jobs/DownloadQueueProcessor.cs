@@ -54,14 +54,8 @@ internal sealed class DownloadQueueProcessor(
             .Include(x => x.Episode)
                 .ThenInclude(x => x.TvdbEpisodes)
             .Where(x => x.Status == DownloadQueueStatus.Pending)
-            // Each item needs the service that imports it: an item of an unconfigured kind stays Pending,
-            // and is never picked, so it cannot block the queue for the other kind.
-            .Where(x => (sonarrConfigured && x.Episode.Program.Movie == null)
-                || (radarrConfigured && x.Episode.Program.Movie != null))
-            // RÚV removes an episode on its expiry date, so the soonest to go is downloaded first.
-            .OrderBy(x => x.Episode.ExpiryDate == null)
-            .ThenBy(x => x.Episode.ExpiryDate)
-            .ThenBy(x => x.Created)
+            .ThatCanRun(sonarrConfigured, radarrConfigured)
+            .InPickOrder()
             .FirstOrDefaultAsync(cancellationToken);
 
         if (item is null)
