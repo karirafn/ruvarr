@@ -49,6 +49,15 @@ File names are `<SeriesName> SxxEyy`, sanitised, with spaces replaced by dots, f
 
 A failed download is retried automatically after 1 h, 2 h, 4 h, 1 d and then 7 d. Once the retry budget (5) is spent, the item becomes Exhausted. It leaves Exhausted automatically when the cause of the failure clears ([ADR 0015](docs/adr/0015-failed-downloads-exit-automatically-when-their-cause-clears.md)), or manually through Retry now on the `/downloads` page.
 
+### The Downloads page
+
+`/downloads` shows the queue from top to bottom in this order:
+
+- **Failed**: Exhausted items, newest first, then Failed items, soonest retry first. Each row shows the reason, the tries so far and when it retries, with Retry now and Dismiss buttons.
+- **The download panel**: the running download's artwork, program, season and episode, title and progress bar, with the percentage, size of the total, speed and time left. The bar moves without a percentage while the size is unknown, and reads "Finishing up" once the file has arrived. While nothing downloads, the panel names the next item; with nothing in line it explains how items arrive and links to the programs.
+- **Up next**: the Pending items, numbered in the order the processor picks them (soonest expiry date first, then oldest queued). Each row shows the artwork, the length as a block on one scale shared by the whole list, and the expiry date when RÚV gives one.
+- **Waiting for Sonarr** and **Waiting for Radarr**: episodes or movies whose service is not set up. They are not numbered, are never picked, and link to Settings.
+
 ## Prerequisites
 
 - .NET 11 SDK
@@ -104,6 +113,7 @@ Optional settings:
 
 Deployment configuration:
 - **`Ruvarr:DownloadsRoot`** (environment variable `Ruvarr__DownloadsRoot`) — where downloaded files are written (default: `/downloads`). Mount the downloads share at this path, and use the same container path in Sonarr and Radarr, so they can import the files Ruvarr writes.
+- **`Ruvarr:PauseDownloadQueue`** (environment variable `Ruvarr__PauseDownloadQueue`) — when `true`, the download queue processor picks nothing (default: `false`). Meant for visual review of a seeded database, not for production.
 - **`GET /health`** (unauthenticated) — returns `Healthy` with 200 when the database opens and the downloads root exists, otherwise `Unhealthy` with 503. The image's Docker `HEALTHCHECK` calls it.
 
 ## Database

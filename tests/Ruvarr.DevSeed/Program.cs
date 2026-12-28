@@ -200,10 +200,73 @@ db.AddRange(
     new DownloadQueueItemBuilder().WithEpisode(movieEpisodes[0]).Downloaded().Build());
 
 await db.SaveChangesAsync();
-await Console.Out.WriteLineAsync($"Seeded {programs.Length + movies.Length + 2} programs and {episodes.Count + movieEpisodes.Count} episodes into {dbPath}");
+
+// A long Pending queue for the Downloads page. DownloadQueueProcessor would try FFmpeg on these items, so run the app
+// with Ruvarr__PauseDownloadQueue=true. Items are queued in this order; the three with expiry dates jump ahead in pick order.
+// The missing movie Djúpið is already Pending: its Radarr status queued it in the save above.
+RuvProgram stories = SeedProgram(1011, "Sögur úr sveitinni", 8011);
+RuvProgram news = SeedProgram(1012, "Krakkafréttir", null);
+RuvProgram drama = SeedProgram(1013, "Bryggjan", 8013);
+List<RuvEpisode> storyEpisodes = [.. Enumerable.Range(1, 10).Select(n => SeedEpisode(stories, n, 3, $"Saga {n}", TimeSpan.FromMinutes(12.5 + (n % 3)), n == 9 ? today.AddDays(7) : null))];
+RuvEpisode newsEpisode = SeedEpisode(news, 1, null, "Krakkafréttir dagsins", TimeSpan.FromMinutes(7), today.AddDays(1));
+List<RuvEpisode> dramaEpisodes = [.. Enumerable.Range(1, 8).Select(n => SeedEpisode(drama, n, 1, $"{n}. kafli", TimeSpan.FromMinutes(46 + n), n == 3 ? today.AddDays(3) : null))];
+await db.SaveChangesAsync();
+
+RuvEpisode[] queue =
+[
+    .. storyEpisodes[..5],
+    newsEpisode,
+    .. storyEpisodes[5..7],
+    .. dramaEpisodes,
+    .. storyEpisodes[7..],
+];
+foreach (RuvEpisode episode in queue)
+{
+    db.Add(new DownloadQueueItemBuilder().WithEpisode(episode).Build());
+    await db.SaveChangesAsync();
+}
+
+await Console.Out.WriteLineAsync($"Seeded {await db.Set<RuvProgram>().CountAsync()} programs and {await db.Set<RuvEpisode>().CountAsync()} episodes into {dbPath}");
+await Console.Out.WriteLineAsync($"Seeded {queue.Length} Pending downloads; start the app with Ruvarr__PauseDownloadQueue=true");
 await Console.Out.WriteLineAsync(
     $"Seeded movie programs: {string.Join(", ", movies.Select(m => m.Id))} (open /program/<id>)");
 return 0;
+
+RuvProgram SeedProgram(int ruvId, string name, int? tvdbSeriesId)
+{
+    RuvProgram program = new RuvProgramBuilder()
+        .WithRuvId(ruvId)
+        .WithChannel("RÚV")
+        .WithName(name)
+        .WithMultipleEpisodes()
+        .WithSlug($"seed-{ruvId}")
+        .WithDescription($"Sample program {name} for the Downloads queue.")
+        .Build();
+    if (tvdbSeriesId is { } seriesId)
+    {
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(seriesId).Build());
+    }
+
+    db.Add(program);
+    return program;
+}
+
+RuvEpisode SeedEpisode(RuvProgram program, int n, int? season, string title, TimeSpan duration, DateOnly? expiryDate)
+{
+    RuvEpisodeBuilder builder = new RuvEpisodeBuilder()
+        .WithProgram(program)
+        .WithRuvId($"{program.RuvId}{n:00}")
+        .WithTitle(title)
+        .WithDescription($"Episode {n} of {program.Name}.")
+        .WithFirstRun(now.AddDays(-n))
+        .WithDuration(duration)
+        .WithExpiryDate(expiryDate);
+    RuvEpisode episode = season is { } s
+        ? builder.BuildMatched(tvdbId: (program.RuvId * 100) + n, season: s, episodeNumber: n)
+        : builder.Build();
+    db.Add(episode);
+    return episode;
+}
 
 // RÚV states 18 episodes and lacks 13, 14, 16 and 18, so the status strip shows numbered gaps.
 static string PabloTitle(int n) => $"Þáttur {(n <= 12 ? n : 2 * n - 11)} af 18";
