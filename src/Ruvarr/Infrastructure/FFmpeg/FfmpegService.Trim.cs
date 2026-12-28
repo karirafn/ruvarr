@@ -150,7 +150,7 @@ internal sealed partial class FfmpegService
         }
 
         File.Move(files.Output, files.Source, overwrite: true);
-        return new TrimOutcome.Trimmed(start, Math.Round(duration - end, Decimals));
+        return new TrimOutcome.Trimmed(start, Math.Max(0, Math.Round(duration - end, Decimals)));
     }
 
     private static List<string> HeadArguments(TrimFiles files, double start, double keyframe) => new FfmpegArgumentsBuilder()

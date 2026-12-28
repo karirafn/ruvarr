@@ -184,6 +184,23 @@ public sealed class TrimAsync : IDisposable
     }
 
     [Fact]
+    public async Task OnlyAStartCutOnASourceThatRoundsUp_ReportsPositiveZeroEndCut()
+    {
+        // Arrange
+        WriteStubFile("source-probe.json", TrimStub.Probe(duration: "60.000600"));
+        WriteStubFile("out-probe.json", TrimStub.Probe(duration: "56.700000"));
+
+        // Act
+        TrimOutcome outcome = await _stub.CreateService().TrimAsync(_source, 3.3, 0, TestContext.Current.CancellationToken);
+
+        // Assert
+        TrimOutcome.Trimmed trimmed = outcome.ShouldBeOfType<TrimOutcome.Trimmed>();
+        trimmed.StartCut.ShouldBe(3.3);
+        trimmed.EndCut.ShouldBe(0);
+        double.IsNegative(trimmed.EndCut).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task FileWithoutSubtitles_JoinsWithoutASubtitleInput()
     {
         // Arrange
