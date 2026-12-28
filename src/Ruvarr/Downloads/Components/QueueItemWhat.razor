@@ -1,0 +1,12 @@
+@namespace Ruvarr.Downloads.Components
+@using Ruvarr.Downloads.Queries.GetDownloadQueue
+
+<div class="what">
+    <a class="what__name" href="/program/@Item.ProgramRuvId">@Item.ProgramName</a>
+    <span class="what__ep">@if (Item.SeasonEpisodeLabel is { } label){<span class="what__se">@label</span>}@if (Item.IsMovie){@Item.Title<span class="what__tag">Movie</span>}else{@Item.EpisodeTitle}</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required DownloadQueueItemSummary Item { get; set; }
+}

@@ -12,6 +12,8 @@
 @using Ruvarr.Downloads.Domain
 @using Ruvarr.Downloads.Events
 @using Ruvarr.Downloads.Queries.GetDownloadQueue
+@using Ruvarr.Downloads.Components
+@using System.Globalization
 @inject IServiceScopeFactory ScopeFactory
 @inject IDomainEventBroadcaster Broadcaster
 @inject ActivityMonitor Activity
@@ -20,170 +22,138 @@
 
 <PageTitle>Downloads · Ruvarr</PageTitle>
 
-<div class="downloads-head">
+<header class="downloads-head">
     <h1 tabindex="-1" @ref="_heading">Downloads</h1>
-    <a class="dialog-button downloads-check-library" href="/library-check">Check library</a>
-</div>
+    <a class="dialog-button downloads-button" href="/library-check">Check library</a>
+</header>
 
-<div class="downloads-action-feedback">
-    <div class="queue-delete-error" role="alert">@(_feedback is ActionFeedback.Error error ? error.Message : null)</div>
-    <p class="downloads-action-status" role="status">@if (_feedback is ActionFeedback.Dismissal dismissal){<text>Dismissed @dismissal.Subject. To download it again, open </text><a class="program-link" href="/program/@dismissal.ProgramRuvId">@dismissal.ProgramName</a><text>.</text>}</p>
+<div class="downloads-feedback">
+    <p class="downloads-feedback__error" role="alert">@if (_feedback is ActionFeedback.Error error){<Icon Type="IconType.Warning" Class="icon" />@error.Message}</p>
+    <p class="downloads-feedback__status" role="status">@if (_feedback is ActionFeedback.Dismissal dismissal){<text>Dismissed @dismissal.Subject. To download it again, open </text><a href="/program/@dismissal.ProgramRuvId">@dismissal.ProgramName</a><text>.</text>}</p>
 </div>
 
 @if (_items is null)
 {
     <div class="spinner" role="status" aria-label="Loading"></div>
 }
-else if (_items.Count == 0)
-{
-    <p class="empty-message">No downloads in the queue.</p>
-}
 else
 {
-    <table class="queue-table downloads-table">
-        <caption class="visually-hidden">Download queue, failed and exhausted items first</caption>
-        <thead>
-            <tr>
-                <th scope="col">Program</th>
-                <th scope="col">Title</th>
-                <th scope="col">Status</th>
-                <th scope="col">Reason</th>
-                <th scope="col">Tries</th>
-                <th scope="col">Next retry</th>
-                <th scope="col"><span class="visually-hidden">Actions</span></th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (DownloadQueueItemSummary item in _items)
-            {
-                <tr @key="item.EpisodeRuvId">
-                    <td>
-                        <a class="program-link" href="/program/@item.ProgramRuvId">@item.ProgramName</a>
-                    </td>
-                    <td>
-                        @if (item.IsMovie)
+    QueueView view = QueueView.Of(_items);
+    DateOnly today = DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime);
+
+    @if (view.Failed.Count > 0)
+    {
+        <section class="downloads-section" aria-labelledby="downloads-failed">
+            <h2 id="downloads-failed">Failed <span class="downloads-count">@view.Failed.Count</span></h2>
+            <ul class="downloads-list">
+                @foreach (DownloadQueueItemSummary item in view.Failed)
+                {
+                    bool busy = _inFlight.TryGetValue(item.EpisodeRuvId, out DownloadRowAction running);
+                    bool retrying = busy && running == DownloadRowAction.Retry;
+                    bool dismissing = busy && running == DownloadRowAction.Dismiss;
+                    bool exhausted = item.Status is DownloadQueueStatus.Exhausted;
+                    <li class="failed-row" @key="item.EpisodeRuvId">
+                        <span class="failed-row__status" title="@(exhausted ? ExhaustedName : FailedName)">
+                            <Icon Type="IconType.Warning" Class="icon" AriaLabel="@(exhausted ? ExhaustedName : FailedName)" />
+                        </span>
+                        <span class="failed-row__thumb"><ProgramThumb ImageUrl="item.ImageUrl" /></span>
+                        <span class="failed-row__what"><QueueItemWhat Item="item" /></span>
+                        <span class="failed-row__reason">@item.FailureReason</span>
+                        <span class="failed-row__tries">@(exhausted ? $"{item.RetryCount} tries" : $"{item.RetryCount} of {RetrySchedule.MaxTries} tries")</span>
+                        @if (exhausted)
                         {
-                            @item.Title<div class="downloads-kind">Movie</div>
-                        }
-                        else
-                        {
-                            @item.EpisodeTitle
-                        }
-                    </td>
-                    <td>
-                        @switch (item.Status)
-                        {
-                            case DownloadQueueStatus.Failed:
-                                <span class="status-pill status-pill--failing">
-                                    <Icon Type="IconType.Warning" Class="icon" /> Failed
-                                </span>
-                                break;
-                            case DownloadQueueStatus.Exhausted:
-                                <span class="status-pill status-pill--failing">
-                                    <Icon Type="IconType.Warning" Class="icon" /> Exhausted
-                                </span>
-                                break;
-                            case DownloadQueueStatus.Downloading:
-                                <span class="status-pill status-pill--downloading">
-                                    <Icon Type="IconType.Spinner" Class="icon icon--spinning" /> @(_progress?.Words ?? "Downloading")
-                                </span>
-                                break;
-                            case DownloadQueueStatus.Pending:
-                                <span class="status-pill status-pill--pending">
-                                    <Icon Type="IconType.Clock" Class="icon" /> Pending
-                                </span>
-                                break;
-                            case DownloadQueueStatus.Complete:
-                                <span class="status-pill status-pill--done">
-                                    <Icon Type="IconType.Checkmark" Class="icon" /> Complete
-                                </span>
-                                break;
-                        }
-                    </td>
-                    <td class="downloads-reason">
-                        @if (item.FailureReason is { } reason)
-                        {
-                            <span class="downloads-reason__text" tabindex="0" title="@reason">@reason</span>
-                        }
-                        else
-                        {
-                            <span class="unmatched-dash">—</span>
-                        }
-                    </td>
-                    <td class="downloads-tries" data-label="Tries">
-                        @if (item.Status is DownloadQueueStatus.Failed)
-                        {
-                            <span class="downloads-tries__count">@item.RetryCount</span><span class="downloads-tries__cap"> of @RetrySchedule.MaxTries</span>
-                        }
-                        else if (item.Status is DownloadQueueStatus.Exhausted)
-                        {
-                            <span class="downloads-tries__count">@item.RetryCount</span>
-                        }
-                        else
-                        {
-                            <span class="unmatched-dash">—</span>
-                        }
-                    </td>
-                    <td class="downloads-next-retry" data-label="Next retry">
-                        @if (item.Status is DownloadQueueStatus.Exhausted)
-                        {
-                            <span class="unmatched-dash" title="Automatic retries exhausted — use Retry now">—</span>
+                            <span class="failed-row__next">No more retries</span>
                         }
                         else if (item.NextRetryAt is { } next)
                         {
-                            <span title="@next.ToLocalTime().ToString("yyyy-MM-dd HH:mm")">@FormatRelative(next)</span>
+                            <span class="failed-row__next" title="@next.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)">Retries @RelativeTime.Format(next, Time.GetUtcNow().UtcDateTime)</span>
                         }
                         else
                         {
-                            <span class="unmatched-dash">—</span>
+                            <span class="failed-row__next"></span>
                         }
-                    </td>
-                    <td>
-                        <div class="row-actions">
-                            @if (item.HasRowActions)
-                            {
-                                bool busy = _inFlight.TryGetValue(item.EpisodeRuvId, out DownloadRowAction running);
-                                bool retrying = busy && running == DownloadRowAction.Retry;
-                                bool dismissing = busy && running == DownloadRowAction.Dismiss;
-                                <button class="action-button downloads-retry-button"
-                                        type="button"
-                                        @ref="_retryButtons[item.EpisodeRuvId]"
-                                        @onclick="() => RunAsync(item, DownloadRowAction.Retry)"
-                                        disabled="@busy"
-                                        aria-busy="@(retrying ? "true" : null)"
-                                        aria-label="@BuildRetryLabel(item)">
-                                    @if (retrying)
-                                    {
-                                        <span class="button-spinner" aria-hidden="true"></span><text> Retrying...</text>
-                                    }
-                                    else
-                                    {
-                                        <Icon Type="IconType.Refresh" Width="12" Height="12" /><text> Retry now</text>
-                                    }
-                                </button>
-                                <button class="action-button downloads-dismiss-button"
-                                        type="button"
-                                        @ref="_dismissButtons[item.EpisodeRuvId]"
-                                        @onclick="() => RunAsync(item, DownloadRowAction.Dismiss)"
-                                        disabled="@busy"
-                                        aria-busy="@(dismissing ? "true" : null)"
-                                        aria-label="@BuildDismissLabel(item)">
-                                    @if (dismissing)
-                                    {
-                                        <span class="button-spinner" aria-hidden="true"></span><text> Dismissing...</text>
-                                    }
-                                    else
-                                    {
-                                        <text>Dismiss</text>
-                                    }
-                                </button>
-                            }
-                        </div>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+                        <span class="failed-row__actions">
+                            <button class="icon-button downloads-retry-button"
+                                    type="button"
+                                    title="Retry now"
+                                    @ref="_retryButtons[item.EpisodeRuvId]"
+                                    @onclick="() => RunAsync(item, DownloadRowAction.Retry)"
+                                    disabled="@busy"
+                                    aria-busy="@(retrying ? "true" : null)"
+                                    aria-label="@BuildRetryLabel(item)">
+                                @if (retrying)
+                                {
+                                    <span class="button-spinner" aria-hidden="true"></span>
+                                }
+                                else
+                                {
+                                    <Icon Type="IconType.Refresh" Class="icon" />
+                                }
+                            </button>
+                            <button class="icon-button icon-button--danger downloads-dismiss-button"
+                                    type="button"
+                                    title="Dismiss"
+                                    @ref="_dismissButtons[item.EpisodeRuvId]"
+                                    @onclick="() => RunAsync(item, DownloadRowAction.Dismiss)"
+                                    disabled="@busy"
+                                    aria-busy="@(dismissing ? "true" : null)"
+                                    aria-label="@BuildDismissLabel(item)">
+                                @if (dismissing)
+                                {
+                                    <span class="button-spinner" aria-hidden="true"></span>
+                                }
+                                else
+                                {
+                                    <Icon Type="IconType.Trash" Class="icon" />
+                                }
+                            </button>
+                        </span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (view.Downloading is null && view.UpNext.Count == 0)
+    {
+        <div class="downloads-empty">
+            <p class="downloads-empty__title">@(view.Waiting.Count > 0 ? "Nothing is in line" : "The queue is empty")</p>
+            <p>Ruvarr adds an episode when Sonarr reports it missing, and a movie when Radarr does.</p>
+            <a class="dialog-button downloads-button" href="/programs">Browse programs</a>
+        </div>
+    }
+    else
+    {
+        <DownloadPanel Current="view.Downloading" Figures="DownloadFigures.Of(_download)" Next="view.UpNext.FirstOrDefault()" />
+    }
+
+    @if (view.UpNext.Count > 0)
+    {
+        <section class="downloads-section" aria-labelledby="downloads-up-next">
+            <h2 id="downloads-up-next">Up next <span class="downloads-count">@view.UpNext.Count</span></h2>
+            <ol class="downloads-list">
+                @for (int i = 0; i < view.UpNext.Count; i++)
+                {
+                    DownloadQueueItemSummary item = view.UpNext[i];
+                    <li @key="item.EpisodeRuvId"><QueueRow Item="item" Position="i + 1" Longest="view.Longest" Today="today" /></li>
+                }
+            </ol>
+        </section>
+    }
+
+    @foreach ((string service, IReadOnlyList<DownloadQueueItemSummary> waiting) in view.Waiting)
+    {
+        <section class="downloads-section" aria-labelledby="downloads-waiting-@service.ToLowerInvariant()">
+            <h2 id="downloads-waiting-@service.ToLowerInvariant()">Waiting for @service <span class="downloads-count">@waiting.Count</span></h2>
+            <p class="downloads-section__lead">@service is not set up, so these are not in line. <a href="/settings">Open Settings</a></p>
+            <ul class="downloads-list">
+                @foreach (DownloadQueueItemSummary item in waiting)
+                {
+                    <li @key="item.EpisodeRuvId"><QueueRow Item="item" Longest="view.Longest" Today="today" /></li>
+                }
+            </ul>
+        </section>
+    }
 }
 
 @code {
@@ -218,11 +188,14 @@ else
     private readonly Channel<bool> _reloadRequests = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
 
-    private DownloadProgress? _progress;
+    private const string FailedName = "Failed, retries automatically";
+    private const string ExhaustedName = "Exhausted, no more automatic retries";
+
+    private DownloadActivity? _download;
 
     protected override Task OnInitializedAsync()
     {
-        _progress = Activity.Current.DownloadProgress;
+        _download = Activity.Current.Download;
         _ = WatchActivityAsync();
         _ = WatchAsync(Broadcaster.Subscribe<DownloadQueuedEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
@@ -259,12 +232,12 @@ else
         {
             await foreach (ActivityChangedEvent change in Broadcaster.Subscribe<ActivityChangedEvent>(_cts.Token))
             {
-                DownloadProgress? progress = change.Snapshot.DownloadProgress;
-                if (progress != _progress)
+                DownloadActivity? download = change.Snapshot.Download;
+                if (download != _download)
                 {
                     await InvokeAsync(() =>
                     {
-                        _progress = progress;
+                        _download = download;
                         StateHasChanged();
                     });
                 }
@@ -407,27 +380,6 @@ else
 
     private static string BuildDismissLabel(DownloadQueueItemSummary item) =>
         $"Dismiss {DescribeEpisode(item)} from the download queue";
-
-    private static string FormatRelative(DateTime nextUtc)
-    {
-        TimeSpan remaining = nextUtc - DateTime.UtcNow;
-        if (remaining <= TimeSpan.Zero)
-        {
-            return "due now";
-        }
-
-        if (remaining.TotalHours < 1)
-        {
-            return $"in ~{Math.Max(1, (int)remaining.TotalMinutes)}m";
-        }
-
-        if (remaining.TotalHours < 24)
-        {
-            return $"in ~{(int)remaining.TotalHours}h";
-        }
-
-        return $"in ~{(int)remaining.TotalDays}d";
-    }
 
     public async ValueTask DisposeAsync()
     {

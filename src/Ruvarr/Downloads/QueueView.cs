@@ -1,0 +1,43 @@
+using Ruvarr.Contracts;
+using Ruvarr.Downloads.Queries.GetDownloadQueue;
+
+namespace Ruvarr.Downloads;
+
+/// <summary>The download queue split into the Downloads page's sections, each kept in pick order.</summary>
+internal sealed record QueueView(
+    IReadOnlyList<DownloadQueueItemSummary> Failed,
+    DownloadQueueItemSummary? Downloading,
+    IReadOnlyList<DownloadQueueItemSummary> UpNext,
+    IReadOnlyList<(string Service, IReadOnlyList<DownloadQueueItemSummary> Items)> Waiting)
+{
+    // Every row's length block is drawn against this, so the whole page shares one scale.
+    public TimeSpan Longest { get; } = UpNext
+        .Concat(Waiting.SelectMany(x => x.Items))
+        .Select(x => x.Duration)
+        .DefaultIfEmpty(TimeSpan.Zero)
+        .Max();
+
+    /// <param name="items">The queue as <see cref="GetDownloadQueueHandler"/> orders it.</param>
+    public static QueueView Of(IReadOnlyList<DownloadQueueItemSummary> items)
+    {
+        List<DownloadQueueItemSummary> pending = [.. items.Where(x => x.Status == DownloadQueueStatus.Pending)];
+        List<(string, IReadOnlyList<DownloadQueueItemSummary>)> waiting = [];
+        AddWaiting("Sonarr", pending.Where(x => !x.CanRun && !x.IsMovie));
+        AddWaiting("Radarr", pending.Where(x => !x.CanRun && x.IsMovie));
+
+        return new QueueView(
+            [.. items.Where(x => x.HasRowActions)],
+            items.FirstOrDefault(x => x.Status == DownloadQueueStatus.Downloading),
+            [.. pending.Where(x => x.CanRun)],
+            waiting);
+
+        void AddWaiting(string service, IEnumerable<DownloadQueueItemSummary> held)
+        {
+            List<DownloadQueueItemSummary> list = [.. held];
+            if (list.Count > 0)
+            {
+                waiting.Add((service, list));
+            }
+        }
+    }
+}

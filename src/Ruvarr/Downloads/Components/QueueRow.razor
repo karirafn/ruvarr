@@ -1,0 +1,35 @@
+@namespace Ruvarr.Downloads.Components
+@using Ruvarr.Downloads.Queries.GetDownloadQueue
+
+<div class="queue-row @(Position is null ? "queue-row--waiting" : null)">
+    @if (Position is { } position)
+    {
+        <span class="queue-row__pos">@position</span>
+    }
+    <span class="queue-row__thumb"><ProgramThumb ImageUrl="Item.ImageUrl" /></span>
+    <span class="queue-row__what"><QueueItemWhat Item="Item" /></span>
+    <span class="queue-row__strip">
+        @if (DownloadsFormat.FormatLength(Item.Duration) is { } length)
+        {
+            <span class="queue-row__blocks" aria-hidden="true" style="--share: @DownloadsFormat.LengthShare(Item.Duration, Longest)"></span>
+            <span class="queue-row__length">@length</span>
+        }
+    </span>
+    <span class="queue-row__expiry @(DownloadsFormat.ExpiresSoon(Item.ExpiryDate, Today) ? "queue-row__expiry--soon" : null)">@DownloadsFormat.FormatExpiry(Item.ExpiryDate, Today)</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required DownloadQueueItemSummary Item { get; set; }
+
+    // The place in pick order; null for an item that is not in line.
+    [Parameter]
+    public int? Position { get; set; }
+
+    // The longest length in the whole list, so every row's block shares one scale.
+    [Parameter]
+    public TimeSpan Longest { get; set; }
+
+    [Parameter]
+    public DateOnly Today { get; set; }
+}

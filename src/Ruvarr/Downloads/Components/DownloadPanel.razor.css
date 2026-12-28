@@ -1,0 +1,207 @@
+.panel {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: center;
+    margin-block-end: var(--space-6);
+    padding: var(--space-3) var(--space-5) var(--space-3) var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-raised);
+}
+
+.panel__thumb {
+    min-inline-size: 0;
+}
+
+.panel--idle .panel__thumb {
+    filter: grayscale(1);
+    opacity: 0.5;
+}
+
+.panel__body {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+}
+
+.panel__top {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.panel__what {
+    min-inline-size: 0;
+}
+
+.panel__what ::deep .what__name {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.panel__what ::deep .what__ep {
+    font-size: var(--text-md);
+}
+
+.panel__state {
+    flex-shrink: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.panel__state--word {
+    font-size: var(--text-md);
+    font-weight: 600;
+}
+
+.panel__bar {
+    display: block;
+    block-size: 10px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklch, var(--color-text) 14%, transparent);
+}
+
+.panel__fill {
+    position: relative;
+    display: block;
+    block-size: 100%;
+    inline-size: var(--percent, 0%);
+    overflow: hidden;
+    border-radius: inherit;
+    background: var(--color-accent);
+    transition: inline-size 1s linear;
+}
+
+.panel__fill--unknown {
+    inline-size: 30%;
+    animation: panel-slide var(--duration-slide) ease-in-out infinite;
+}
+
+/* The full bar keeps moving while the file is trimmed and imported, so the page never looks stuck. */
+.panel__fill--finishing {
+    inline-size: 100%;
+}
+
+.panel__fill--finishing::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inline-size: 30%;
+    background: color-mix(in oklch, var(--color-surface-raised) 45%, transparent);
+    animation: panel-slide var(--duration-slide) ease-in-out infinite;
+}
+
+@keyframes panel-slide {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(340%); }
+}
+
+.panel__facts {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-block-size: 1.2rem;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.panel__idle {
+    min-inline-size: 0;
+}
+
+.panel__idle-title {
+    display: block;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.panel__idle-next {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+}
+
+.panel__se {
+    margin-inline-end: 0.25em;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 700px) {
+    .panel {
+        grid-template-columns: 5.5rem minmax(0, 1fr);
+        gap: var(--space-3);
+        padding: var(--space-3);
+    }
+
+    .panel__body {
+        display: contents;
+    }
+
+    .panel__top {
+        align-items: start;
+        gap: var(--space-3);
+    }
+
+    .panel__what ::deep .what__name {
+        font-size: var(--text-md);
+    }
+
+    .panel__what ::deep .what__ep,
+    .panel__idle-next {
+        font-size: var(--text-sm);
+        white-space: normal;
+    }
+
+    .panel__idle-title {
+        font-size: var(--text-md);
+    }
+
+    .panel__state {
+        font-size: 1.25rem;
+    }
+
+    .panel__state--word {
+        font-size: var(--text-sm);
+    }
+
+    .panel__bar,
+    .panel__facts {
+        grid-column: 1 / -1;
+    }
+
+    .panel__facts {
+        gap: var(--space-2);
+        margin-block-start: calc(-1 * var(--space-1));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panel__fill {
+        transition: none;
+    }
+
+    /* Stripes, so a still bar of unknown size never reads as a finished one. */
+    .panel__fill--unknown {
+        inline-size: 100%;
+        animation: none;
+        background: repeating-linear-gradient(115deg, var(--color-accent) 0 8px, transparent 8px 16px);
+    }
+
+    .panel__fill--finishing::after {
+        content: none;
+        animation: none;
+    }
+}

@@ -72,12 +72,234 @@ public sealed class DownloadsTests : BunitContext
     }
 
     [Fact]
-    public async Task ShowsDismissAfterRetry_OnFailedAndExhaustedRows()
+    public async Task ListsFailed_ThenThePanel_ThenUpNext_ThenWaitingForSonarr_ThenWaitingForRadarr()
     {
         // Arrange
         ReturnsQueue(
-            Item("EP1", DownloadQueueStatus.Failed, "Episode one"),
-            Item("EP2", DownloadQueueStatus.Exhausted, "Episode two"),
+            Item("EX1", DownloadQueueStatus.Exhausted, "Exhausted one"),
+            Item("F1", DownloadQueueStatus.Failed, "Failed one"),
+            Item("D1", DownloadQueueStatus.Downloading, "Downloading one"),
+            Item("P1", DownloadQueueStatus.Pending, "Pending one"),
+            Item("W1", DownloadQueueStatus.Pending, "Waiting episode") with { CanRun = false },
+            Movie("W2", "Home Alone", 1990) with { CanRun = false });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.FindAll("h2, section.panel").Select(Describe).ShouldBe(
+            [
+                "Failed 2",
+                "Downloading now",
+                "Up next 1",
+                "Waiting for Sonarr 1",
+                "Waiting for Radarr 1",
+            ]));
+        cut.FindAll(".failed-row .what__ep").Select(x => x.TextContent).ShouldBe(["Exhausted one", "Failed one"]);
+
+        static string Describe(IElement element) =>
+            element.TagName == "SECTION" ? element.GetAttribute("aria-label")! : string.Join(' ', element.TextContent.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task UpNext_NumbersItemsInPickOrder()
+    {
+        // Arrange
+        ReturnsQueue(
+            Item("P1", DownloadQueueStatus.Pending, "First"),
+            Item("P2", DownloadQueueStatus.Pending, "Second"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.FindAll("ol .queue-row").Select(x => (x.QuerySelector(".queue-row__pos")!.TextContent, x.QuerySelector(".what__ep")!.TextContent))
+                .ShouldBe([("1", "First"), ("2", "Second")]));
+    }
+
+    [Fact]
+    public async Task WaitingSection_IsUnnumbered_AndLinksToSettings()
+    {
+        // Arrange
+        ReturnsQueue(Movie("W1", "Home Alone", 1990) with { CanRun = false });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement lead = cut.Find(".downloads-section__lead");
+            lead.TextContent.ShouldBe("Radarr is not set up, so these are not in line. Open Settings");
+            lead.QuerySelector("a")!.GetAttribute("href").ShouldBe("/settings");
+            cut.FindAll(".queue-row__pos").ShouldBeEmpty();
+        });
+    }
+
+    [Fact]
+    public async Task IdlePanel_NamesTheNextItemThatCanRun_NeverAWaitingOne()
+    {
+        // Arrange
+        ReturnsQueue(
+            Item("P1", DownloadQueueStatus.Pending, "Valentínusardagur") with { SeasonEpisodeLabel = "S03E09" },
+            Movie("W1", "Home Alone", 1990) with { CanRun = false });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement panel = cut.Find("section.panel--idle");
+            panel.QuerySelector(".panel__idle-title")!.TextContent.ShouldBe("Nothing is downloading");
+            panel.QuerySelector(".panel__idle-next")!.TextContent.ShouldBe("Next in line: Show S03E09Valentínusardagur");
+            panel.QuerySelector("[role='progressbar']").ShouldBeNull();
+        });
+    }
+
+    [Fact]
+    public async Task IdlePanel_IsLeftOut_WhenOnlyWaitingItemsAreQueued()
+    {
+        // Arrange
+        ReturnsQueue(Movie("W1", "Home Alone", 1990) with { CanRun = false });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.FindAll("section.panel").ShouldBeEmpty();
+            cut.Find(".downloads-empty__title").TextContent.ShouldBe("Nothing is in line");
+        });
+    }
+
+    [Fact]
+    public async Task EmptyQueue_ExplainsHowItemsArrive_AndOffersBrowsePrograms()
+    {
+        // Arrange
+        ReturnsQueue();
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement empty = cut.Find(".downloads-empty");
+            empty.QuerySelector(".downloads-empty__title")!.TextContent.ShouldBe("The queue is empty");
+            empty.TextContent.ShouldContain("Ruvarr adds an episode when Sonarr reports it missing, and a movie when Radarr does.");
+            IElement browse = empty.QuerySelector("a")!;
+            browse.TextContent.ShouldBe("Browse programs");
+            browse.GetAttribute("href").ShouldBe("/programs");
+        });
+    }
+
+    [Fact]
+    public async Task UpNextRow_ShowsArtwork_SeasonEpisodeLabel_Length_AndExpiry()
+    {
+        // Arrange
+        ReturnsQueue(Item("P1", DownloadQueueStatus.Pending, "3. kafli") with
+        {
+            SeasonEpisodeLabel = "S01E03",
+            ImageUrl = new Uri("https://ruv.is/art.jpg"),
+            Duration = TimeSpan.FromMinutes(74),
+            ExpiryDate = Today().AddDays(1),
+        });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement row = cut.Find("ol .queue-row");
+            row.QuerySelector(".queue-row__thumb img")!.GetAttribute("src").ShouldBe("https://ruv.is/art.jpg");
+            row.QuerySelector(".what__name")!.GetAttribute("href").ShouldBe("/program/42");
+            row.QuerySelector(".what__se")!.TextContent.ShouldBe("S01E03");
+            row.QuerySelector(".queue-row__length")!.TextContent.ShouldBe("1 h 14 min");
+            IElement expiry = row.QuerySelector(".queue-row__expiry")!;
+            expiry.TextContent.ShouldBe("Expires tomorrow");
+            expiry.ClassList.ShouldContain("queue-row__expiry--soon");
+        });
+    }
+
+    [Fact]
+    public async Task UpNextRow_ShowsNoExpiry_WhenRuvGivesNoDate()
+    {
+        // Arrange
+        ReturnsQueue(Item("P1", DownloadQueueStatus.Pending, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find("ol .queue-row__expiry").TextContent.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task LengthBlocks_ShareOneScale_AcrossUpNextAndWaiting()
+    {
+        // Arrange
+        ReturnsQueue(
+            Item("P1", DownloadQueueStatus.Pending, "Short") with { Duration = TimeSpan.FromMinutes(30) },
+            Item("P2", DownloadQueueStatus.Pending, "Shorter") with { Duration = TimeSpan.FromMinutes(15) },
+            Movie("W1", "Home Alone", 1990) with { CanRun = false, Duration = TimeSpan.FromMinutes(120) });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.FindAll(".queue-row__blocks").Select(x => x.GetAttribute("style")).ShouldBe(
+                ["--share: 0.25", "--share: 0.125", "--share: 1"]));
+    }
+
+    [Fact]
+    public async Task MovieRow_ReadsTitleAndYear_WithAMovieTag()
+    {
+        // Arrange
+        ReturnsQueue(Movie("MOV1", "Home Alone", 1990));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement episode = cut.Find("ol .what__ep");
+            episode.TextContent.ShouldBe("Home Alone (1990)Movie");
+            episode.QuerySelector(".what__tag")!.TextContent.ShouldBe("Movie");
+        });
+    }
+
+    [Fact]
+    public async Task EpisodeRow_ReadsTheEpisodeTitle_WithoutATag()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement episode = cut.Find("ol .what__ep");
+            episode.TextContent.ShouldBe("Episode one");
+            episode.QuerySelector(".what__tag").ShouldBeNull();
+        });
+    }
+
+    [Fact]
+    public async Task ShowsRetryThenDismiss_OnFailedAndExhaustedRowsOnly()
+    {
+        // Arrange
+        ReturnsQueue(
+            Item("EP1", DownloadQueueStatus.Exhausted, "Episode one"),
+            Item("EP2", DownloadQueueStatus.Failed, "Episode two"),
             Item("EP3", DownloadQueueStatus.Pending, "Episode three"));
 
         // Act
@@ -86,16 +308,16 @@ public sealed class DownloadsTests : BunitContext
         // Assert
         await cut.WaitForAssertionAsync(() =>
         {
-            IReadOnlyList<IElement> rows = cut.FindAll("tbody tr");
-            rows.Count.ShouldBe(3);
+            IReadOnlyList<IElement> rows = cut.FindAll(".failed-row");
+            rows.Count.ShouldBe(2);
             ButtonClasses(rows[0]).ShouldBe(["downloads-retry-button", "downloads-dismiss-button"]);
             ButtonClasses(rows[1]).ShouldBe(["downloads-retry-button", "downloads-dismiss-button"]);
-            ButtonClasses(rows[2]).ShouldBeEmpty();
+            cut.Find("ol .queue-row").QuerySelectorAll("button").ShouldBeEmpty();
         });
     }
 
     [Fact]
-    public async Task DismissButton_HasLabelStartingWithVisibleText()
+    public async Task RetryAndDismiss_AreIconButtonsWithTooltips_AndAccessibleNames()
     {
         // Arrange
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one"));
@@ -106,9 +328,15 @@ public sealed class DownloadsTests : BunitContext
         // Assert
         await cut.WaitForAssertionAsync(() =>
         {
-            IElement button = cut.Find("button.downloads-dismiss-button");
-            button.TextContent.Trim().ShouldBe("Dismiss");
-            button.GetAttribute("aria-label").ShouldBe("Dismiss Episode one from the download queue");
+            IElement retry = cut.Find("button.downloads-retry-button");
+            retry.ClassList.ShouldContain("icon-button");
+            retry.GetAttribute("title").ShouldBe("Retry now");
+            retry.GetAttribute("aria-label").ShouldBe("Retry download of Episode one now");
+            retry.QuerySelector("svg").ShouldNotBeNull();
+            IElement dismiss = cut.Find("button.downloads-dismiss-button");
+            dismiss.ClassList.ShouldContain("icon-button");
+            dismiss.GetAttribute("title").ShouldBe("Dismiss");
+            dismiss.GetAttribute("aria-label").ShouldBe("Dismiss Episode one from the download queue");
         });
     }
 
@@ -127,6 +355,70 @@ public sealed class DownloadsTests : BunitContext
                 .ShouldBe("Dismiss episode from Show from the download queue"));
     }
 
+    [Theory]
+    [InlineData(DownloadQueueStatus.Failed, "Failed, retries automatically")]
+    [InlineData(DownloadQueueStatus.Exhausted, "Exhausted, no more automatic retries")]
+    public async Task StatusIcon_HasAnAccessibleName_AndATooltip(DownloadQueueStatus status, string name)
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", status, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement holder = cut.Find(".failed-row__status");
+            holder.GetAttribute("title").ShouldBe(name);
+            IElement icon = holder.QuerySelector("svg")!;
+            icon.GetAttribute("role").ShouldBe("img");
+            icon.GetAttribute("aria-label").ShouldBe(name);
+        });
+    }
+
+    [Fact]
+    public async Task FailedRow_ShowsTriesOutOfSix_AndWhenItRetries()
+    {
+        // Arrange
+        DateTime next = _time.GetUtcNow().UtcDateTime.AddMinutes(40.5);
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one", retryCount: 1) with
+        {
+            FailureReason = "FFmpeg download failed",
+            NextRetryAt = next,
+        });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.Find(".failed-row__reason").TextContent.ShouldBe("FFmpeg download failed");
+            cut.Find(".failed-row__tries").TextContent.ShouldBe("1 of 6 tries");
+            IElement retries = cut.Find(".failed-row__next");
+            retries.TextContent.ShouldBe("Retries in ~40m");
+            retries.GetAttribute("title").ShouldBe(next.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        });
+    }
+
+    [Fact]
+    public async Task ExhaustedRow_ShowsOnlyTheCount_AndNoMoreRetries()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Exhausted, "Episode one", retryCount: 6));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.Find(".failed-row__tries").TextContent.ShouldBe("6 tries");
+            cut.Find(".failed-row__next").TextContent.ShouldBe("No more retries");
+        });
+    }
+
     [Fact]
     public async Task ClickingDismiss_SendsCommandForEpisode()
     {
@@ -140,6 +432,21 @@ public sealed class DownloadsTests : BunitContext
 
         // Assert
         await _dismissHandler.Received(1).Handle(new DismissDownloadQueueItemCommand("EP1"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ClickingRetry_SendsCommandForEpisode()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one"));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForElementAsync("button.downloads-retry-button");
+
+        // Act
+        await cut.Find("button.downloads-retry-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        await _retryHandler.Received(1).Handle(new RetryDownloadQueueItemCommand("EP1"), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -157,11 +464,11 @@ public sealed class DownloadsTests : BunitContext
         // Assert
         await cut.WaitForAssertionAsync(() =>
         {
-            IElement status = cut.Find(".downloads-action-status[role='status']");
+            IElement status = cut.Find(".downloads-feedback__status[role='status']");
             status.TextContent.ShouldBe("Dismissed Episode one. To download it again, open Show.");
-            status.QuerySelector("a.program-link")!.GetAttribute("href").ShouldBe("/program/42");
-            cut.Find(".queue-delete-error[role='alert']").TextContent.ShouldBeEmpty();
-            cut.FindAll("tbody tr").ShouldBeEmpty();
+            status.QuerySelector("a")!.GetAttribute("href").ShouldBe("/program/42");
+            cut.Find(".downloads-feedback__error[role='alert']").TextContent.ShouldBeEmpty();
+            cut.FindAll(".failed-row").ShouldBeEmpty();
         });
     }
 
@@ -181,8 +488,8 @@ public sealed class DownloadsTests : BunitContext
         // Assert
         await cut.WaitForAssertionAsync(() =>
         {
-            cut.Find(".queue-delete-error[role='alert']").TextContent.ShouldBe("Only Failed or Exhausted items can be dismissed.");
-            cut.Find(".downloads-action-status").TextContent.ShouldBeEmpty();
+            cut.Find(".downloads-feedback__error[role='alert']").TextContent.Trim().ShouldBe("Only Failed or Exhausted items can be dismissed.");
+            cut.Find(".downloads-feedback__status").TextContent.ShouldBeEmpty();
         });
     }
 
@@ -207,9 +514,39 @@ public sealed class DownloadsTests : BunitContext
             IElement retry = cut.Find("button.downloads-retry-button");
             dismiss.HasAttribute("disabled").ShouldBeTrue();
             dismiss.GetAttribute("aria-busy").ShouldBe("true");
-            dismiss.TextContent.Trim().ShouldBe("Dismissing...");
+            dismiss.QuerySelector(".button-spinner").ShouldNotBeNull();
+            dismiss.GetAttribute("aria-label").ShouldBe("Dismiss Episode one from the download queue");
             retry.HasAttribute("disabled").ShouldBeTrue();
             retry.HasAttribute("aria-busy").ShouldBeFalse();
+            retry.QuerySelector(".button-spinner").ShouldBeNull();
+        });
+
+        pending.SetResult(RuvarrResult.Success);
+        await click;
+    }
+
+    [Fact]
+    public async Task WhileRetrying_LocksBothButtons_AndMarksRetryBusy()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one"));
+        TaskCompletionSource<RuvarrResult> pending = new();
+        _retryHandler.Handle(Arg.Any<RetryDownloadQueueItemCommand>(), Arg.Any<CancellationToken>())
+            .Returns(pending.Task);
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        await cut.WaitForElementAsync("button.downloads-retry-button");
+
+        // Act
+        Task click = cut.Find("button.downloads-retry-button").ClickAsync(new MouseEventArgs());
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement retry = cut.Find("button.downloads-retry-button");
+            retry.HasAttribute("disabled").ShouldBeTrue();
+            retry.GetAttribute("aria-busy").ShouldBe("true");
+            retry.QuerySelector(".button-spinner").ShouldNotBeNull();
+            cut.Find("button.downloads-dismiss-button").HasAttribute("disabled").ShouldBeTrue();
         });
 
         pending.SetResult(RuvarrResult.Success);
@@ -266,13 +603,13 @@ public sealed class DownloadsTests : BunitContext
         await cut.WaitForElementAsync("button.downloads-dismiss-button");
         ReturnsQueue(Item("EP2", DownloadQueueStatus.Failed, "Episode two"));
         await cut.Find("button.downloads-dismiss-button").ClickAsync(new MouseEventArgs());
-        await cut.WaitForAssertionAsync(() => cut.Find(".downloads-action-status").TextContent.ShouldNotBeEmpty());
+        await cut.WaitForAssertionAsync(() => cut.Find(".downloads-feedback__status").TextContent.ShouldNotBeEmpty());
 
         // Act
         await cut.Find("button.downloads-retry-button").ClickAsync(new MouseEventArgs());
 
         // Assert
-        await cut.WaitForAssertionAsync(() => cut.Find(".downloads-action-status").TextContent.ShouldBeEmpty());
+        await cut.WaitForAssertionAsync(() => cut.Find(".downloads-feedback__status").TextContent.ShouldBeEmpty());
     }
 
     [Fact]
@@ -289,7 +626,7 @@ public sealed class DownloadsTests : BunitContext
         await PassReloadDelayAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").ShouldBeEmpty());
+        await cut.WaitForAssertionAsync(() => cut.FindAll(".failed-row").ShouldBeEmpty());
     }
 
     [Fact]
@@ -298,7 +635,7 @@ public sealed class DownloadsTests : BunitContext
         // Arrange
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-        await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").Count.ShouldBe(1));
+        await cut.WaitForAssertionAsync(() => cut.FindAll("ol .queue-row").Count.ShouldBe(1));
         ReturnsQueue(
             Item("EP1", DownloadQueueStatus.Pending, "Episode one"),
             Item("EP2", DownloadQueueStatus.Pending, "Episode two"));
@@ -308,7 +645,7 @@ public sealed class DownloadsTests : BunitContext
         await PassReloadDelayAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr")[1].TextContent.ShouldContain("Episode two"));
+        await cut.WaitForAssertionAsync(() => cut.FindAll("ol .queue-row")[1].TextContent.ShouldContain("Episode two"));
     }
 
     [Fact]
@@ -317,7 +654,7 @@ public sealed class DownloadsTests : BunitContext
         // Arrange
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-        await cut.WaitForAssertionAsync(() => cut.FindAll("tbody tr").Count.ShouldBe(1));
+        await cut.WaitForElementAsync("section.panel");
         ReturnsQueue();
 
         // Act
@@ -325,7 +662,7 @@ public sealed class DownloadsTests : BunitContext
         await PassReloadDelayAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() => cut.Find(".empty-message").TextContent.ShouldBe("No downloads in the queue."));
+        await cut.WaitForAssertionAsync(() => cut.Find(".downloads-empty__title").TextContent.ShouldBe("The queue is empty"));
     }
 
     [Fact]
@@ -334,7 +671,7 @@ public sealed class DownloadsTests : BunitContext
         // Arrange
         ReturnsQueue();
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-        await cut.WaitForElementAsync(".empty-message");
+        await cut.WaitForElementAsync(".downloads-empty");
 
         // Act
         for (int i = 0; i < 42; i++)
@@ -361,7 +698,7 @@ public sealed class DownloadsTests : BunitContext
         _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>())
             .Returns(_ => TrackedQueryAsync(Interlocked.Increment(ref calls) == 2 ? heldReload.Task : Task.CompletedTask));
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-        await cut.WaitForElementAsync(".empty-message");
+        await cut.WaitForElementAsync(".downloads-empty");
         _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
         await PassReloadDelayAsync();
         await WaitForQueryCallsAsync(2);
@@ -408,153 +745,37 @@ public sealed class DownloadsTests : BunitContext
         await PassReloadDelayAsync();
 
         // Assert
-        await cut.WaitForAssertionAsync(() => cut.Find("tbody tr").TextContent.ShouldContain("Episode two"));
+        await cut.WaitForAssertionAsync(() => cut.Find(".failed-row").TextContent.ShouldContain("Episode two"));
         _logger.Entries.ShouldBe([(LogLevel.Warning, "Failed to reload the download queue")]);
     }
 
     [Fact]
-    public async Task TitleColumn_IsHeadedTitle()
-    {
-        // Arrange
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-            cut.FindAll("thead th").Select(th => th.TextContent.Trim()).ShouldContain("Title"));
-    }
-
-    [Fact]
-    public async Task MovieRow_ReadsTitleAndYear_WithAMovieSubLabel()
-    {
-        // Arrange
-        ReturnsQueue(new DownloadQueueItemSummary(
-            "MOV1", 42, "Aleinn heima", "Aleinn heima", DownloadQueueStatus.Pending, null, 0, null, DateTime.UtcNow,
-            MovieName: "Home Alone", MovieYear: 1990));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-        {
-            IElement cell = cut.FindAll("tbody tr td")[1];
-            cell.QuerySelector(".downloads-kind").ShouldNotBeNull().TextContent.ShouldBe("Movie");
-            cell.TextContent.Trim().ShouldStartWith("Home Alone (1990)");
-        });
-    }
-
-    [Fact]
-    public async Task EpisodeRow_ReadsTheEpisodeTitle_WithoutASubLabel()
-    {
-        // Arrange
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-        {
-            IElement cell = cut.FindAll("tbody tr td")[1];
-            cell.TextContent.Trim().ShouldBe("Episode one");
-            cell.QuerySelector(".downloads-kind").ShouldBeNull();
-        });
-    }
-
-    [Fact]
-    public async Task TriesCell_ShowsCountOutOfSix_ForFailedItem()
-    {
-        // Arrange
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one", retryCount: 1));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-            cut.Find("td.downloads-tries").TextContent.Trim().ShouldBe("1 of 6"));
-    }
-
-    [Fact]
-    public async Task TriesCell_ShowsOnlyCount_ForExhaustedItem()
-    {
-        // Arrange
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Exhausted, "Episode one", retryCount: 6));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-            cut.Find("td.downloads-tries").TextContent.Trim().ShouldBe("6"));
-    }
-
-    [Fact]
-    public async Task ExhaustedPill_UsesFailingClass()
-    {
-        // Arrange
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Exhausted, "Episode one", retryCount: 6));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-        {
-            IElement pill = cut.Find("tbody .status-pill");
-            pill.ClassList.ShouldContain("status-pill--failing");
-            pill.TextContent.Trim().ShouldBe("Exhausted");
-        });
-    }
-
-    [Fact]
-    public async Task TriesCell_CarriesTriesLabel_ForCardLayout()
-    {
-        // Arrange
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one"));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-            cut.Find("td.downloads-tries").GetAttribute("data-label").ShouldBe("Tries"));
-    }
-
-    [Fact]
-    public async Task NextRetryCell_CarriesNextRetryLabel_ForCardLayout()
-    {
-        // Arrange
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Failed, "Episode one"));
-
-        // Act
-        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-
-        // Assert
-        await cut.WaitForAssertionAsync(() =>
-            cut.Find("td.downloads-next-retry").GetAttribute("data-label").ShouldBe("Next retry"));
-    }
-
-    [Fact]
-    public async Task DownloadingPill_ShowsThePercent_WhenTheTotalSizeIsKnown()
+    public async Task Panel_ShowsTheRunningDownload_WithItsPercent_WhenTheTotalSizeIsKnown()
     {
         // Arrange
         await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
-        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Valentínusardagur") with { SeasonEpisodeLabel = "S03E09" });
 
         // Act
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
 
         // Assert
         await cut.WaitForAssertionAsync(() =>
-            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading 42%"));
+        {
+            IElement panel = cut.Find("section.panel");
+            panel.QuerySelector(".what__name")!.TextContent.ShouldBe("Show");
+            panel.QuerySelector(".what__ep")!.TextContent.ShouldBe("S03E09Valentínusardagur");
+            panel.QuerySelector(".panel__state")!.TextContent.ShouldBe("42%");
+            panel.QuerySelector(".panel__size")!.TextContent.ShouldBe("420 B of 1000 B");
+            IElement bar = panel.QuerySelector("[role='progressbar']")!;
+            bar.GetAttribute("aria-label").ShouldBe("Show S03E09");
+            bar.GetAttribute("aria-valuenow").ShouldBe("42");
+            bar.GetAttribute("aria-valuetext").ShouldBe("42%");
+        });
     }
 
     [Fact]
-    public async Task DownloadingPill_ShowsNoPercent_WhenTheTotalSizeIsUnknown()
+    public async Task Panel_MovesWithoutAValue_WhenTheTotalSizeIsUnknown()
     {
         // Arrange
         await StartRunningDownloadAsync(totalSize: null, bytes: 420);
@@ -565,35 +786,56 @@ public sealed class DownloadsTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() =>
-            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading"));
+        {
+            IElement bar = cut.Find("section.panel [role='progressbar']");
+            bar.HasAttribute("aria-valuenow").ShouldBeFalse();
+            bar.GetAttribute("aria-valuetext").ShouldBe("420 B downloaded");
+            bar.QuerySelector(".panel__fill")!.ClassList.ShouldContain("panel__fill--unknown");
+            cut.Find(".panel__state").TextContent.ShouldBe("Downloading");
+        });
     }
 
     [Fact]
-    public async Task DownloadingPill_UpdatesFromActivityChangedEvent()
+    public async Task Panel_MovesWithoutAValue_BeforeTheFirstFigures()
+    {
+        // Arrange
+        ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement bar = cut.Find("section.panel [role='progressbar']");
+            bar.HasAttribute("aria-valuenow").ShouldBeFalse();
+            bar.QuerySelector(".panel__fill")!.ClassList.ShouldContain("panel__fill--unknown");
+        });
+    }
+
+    [Fact]
+    public async Task Panel_UpdatesFromActivityChangedEvent()
     {
         // Arrange
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-        await cut.WaitForAssertionAsync(() =>
-            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading"));
+        await cut.WaitForAssertionAsync(() => cut.Find(".panel__state").TextContent.ShouldBe("Downloading"));
 
         // Act
         await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
 
         // Assert
-        await cut.WaitForAssertionAsync(() =>
-            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading 42%"));
+        await cut.WaitForAssertionAsync(() => cut.Find(".panel__state").TextContent.ShouldBe("42%"));
     }
 
     [Fact]
-    public async Task DownloadingPill_ReadsFinishingUp_OnceTheFileHasArrived()
+    public async Task Panel_ReadsFinishingUp_WithAFullBar_OnceTheFileHasArrived()
     {
         // Arrange
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
         await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
-        await cut.WaitForAssertionAsync(() =>
-            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Downloading 42%"));
+        await cut.WaitForAssertionAsync(() => cut.Find(".panel__state").TextContent.ShouldBe("42%"));
 
         // Act
         _h.FinishDownload();
@@ -601,11 +843,17 @@ public sealed class DownloadsTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() =>
-            cut.Find(".status-pill--downloading").TextContent.Trim().ShouldBe("Finishing up"));
+        {
+            cut.Find(".panel__state").TextContent.ShouldBe("Finishing up");
+            IElement bar = cut.Find("section.panel [role='progressbar']");
+            bar.HasAttribute("aria-valuenow").ShouldBeFalse();
+            bar.GetAttribute("aria-valuetext").ShouldBe("Finishing up");
+            bar.QuerySelector(".panel__fill")!.ClassList.ShouldContain("panel__fill--finishing");
+        });
     }
 
     [Fact]
-    public async Task OtherStatuses_NeverShowAPercent()
+    public async Task UpNextRows_NeverShowAPercent()
     {
         // Arrange
         await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
@@ -616,7 +864,10 @@ public sealed class DownloadsTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() =>
-            cut.Find(".status-pill").TextContent.ShouldNotContain("%"));
+        {
+            cut.Find("ol .queue-row").TextContent.ShouldNotContain("%");
+            cut.Find("section.panel--idle").TextContent.ShouldNotContain("%");
+        });
     }
 
     private async Task StartRunningDownloadAsync(long? totalSize, long bytes)
@@ -669,6 +920,12 @@ public sealed class DownloadsTests : BunitContext
 
     private static DownloadQueueItemSummary Item(string episodeRuvId, DownloadQueueStatus status, string title, int retryCount = 1) =>
         new(episodeRuvId, 42, "Show", title, status, null, retryCount, null, DateTime.UtcNow);
+
+    private static DownloadQueueItemSummary Movie(string episodeRuvId, string name, int year) =>
+        new(episodeRuvId, 42, "Aleinn heima", "Aleinn heima", DownloadQueueStatus.Pending, null, 0, null, DateTime.UtcNow,
+            MovieName: name, MovieYear: year);
+
+    private DateOnly Today() => DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
 
     private static List<string> ButtonClasses(IElement row) =>
         [.. row.QuerySelectorAll("button").Select(b => b.ClassList.First(c => c.StartsWith("downloads-", StringComparison.Ordinal)))];
