@@ -311,17 +311,13 @@ else
         _items = items;
         _view = QueueView.Of(items);
 
-        List<DownloadGroup> groups = [.. _view.Rows.OfType<DownloadGroup>()];
+        // Plain rows are keyed by their episode id, so no group may take one of those as its key.
+        HashSet<string> taken = [.. _view.Rows.OfType<PlainRow>().Select(x => x.Item.EpisodeRuvId)];
         Dictionary<string, string> keys = [];
-        HashSet<string> used = [];
-        foreach (DownloadGroup group in groups)
+        foreach (DownloadGroup group in _view.Rows.OfType<DownloadGroup>())
         {
-            // A group that split in two leaves one half on the old key, never both, so keys stay unique.
-            string key = group.Items.Select(x => _groupKeys.GetValueOrDefault(x.EpisodeRuvId)).OfType<string>()
-                .Append(group.First.EpisodeRuvId)
-                .FirstOrDefault(used.Add)
-                ?? $"{group.First.EpisodeRuvId}#{used.Count}";
-            used.Add(key);
+            string key = GroupKey(group, taken);
+            taken.Add(key);
             foreach (DownloadQueueItemSummary item in group.Items)
             {
                 keys[item.EpisodeRuvId] = key;
@@ -331,6 +327,17 @@ else
         // A group left with one episode renders as a plain row, so its id leaves the open set.
         _openEpisodes.IntersectWith(keys.Keys);
         _groupKeys = keys;
+    }
+
+    // Reusing the previous key keeps the row's element, and with it keyboard focus. A group that split in two
+    // leaves the old key on one half only; the other falls back to its first episode id, then to a suffixed one.
+    private string GroupKey(DownloadGroup group, HashSet<string> taken)
+    {
+        IEnumerable<string> suffixed = Enumerable.Range(1, int.MaxValue).Select(x => $"{group.First.EpisodeRuvId}#{x}");
+        return group.Items.Select(x => _groupKeys.GetValueOrDefault(x.EpisodeRuvId)).OfType<string>()
+            .Append(group.First.EpisodeRuvId)
+            .Concat(suffixed)
+            .First(x => !taken.Contains(x));
     }
 
     private bool IsOpen(DownloadGroup group) => group.Items.Any(x => _openEpisodes.Contains(x.EpisodeRuvId));

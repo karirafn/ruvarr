@@ -14,7 +14,7 @@ internal sealed record QueueView(
     public IReadOnlyList<UpNextRow> Rows { get; } = Fold(UpNext);
 
     // Every row's length block is drawn against this, so the whole page shares one scale.
-    public TimeSpan Longest { get; } = Fold(UpNext)
+    public TimeSpan Longest => Rows
         .Select(x => x.Total)
         .Concat(Waiting.SelectMany(x => x.Items).Select(x => x.Duration))
         .DefaultIfEmpty(TimeSpan.Zero)
