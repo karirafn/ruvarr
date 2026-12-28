@@ -10,6 +10,7 @@ using Ruvarr.Abstractions;
 using Ruvarr.Activity;
 using Ruvarr.Contracts;
 using Ruvarr.Downloads;
+using Ruvarr.Downloads.Components;
 using Ruvarr.Downloads.Commands.DismissDownloadQueueItem;
 using Ruvarr.Downloads.Commands.RetryDownloadQueueItem;
 using Ruvarr.Downloads.Events;
@@ -108,7 +109,7 @@ public sealed class DownloadsTests : BunitContext
         // Arrange
         ReturnsQueue(
             Item("P1", DownloadQueueStatus.Pending, "First"),
-            Item("P2", DownloadQueueStatus.Pending, "Second"));
+            Item("P2", DownloadQueueStatus.Pending, "Second", programRuvId: 43));
 
         // Act
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
@@ -245,7 +246,7 @@ public sealed class DownloadsTests : BunitContext
         // Arrange
         ReturnsQueue(
             Item("P1", DownloadQueueStatus.Pending, "Short") with { Duration = TimeSpan.FromMinutes(30) },
-            Item("P2", DownloadQueueStatus.Pending, "Shorter") with { Duration = TimeSpan.FromMinutes(15) },
+            Item("P2", DownloadQueueStatus.Pending, "Shorter", programRuvId: 43) with { Duration = TimeSpan.FromMinutes(15) },
             Movie("W1", "Home Alone", 1990) with { CanRun = false, Duration = TimeSpan.FromMinutes(120) });
 
         // Act
@@ -638,7 +639,7 @@ public sealed class DownloadsTests : BunitContext
         await cut.WaitForAssertionAsync(() => cut.FindAll("ol .queue-row").Count.ShouldBe(1));
         ReturnsQueue(
             Item("EP1", DownloadQueueStatus.Pending, "Episode one"),
-            Item("EP2", DownloadQueueStatus.Pending, "Episode two"));
+            Item("EP2", DownloadQueueStatus.Pending, "Episode two", programRuvId: 43));
 
         // Act
         _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
@@ -914,12 +915,212 @@ public sealed class DownloadsTests : BunitContext
         }
     }
 
+    private static DownloadQueueItemSummary Pending(string episodeRuvId, int programRuvId, string title = "Episode") =>
+        Item(episodeRuvId, DownloadQueueStatus.Pending, title, programRuvId: programRuvId);
+
+    [Fact]
+    public async Task NeighbouringEpisodesOfOneProgram_ShowAsOneGroupRow()
+    {
+        // Arrange
+        ReturnsQueue(
+            Pending("A", 1) with { Duration = TimeSpan.FromMinutes(60), SeasonEpisodeLabel = "S01E03", ExpiryDate = Today().AddDays(4) },
+            Pending("B", 1) with { Duration = TimeSpan.FromMinutes(60), SeasonEpisodeLabel = "S01E04", ExpiryDate = Today().AddDays(4) },
+            Pending("C", 2) with { Duration = TimeSpan.FromMinutes(30) });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            IElement group = cut.Find(".group-row");
+            group.QuerySelector(".group-row__pos")!.TextContent.ShouldBe("1–2");
+            group.QuerySelector(".what__ep")!.TextContent.ShouldBe("2 episodes, starting with S01E03");
+            group.QuerySelector(".group-row__length")!.TextContent.ShouldBe("2 h");
+            group.QuerySelector(".group-row__blocks")!.GetAttribute("style").ShouldBe("--share: 1");
+            group.QuerySelectorAll(".group-row__blocks i").Select(x => x.GetAttribute("style")).ShouldBe(["--minutes: 60", "--minutes: 60"]);
+            group.QuerySelector(".group-row__expiry")!.TextContent.ShouldBe("Expires in 4 days");
+            cut.FindAll("ol .queue-row").Count.ShouldBe(1);
+            cut.Find("ol .queue-row .queue-row__blocks").GetAttribute("style").ShouldBe("--share: 0.25");
+        });
+    }
+
+    [Fact]
+    public async Task GroupRow_ShowsFirstExpiry_WhenDatesDiffer()
+    {
+        // Arrange
+        ReturnsQueue(
+            Pending("A", 1) with { ExpiryDate = Today().AddDays(10) },
+            Pending("B", 1) with { ExpiryDate = Today().AddDays(7) });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".group-row__expiry").TextContent.ShouldBe("First expires in 7 days"));
+    }
+
+    [Fact]
+    public async Task GroupRow_ShowsNoExpiry_WhenNoEpisodeHasADate()
+    {
+        // Arrange
+        ReturnsQueue(Pending("A", 1), Pending("B", 1));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find(".group-row__expiry").TextContent.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public async Task AProgramSplitByAnotherProgram_HasTwoRows()
+    {
+        // Arrange
+        ReturnsQueue(Pending("A", 1), Pending("B", 2), Pending("C", 1));
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.FindAll(".group-row").ShouldBeEmpty();
+            cut.FindAll("ol .queue-row").Count.ShouldBe(3);
+        });
+    }
+
+    [Fact]
+    public async Task Movies_FailedAndWaitingItems_NeverFold()
+    {
+        // Arrange
+        ReturnsQueue(
+            Movie("M1", "Home Alone", 1990),
+            Movie("M2", "Home Alone 2", 1992),
+            Item("F1", DownloadQueueStatus.Failed, "Failed one"),
+            Item("F2", DownloadQueueStatus.Exhausted, "Exhausted one"),
+            Item("W1", DownloadQueueStatus.Pending, "Waiting one") with { CanRun = false },
+            Item("W2", DownloadQueueStatus.Pending, "Waiting two") with { CanRun = false });
+
+        // Act
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.FindAll(".group-row").ShouldBeEmpty();
+            cut.FindAll("ol .queue-row").Count.ShouldBe(2);
+            cut.FindAll(".failed-row").Count.ShouldBe(2);
+        });
+    }
+
+    [Fact]
+    public async Task OpeningAGroup_ListsEachEpisodeInPickOrder()
+    {
+        // Arrange
+        ReturnsQueue(
+            Pending("X", 2),
+            Pending("A", 1, "First") with { SeasonEpisodeLabel = "S01E03", Duration = TimeSpan.FromMinutes(7), ExpiryDate = Today().AddDays(7) },
+            Pending("B", 1, "Second") with { Duration = TimeSpan.FromMinutes(7) });
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        IElement toggle = await cut.WaitForElementAsync(".group-row__toggle");
+        toggle.GetAttribute("aria-expanded").ShouldBe("false");
+        toggle.GetAttribute("aria-label").ShouldBe("Episodes of Show, 2");
+        cut.Find("ol.group-row__episodes").HasAttribute("hidden").ShouldBeTrue();
+
+        // Act
+        await cut.InvokeAsync(() => toggle.Click());
+
+        // Assert
+        IElement list = cut.Find("ol.group-row__episodes");
+        list.HasAttribute("hidden").ShouldBeFalse();
+        cut.Find(".group-row__toggle").GetAttribute("aria-controls").ShouldBe(list.Id);
+        cut.Find(".group-row__toggle").GetAttribute("aria-expanded").ShouldBe("true");
+        list.QuerySelectorAll("li").Select(x => string.Join('|', x.Children.Select(c => c.TextContent))).ShouldBe(
+        [
+            "2|S01E03First|7 min|Expires in 7 days",
+            "3|Second|7 min|",
+        ]);
+        cut.Find(".group-row .what__name").GetAttribute("href").ShouldBe("/program/1");
+    }
+
+    [Fact]
+    public async Task OpenGroup_StaysOpen_WhenItsFirstEpisodeStartsDownloading()
+    {
+        // Arrange
+        ReturnsQueue(Pending("A", 1), Pending("B", 1), Pending("C", 1));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        IElement toggle = await cut.WaitForElementAsync(".group-row__toggle");
+        await cut.InvokeAsync(() => toggle.Click());
+        DownloadGroupRow before = cut.FindComponent<DownloadGroupRow>().Instance;
+        ReturnsQueue(Item("A", DownloadQueueStatus.Downloading, "Episode", programRuvId: 1), Pending("B", 1), Pending("C", 1));
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadStartedEvent(null!));
+        await PassReloadDelayAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.Find(".group-row__toggle").GetAttribute("aria-expanded").ShouldBe("true");
+            cut.FindComponent<DownloadGroupRow>().Instance.ShouldBeSameAs(before);
+            cut.Find(".group-row__pos").TextContent.ShouldBe("1–2");
+        });
+    }
+
+    [Fact]
+    public async Task GroupLeftWithOneEpisode_BecomesAPlainRow_AndStaysClosedWhenItGrowsAgain()
+    {
+        // Arrange
+        ReturnsQueue(Pending("A", 1), Pending("B", 1));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        IElement opener = await cut.WaitForElementAsync(".group-row__toggle");
+        await cut.InvokeAsync(() => opener.Click());
+        ReturnsQueue(Pending("B", 1));
+        _h.Broadcaster.Publish(new DownloadDiscardedEvent(null!));
+        await PassReloadDelayAsync();
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.FindAll(".group-row").ShouldBeEmpty();
+            cut.FindAll("ol .queue-row").Count.ShouldBe(1);
+        });
+        ReturnsQueue(Pending("B", 1), Pending("C", 1));
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
+        await PassReloadDelayAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.Find(".group-row__toggle").GetAttribute("aria-expanded").ShouldBe("false"));
+    }
+
+    [Fact]
+    public async Task GroupSplitInTwo_ShowsTwoRows_BothStillOpen()
+    {
+        // Arrange
+        ReturnsQueue(Pending("A", 1), Pending("B", 1), Pending("C", 1), Pending("D", 1));
+        IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
+        IElement opener = await cut.WaitForElementAsync(".group-row__toggle");
+        await cut.InvokeAsync(() => opener.Click());
+        ReturnsQueue(Pending("A", 1), Pending("B", 1), Pending("X", 2), Pending("C", 1), Pending("D", 1));
+
+        // Act
+        _h.Broadcaster.Publish(new DownloadQueuedEvent(null!));
+        await PassReloadDelayAsync();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+            cut.FindAll(".group-row__toggle").Select(x => x.GetAttribute("aria-expanded")).ShouldBe(["true", "true"]));
+    }
+
     private void ReturnsQueue(params DownloadQueueItemSummary[] items) =>
         _queryHandler.Handle(Arg.Any<GetDownloadQueueQuery>(), Arg.Any<CancellationToken>())
             .Returns(items);
 
-    private static DownloadQueueItemSummary Item(string episodeRuvId, DownloadQueueStatus status, string title, int retryCount = 1) =>
-        new(episodeRuvId, 42, "Show", title, status, null, retryCount, null, DateTime.UtcNow);
+    private static DownloadQueueItemSummary Item(string episodeRuvId, DownloadQueueStatus status, string title, int retryCount = 1, int programRuvId = 42) =>
+        new(episodeRuvId, programRuvId, "Show", title, status, null, retryCount, null, DateTime.UtcNow);
 
     private static DownloadQueueItemSummary Movie(string episodeRuvId, string name, int year) =>
         new(episodeRuvId, 42, "Aleinn heima", "Aleinn heima", DownloadQueueStatus.Pending, null, 0, null, DateTime.UtcNow,

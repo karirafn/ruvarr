@@ -5,6 +5,7 @@ public enum IconType
     BackArrow,
     Checkmark,
     CheckmarkCircle,
+    ChevronDown,
     CircleDownArrow,
     CircleX,
     Clock,
