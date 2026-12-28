@@ -2,6 +2,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @namespace Ruvarr.Downloads
 @implements IAsyncDisposable
+@using System.Threading.Channels
 @using Ruvarr.Abstractions
 @using Ruvarr.Activity
 @using Ruvarr.Components
@@ -14,6 +15,7 @@
 @inject IServiceScopeFactory ScopeFactory
 @inject IDomainEventBroadcaster Broadcaster
 @inject ActivityMonitor Activity
+@inject TimeProvider Time
 @inject ILogger<Downloads> Logger
 
 <PageTitle>Downloads · Ruvarr</PageTitle>
@@ -207,19 +209,29 @@ else
     private ElementReference _heading;
     private ActionFeedback _feedback = new ActionFeedback.None();
     private DownloadsFocusTarget? _pendingFocus;
+    internal const int ReloadDelayMs = 500;
+
     private readonly CancellationTokenSource _cts = new();
+
+    // The pending-reload signal: holds at most one request, so a burst of events costs one reload. A request made
+    // during a reload stays queued and makes the loop reload once more, so the last change is never dropped.
+    private readonly Channel<bool> _reloadRequests = Channel.CreateBounded<bool>(
+        new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
+
     private int? _percent;
 
     protected override Task OnInitializedAsync()
     {
         _percent = Activity.Current.DownloadPercent;
         _ = WatchActivityAsync();
-        _ = LoadAsync();
+        _ = WatchAsync(Broadcaster.Subscribe<DownloadQueuedEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadCompletedEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadFailedEvent>(_cts.Token));
+        _ = WatchAsync(Broadcaster.Subscribe<DownloadDiscardedEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadRetryScheduledEvent>(_cts.Token));
         _ = WatchAsync(Broadcaster.Subscribe<DownloadDismissedEvent>(_cts.Token));
+        _ = ReloadOnRequestAsync();
         return Task.CompletedTask;
     }
 
@@ -265,7 +277,47 @@ else
     }
 
     private Task WatchAsync<T>(IAsyncEnumerable<T> events) where T : class =>
-        events.HandleEachAsync(_ => LoadAsync(), Logger, _cts.Token);
+        events.HandleEachAsync(_ =>
+        {
+            _reloadRequests.Writer.TryWrite(true);
+            return Task.CompletedTask;
+        }, Logger, _cts.Token);
+
+    // The only place the page reloads on events, so two reloads never overlap. The initial load runs here too,
+    // so an event that arrives during it waits for it instead of racing it.
+    private async Task ReloadOnRequestAsync()
+    {
+        try
+        {
+            await TryLoadAsync();
+            while (await _reloadRequests.Reader.WaitToReadAsync(_cts.Token))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(ReloadDelayMs), Time, _cts.Token);
+                _reloadRequests.Reader.TryRead(out _);
+                await TryLoadAsync();
+            }
+        }
+#pragma warning disable CA1031 // Filtered on cancellation: anything thrown then is teardown of the page or circuit.
+        catch (Exception) when (_cts.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            // Page left
+        }
+    }
+
+    private async Task TryLoadAsync()
+    {
+        try
+        {
+            await LoadAsync();
+        }
+#pragma warning disable CA1031 // One failed reload must not end the loop and freeze the page; the next event retries.
+        catch (Exception ex) when (!_cts.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            Logger.LogWarning(ex, "Failed to reload the download queue");
+        }
+    }
 
     private async Task<IReadOnlyList<DownloadQueueItemSummary>> QueryAsync()
     {
