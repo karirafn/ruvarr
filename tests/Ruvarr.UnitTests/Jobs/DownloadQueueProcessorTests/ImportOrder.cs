@@ -108,7 +108,8 @@ public sealed class ImportOrder : IDisposable
             NullLogger<DownloadQueueProcessor>.Instance,
             dbContext, _ffmpeg, Substitute.For<IRuvStreamInspector>(), _settingsStore, _progressNotifier, _fileStore,
             new SonarrImporter(_sonarr, dbContext, new SonarrFolderCheckHealth(), NullLogger<SonarrImporter>.Instance),
-            new RadarrImporter(_radarr, dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance));
+            new RadarrImporter(_radarr, dbContext, new RadarrFolderCheckHealth(), NullLogger<RadarrImporter>.Instance),
+            new ConfigurationBuilder().Build());
 
         await sut.Execute(_context, TestContext.Current.CancellationToken);
     }

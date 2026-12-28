@@ -71,28 +71,28 @@ internal sealed partial class RuvEpisode
             ? null
             : new Uri($"https://www.ruv.is/sjonvarp/spila/{Uri.EscapeDataString(Program.Slug)}/{Program.RuvId}/{RuvId}");
 
-    public string? SeasonEpisodeLabel
+    public string? SeasonEpisodeLabel => SeasonEpisodeLabelOf(_tvdbEpisodes);
+
+    // "S01E02", or "S01E02E03" for a RÚV episode that covers several TVDB episodes; null while unmatched.
+    internal static string? SeasonEpisodeLabelOf(IReadOnlyCollection<TvdbEpisode> tvdbEpisodes)
     {
-        get
+        if (tvdbEpisodes.Count == 0)
         {
-            if (_tvdbEpisodes.Count == 0)
-            {
-                return null;
-            }
-
-            List<TvdbEpisode> ordered = [.. _tvdbEpisodes
-                .OrderBy(e => e.SeasonNumber)
-                .ThenBy(e => e.EpisodeNumber)];
-
-            StringBuilder builder = new();
-            builder.AppendFormat(CultureInfo.InvariantCulture, "S{0:D2}", ordered[0].SeasonNumber);
-            foreach (TvdbEpisode episode in ordered)
-            {
-                builder.AppendFormat(CultureInfo.InvariantCulture, "E{0:D2}", episode.EpisodeNumber);
-            }
-
-            return builder.ToString();
+            return null;
         }
+
+        List<TvdbEpisode> ordered = [.. tvdbEpisodes
+            .OrderBy(e => e.SeasonNumber)
+            .ThenBy(e => e.EpisodeNumber)];
+
+        StringBuilder builder = new();
+        builder.AppendFormat(CultureInfo.InvariantCulture, "S{0:D2}", ordered[0].SeasonNumber);
+        foreach (TvdbEpisode episode in ordered)
+        {
+            builder.AppendFormat(CultureInfo.InvariantCulture, "E{0:D2}", episode.EpisodeNumber);
+        }
+
+        return builder.ToString();
     }
 
     public static RuvEpisode Create(RuvProgram program, string id, Uri uri, string title, string description, DateTime firstRun, TimeSpan duration, DateOnly? expiryDate = null, Uri? subtitlesUri = null)

@@ -326,4 +326,77 @@ public sealed class GetDownloadQueueHandlerTests
         summary.MovieName.ShouldBeNull();
         summary.MovieYear.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task EpisodeItem_CarriesTheSeasonEpisodeLabel_Artwork_Length_AndExpiryDate()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = new RuvProgramBuilder().WithImageUrl(new Uri("https://ruv.is/art.jpg")).Build();
+        RuvEpisode episode = new RuvEpisodeBuilder()
+            .WithProgram(program)
+            .WithDuration(TimeSpan.FromMinutes(46))
+            .WithExpiryDate(new DateOnly(2027, 1, 3))
+            .BuildMatched(tvdbId: 7, season: 3, episodeNumber: 9);
+        dbContext.Set<RuvProgram>().Add(program);
+        dbContext.Set<RuvEpisode>().Add(episode);
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(episode));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext, _settingsStore).Handle(
+            new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        DownloadQueueItemSummary summary = result.ShouldHaveSingleItem();
+        summary.SeasonEpisodeLabel.ShouldBe("S03E09");
+        summary.ImageUrl.ShouldBe(new Uri("https://ruv.is/art.jpg"));
+        summary.Duration.ShouldBe(TimeSpan.FromMinutes(46));
+        summary.ExpiryDate.ShouldBe(new DateOnly(2027, 1, 3));
+    }
+
+    [Fact]
+    public async Task UnmatchedEpisodeItem_CarriesNoSeasonEpisodeLabel()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = new RuvProgramBuilder().Build();
+        program.TryAddEpisode("ep001", new Uri("http://ruv.is/ep1"), "Episode 1", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        dbContext.Set<RuvProgram>().Add(program);
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(program.Episodes[0]));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext, _settingsStore).Handle(
+            new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldHaveSingleItem().SeasonEpisodeLabel.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, false, false)]
+    public async Task PendingItems_CanRunOnlyWhenTheirServiceIsSetUp(bool sonarr, bool radarr, bool episodeCanRun, bool movieCanRun)
+    {
+        // Arrange
+        SetServices(sonarr, radarr);
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram show = new RuvProgramBuilder().WithRuvId(1).Build();
+        show.TryAddEpisode("ep-show", new Uri("http://ruv.is/s"), "Show Episode", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        RuvEpisode movieEpisode = new RuvEpisodeBuilder().BuildMovieWithRadarrStatus(RadarrMovieStatus.Missing);
+        dbContext.Set<RuvProgram>().AddRange(show, movieEpisode.Program);
+        dbContext.Set<DownloadQueueItem>().AddRange(DownloadQueueItem.Create(show.Episodes[0]), DownloadQueueItem.Create(movieEpisode));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        IReadOnlyList<DownloadQueueItemSummary> result = await new GetDownloadQueueHandler(dbContext, _settingsStore).Handle(
+            new GetDownloadQueueQuery(), TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Single(x => !x.IsMovie).CanRun.ShouldBe(episodeCanRun);
+        result.Single(x => x.IsMovie).CanRun.ShouldBe(movieCanRun);
+    }
 }

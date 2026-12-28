@@ -22,10 +22,20 @@ internal sealed class DownloadQueueProcessor(
     DownloadProgressNotifier progressNotifier,
     DownloadFileStore fileStore,
     SonarrImporter sonarrImporter,
-    RadarrImporter radarrImporter) : IJob
+    RadarrImporter radarrImporter,
+    IConfiguration configuration) : IJob
 {
+    // Holds the queue still for visual review of a seeded database; nothing pauses it in production.
+    private readonly bool _paused = configuration.GetValue("Ruvarr:PauseDownloadQueue", false);
+
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
+        if (_paused)
+        {
+            logger.LogDebug("Skipping {JobName}: Ruvarr:PauseDownloadQueue is set", nameof(DownloadQueueProcessor));
+            return;
+        }
+
         RuvarrSettings settings = settingsStore.Current;
         bool sonarrConfigured = settings.IsSonarrConfigured;
         bool radarrConfigured = settings.IsRadarrConfigured;
