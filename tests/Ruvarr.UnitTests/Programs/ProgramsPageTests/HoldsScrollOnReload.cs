@@ -57,7 +57,7 @@ public sealed class HoldsScrollOnReload : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
-        Shifts().ShouldBe([ListRow.Height]);
+        (await ShiftsAsync()).ShouldBe([ListRow.Height]);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class HoldsScrollOnReload : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "3", "4"]));
-        Shifts().ShouldBe([-ListRow.Height]);
+        (await ShiftsAsync()).ShouldBe([-ListRow.Height]);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class HoldsScrollOnReload : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["2", "3", "1", "4"]));
-        Shifts().ShouldBe([-ListRow.Height]);
+        (await ShiftsAsync()).ShouldBe([-ListRow.Height]);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class HoldsScrollOnReload : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
-        Shifts().ShouldBeEmpty();
+        (await ShiftsAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class HoldsScrollOnReload : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
-        Shifts().ShouldBeEmpty();
+        (await ShiftsAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class HoldsScrollOnReload : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
-        Shifts().ShouldBeEmpty();
+        (await ShiftsAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -187,8 +187,10 @@ public sealed class HoldsScrollOnReload : BunitContext
     private void GivenRowsOnScreen(params string[] ids) =>
         JSInterop.Setup<string[]>("listRowsOnScreen", i => i.Arguments.Count == 1 && Equals(i.Arguments[0], ListRow.Height)).SetResult(ids);
 
-    private object?[] Shifts() =>
-        [.. JSInterop.Invocations.Where(i => i.Identifier == "shiftListOnRender").Select(i => i.Arguments[0])];
+    // Virtualize keeps calling JS on the renderer's thread after a render, and bUnit records those calls in
+    // a list that is not thread-safe, so the invocations are read on the renderer's dispatcher.
+    private Task<object?[]> ShiftsAsync() =>
+        Renderer.Dispatcher.InvokeAsync(() => (object?[])[.. JSInterop.Invocations.Where(i => i.Identifier == "shiftListOnRender").Select(i => i.Arguments[0])]);
 
     private void GivenQueries(int[] first, int[] second) =>
         _programsHandler.Handle(Arg.Any<GetProgramsQuery>(), Arg.Any<CancellationToken>())

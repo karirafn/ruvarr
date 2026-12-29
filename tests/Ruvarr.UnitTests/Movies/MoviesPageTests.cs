@@ -941,8 +941,10 @@ public sealed class MoviesPageTests : BunitContext
     private static string[] RowIds(IRenderedComponent<MoviesPage> cut) =>
         [.. cut.FindAll(".list-table tbody tr[data-id]").Select(r => r.GetAttribute("data-id")!)];
 
-    private object?[] Shifts() =>
-        [.. JSInterop.Invocations.Where(i => i.Identifier == "shiftListOnRender").Select(i => i.Arguments[0])];
+    // Virtualize keeps calling JS on the renderer's thread after a render, and bUnit records those calls in
+    // a list that is not thread-safe, so the invocations are read on the renderer's dispatcher.
+    private Task<object?[]> ShiftsAsync() =>
+        Renderer.Dispatcher.InvokeAsync(() => (object?[])[.. JSInterop.Invocations.Where(i => i.Identifier == "shiftListOnRender").Select(i => i.Arguments[0])]);
 
     [Theory]
     [InlineData(new[] { 1, 9, 2, 3, 4 }, 1)]
@@ -960,7 +962,7 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe([.. reloaded.Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture))]));
-        Shifts().ShouldBe([rows * ListRow.Height]);
+        (await ShiftsAsync()).ShouldBe([rows * ListRow.Height]);
     }
 
     [Fact]
@@ -976,7 +978,7 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
-        Shifts().ShouldBeEmpty();
+        (await ShiftsAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -991,7 +993,7 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
-        Shifts().ShouldBeEmpty();
+        (await ShiftsAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -1007,6 +1009,6 @@ public sealed class MoviesPageTests : BunitContext
 
         // Assert
         await cut.WaitForAssertionAsync(() => RowIds(cut).ShouldBe(["1", "9", "2", "3", "4"]));
-        Shifts().ShouldBeEmpty();
+        (await ShiftsAsync()).ShouldBeEmpty();
     }
 }
