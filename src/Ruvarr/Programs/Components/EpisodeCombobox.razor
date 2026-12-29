@@ -49,8 +49,16 @@
             }
             else
             {
+                bool showGroups = _filteredEpisodes.Any(e => MatchedIds.Contains(e.TvdbId));
+                bool? currentGroupMatched = null;
                 @foreach (TvdbSeriesEpisode episode in _filteredEpisodes)
                 {
+                    bool isMatched = MatchedIds.Contains(episode.TvdbId);
+                    if (showGroups && currentGroupMatched != isMatched)
+                    {
+                        currentGroupMatched = isMatched;
+                        <li class="episode-combobox-group" role="presentation">@(isMatched ? "Already matched" : "Unmatched")</li>
+                    }
                     string optionId = OptionId(episode.TvdbId);
                     bool isHighlighted = episode.TvdbId == _highlightedId;
                     bool isSelected = episode.TvdbId == SelectedEpisodeId;
@@ -64,6 +72,10 @@
                         @onmousedown:preventDefault
                         @onmousedown="() => CommitOptionAsync(capturedTvdbId)">
                         @BuildLabel(episode)
+                        @if (isMatched)
+                        {
+                            <span class="visually-hidden"> already matched</span>
+                        }
                     </li>
                 }
                 @if (_totalCount > MaxResults)
@@ -93,6 +105,10 @@
 
     [Parameter]
     public int? DefaultSeason { get; set; }
+
+    /// <summary>TVDB episode ids already linked to another RÚV episode; they list after the free ones.</summary>
+    [Parameter]
+    public IReadOnlySet<int> MatchedIds { get; set; } = new HashSet<int>();
 
     [Parameter]
     public EventCallback OnSubmitRequested { get; set; }
@@ -186,7 +202,7 @@
 
     private void RecomputeFiltered()
     {
-        IReadOnlyList<TvdbSeriesEpisode> all = FilterAndOrder(Episodes, _query, SelectedEpisodeId, DefaultSeason);
+        IReadOnlyList<TvdbSeriesEpisode> all = FilterAndOrder(Episodes, _query, SelectedEpisodeId, DefaultSeason, MatchedIds);
         _totalCount = all.Count;
         _filteredEpisodes = _totalCount > MaxResults ? [.. all.Take(MaxResults)] : all;
         _liveText = BuildLiveText();
@@ -429,7 +445,8 @@
         IReadOnlyList<TvdbSeriesEpisode> episodes,
         string query,
         int? selectedEpisodeId,
-        int? defaultSeason)
+        int? defaultSeason,
+        IReadOnlySet<int>? matchedIds = null)
     {
         IEnumerable<TvdbSeriesEpisode> filtered;
 
@@ -456,7 +473,8 @@
         }
 
         return [.. filtered
-            .OrderBy(e => e.SeasonNumber)
+            .OrderBy(e => matchedIds?.Contains(e.TvdbId) ?? false)
+            .ThenBy(e => e.SeasonNumber)
             .ThenBy(e => e.EpisodeNumber)];
     }
 }
