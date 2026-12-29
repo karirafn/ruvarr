@@ -97,6 +97,27 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
     }
 
     [Fact]
+    public async Task ListsACandidateWhoseMatchWasRemoved_AsLeftUnmatched_UnderUnmatchedButNotPending()
+    {
+        // Arrange
+        RuvProgram leftUnmatched = RuvProgram.Create(20, "RÚV", "Left", null, multipleEpisodes: false, movieCandidate: true);
+        leftUnmatched.ScheduleLookup();
+        leftUnmatched.MatchTmdb(TmdbMovie.Create(501, "Wrong Movie", 1990));
+        leftUnmatched.LeaveUnmatched();
+        RuvProgram unmatched = RuvProgram.Create(21, "RÚV", "Plain", null, multipleEpisodes: false, movieCandidate: true);
+        await SaveAsync(leftUnmatched, unmatched);
+
+        // Act
+        IReadOnlyList<MovieSummary> notMatched = await QueryAsync(new GetMoviesQuery(false, LibraryStatusFilter.All, null, null));
+        IReadOnlyList<MovieSummary> pending = await QueryAsync(new GetMoviesQuery(null, LibraryStatusFilter.All, true, null));
+
+        // Assert
+        notMatched.Single(m => m.ProgramRuvId == 20).IsLeftUnmatched.ShouldBeTrue();
+        notMatched.Single(m => m.ProgramRuvId == 21).IsLeftUnmatched.ShouldBeFalse();
+        pending.ShouldNotContain(m => m.ProgramRuvId == 20);
+    }
+
+    [Fact]
     public async Task FiltersByMatchAndPending()
     {
         // Arrange

@@ -13,4 +13,5 @@ public sealed record MovieSummary(
     RadarrMovieStatus? RadarrStatus,
     LibraryStatusView? LibraryStatus,
     string Channel,
-    Uri? RuvUrl);
+    Uri? RuvUrl,
+    bool IsLeftUnmatched = false);

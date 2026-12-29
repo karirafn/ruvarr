@@ -144,7 +144,7 @@ else
                                 }
                                 else
                                 {
-                                    <span class="list-muted">Unmatched</span>
+                                    <span class="list-muted">@(movie.IsLeftUnmatched ? "Left unmatched" : "Unmatched")</span>
                                 }
                             </td>
                             @{ LibraryStatusView? status = radarrConfigured ? WithProgress(movie.LibraryStatus) : null; }
@@ -250,6 +250,7 @@ else
         _ = WatchRefreshQueueAsync();
         _ = ReloadOnAsync(Broadcaster.Subscribe<ProgramCreatedEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
+        _ = ReloadOnAsync(Broadcaster.Subscribe<ProgramUnmatchedEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadStartedEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadCompletedEvent>(_cts.Token));
         _ = ReloadOnAsync(Broadcaster.Subscribe<DownloadFailedEvent>(_cts.Token));

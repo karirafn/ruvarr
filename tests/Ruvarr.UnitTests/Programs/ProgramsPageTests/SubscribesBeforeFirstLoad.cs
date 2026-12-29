@@ -31,6 +31,8 @@ public sealed class SubscribesBeforeFirstLoad : BunitContext
             .Returns(_ => Record<ProgramMatchedTvdbEvent>(order, "subscribe"));
         broadcaster.Subscribe<ProgramMatchedTmdbEvent>(Arg.Any<CancellationToken>())
             .Returns(_ => Record<ProgramMatchedTmdbEvent>(order, "subscribe"));
+        broadcaster.Subscribe<ProgramUnmatchedEvent>(Arg.Any<CancellationToken>())
+            .Returns(_ => Record<ProgramUnmatchedEvent>(order, "subscribe"));
         broadcaster.Subscribe<EpisodeMatchedEvent>(Arg.Any<CancellationToken>())
             .Returns(_ => Record<EpisodeMatchedEvent>(order, "subscribe"));
         broadcaster.Subscribe<EpisodeUnmatchedEvent>(Arg.Any<CancellationToken>())
@@ -68,8 +70,8 @@ public sealed class SubscribesBeforeFirstLoad : BunitContext
         await Poll.UntilAsync(() => { lock (order) { return order.Contains("query"); } });
 
         // Assert
-        order.IndexOf("query").ShouldBe(6);
-        order.Count(x => x == "subscribe").ShouldBe(6);
+        order.IndexOf("query").ShouldBe(7);
+        order.Count(x => x == "subscribe").ShouldBe(7);
     }
 
     private static IAsyncEnumerable<TEvent> Record<TEvent>(List<string> order, string entry) where TEvent : class

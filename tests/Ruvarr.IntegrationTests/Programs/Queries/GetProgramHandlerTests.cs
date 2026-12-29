@@ -62,6 +62,32 @@ public sealed class GetProgramHandlerTests(IntegrationTestFactory factory) : ICl
         result.EpisodeCount.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task CarriesTheLeftUnmatchedFlag()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramQuery, ProgramSummary?> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramQuery, ProgramSummary?>>();
+
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(40002).WithMultipleEpisodes().Build();
+        program.MatchTvdb(new TvdbSeriesBuilder().Build());
+        program.LeaveUnmatched();
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        ProgramSummary? result = await handler.Handle(new GetProgramQuery(40002), cancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull();
+        result.IsLeftUnmatched.ShouldBeTrue();
+        result.SeriesName.ShouldBeNull();
+    }
+
     [Theory]
     [InlineData(new[] { "Þáttur 1 af 30", "Þáttur 2 af 30", "RIFF" }, 30)]
     [InlineData(new[] { "Þáttur 1 af 30", "Þáttur 2 af 26" }, null)]

@@ -11,6 +11,8 @@ using NSubstitute;
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
 
+using Ruvarr.Programs.Events;
+
 using Shouldly;
 
 namespace Ruvarr.UnitTests.Dashboard.Components;
@@ -163,6 +165,25 @@ public sealed class NewOnRuvTests : DashboardSectionTestBase
         // Assert
         JSInterop.VerifyInvoke("showDialog");
         cut.WaitForAssertion(() => cut.Markup.ShouldContain("Add The Family Stone (2005) to Radarr"), Wait);
+    }
+
+    [Fact]
+    public void ReloadsWhenAProgramsMatchIsRemoved()
+    {
+        // Arrange
+        IRequestHandler<GetShowsFeedQuery, ShowsFeed> handler = Substitute.For<IRequestHandler<GetShowsFeedQuery, ShowsFeed>>();
+        handler.Handle(Arg.Any<GetShowsFeedQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult(Feed(new NewProgram(1, "Before", null, NewProgramKind.Series, NewProgramAction.None))),
+            Task.FromResult(Feed(new NewProgram(1, "After", null, NewProgramKind.Series, NewProgramAction.Match))));
+        Services.AddSingleton(handler);
+        IRenderedComponent<NewOnRuv> cut = Render<NewOnRuv>();
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("Before"), Wait);
+
+        // Act
+        Publish(new ProgramUnmatchedEvent(1, "Before"));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("After"), Wait);
     }
 
     private static ShowsFeed Feed(params NewProgram[] programs) => new(Today, [], programs);
