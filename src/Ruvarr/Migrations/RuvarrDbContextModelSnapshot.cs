@@ -181,7 +181,9 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("first_run");
 
                 b.Property<bool>("IsLeftUnmatched")
+                    .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER")
+                    .HasDefaultValue(false)
                     .HasColumnName("is_left_unmatched");
 
                 b.Property<int>("LookupCount")

@@ -57,6 +57,11 @@ internal sealed class RuvEpisodeConfiguration : IEntityTypeConfiguration<RuvEpis
             .HasConversion<string>()
             .HasMaxLength(16);
 
+        // A row written without the column, such as by an older image after a rollback, is not left unmatched.
+        builder.Property(x => x.IsLeftUnmatched)
+            .HasDefaultValue(false)
+            .IsRequired();
+
         builder.Ignore(x => x.RuvUrl);
 
         builder.HasMany(x => x.TvdbEpisodes)
