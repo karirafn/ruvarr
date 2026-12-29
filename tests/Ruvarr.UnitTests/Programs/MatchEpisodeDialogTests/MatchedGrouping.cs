@@ -1,10 +1,13 @@
 using Bunit;
 
+using Microsoft.AspNetCore.Components.Web;
+
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Programs.Commands.MatchEpisode;
 using Ruvarr.Programs.Components;
 using Ruvarr.Programs.Queries.GetEpisodeMatchSuggestion;
 using Ruvarr.Programs.Queries.GetMatchedTvdbEpisodeIds;
@@ -23,8 +26,10 @@ public sealed class MatchedGrouping : BunitContext
         new(TvdbId: 102, Name: "Third", SeasonNumber: 1, EpisodeNumber: 3),
     ];
 
-    private readonly IRequestHandler<GetMatchedTvdbEpisodeIdsQuery, IReadOnlySet<int>> _matchedHandler =
+    private readonly IRequestHandler<GetMatchedTvdbEpisodeIdsQuery, IReadOnlySet<int>> _matchedIdsHandler =
         Substitute.For<IRequestHandler<GetMatchedTvdbEpisodeIdsQuery, IReadOnlySet<int>>>();
+    private readonly IRequestHandler<MatchEpisodeCommand> _matchEpisodeHandler =
+        Substitute.For<IRequestHandler<MatchEpisodeCommand>>();
 
     public MatchedGrouping()
     {
@@ -38,13 +43,16 @@ public sealed class MatchedGrouping : BunitContext
 
         Services.AddTransient(_ => episodesHandler);
         Services.AddTransient(_ => suggestionHandler);
-        Services.AddTransient(_ => _matchedHandler);
+        Services.AddTransient(_ => _matchedIdsHandler);
+        Services.AddTransient(_ => _matchEpisodeHandler);
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    private async Task<IRenderedComponent<MatchEpisodeDialog>> OpenAsync()
+    private async Task<IRenderedComponent<MatchEpisodeDialog>> OpenAsync() =>
+        await OpenAsync(Render<MatchEpisodeDialog>());
+
+    private static async Task<IRenderedComponent<MatchEpisodeDialog>> OpenAsync(IRenderedComponent<MatchEpisodeDialog> cut)
     {
-        IRenderedComponent<MatchEpisodeDialog> cut = Render<MatchEpisodeDialog>();
         await cut.Instance.OpenAsync("ruv-1", currentMatches: [], tvdbSeriesId: 42, episodeTitle: "þáttur 9");
         await cut.WaitForStateAsync(() => cut.FindAll("input[role=combobox]").Count == 1);
         await cut.Find("input[role=combobox]").ClickAsync();
@@ -54,11 +62,14 @@ public sealed class MatchedGrouping : BunitContext
     [Fact]
     public async Task ListsMatchedEpisodesUnderTheirOwnHeading()
     {
-        _matchedHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
+        // Arrange
+        _matchedIdsHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
             .Returns(new HashSet<int> { 100 });
 
+        // Act
         IRenderedComponent<MatchEpisodeDialog> cut = await OpenAsync();
 
+        // Assert
         cut.FindAll(".episode-combobox-group").Select(h => h.TextContent.Trim()).ShouldBe(["Unmatched", "Already matched"]);
         cut.FindAll("[role=option]")[^1].TextContent.ShouldContain("Pilot");
     }
@@ -66,23 +77,68 @@ public sealed class MatchedGrouping : BunitContext
     [Fact]
     public async Task AsksForTheMatchedEpisodesOfTheSeriesAndTheEditedEpisode()
     {
-        _matchedHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
+        // Arrange
+        _matchedIdsHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
             .Returns(new HashSet<int>());
 
+        // Act
         await OpenAsync();
 
-        await _matchedHandler.Received(1).Handle(new GetMatchedTvdbEpisodeIdsQuery(42, "ruv-1"), Arg.Any<CancellationToken>());
+        // Assert
+        await _matchedIdsHandler.Received(1).Handle(new GetMatchedTvdbEpisodeIdsQuery(42, "ruv-1"), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task WhenReadingMatchedEpisodesFails_ShowsTheUngroupedList()
     {
-        _matchedHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
+        // Arrange
+        _matchedIdsHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("db down"));
 
+        // Act
         IRenderedComponent<MatchEpisodeDialog> cut = await OpenAsync();
 
+        // Assert
         cut.FindAll(".episode-combobox-group").Count.ShouldBe(0);
         cut.FindAll("[role=option]").Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task WhenReopenedAfterANewMatch_GroupsByTheMatchesReadOnTheSecondOpen()
+    {
+        // Arrange
+        _matchedIdsHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<int>(), new HashSet<int> { 101 });
+        IRenderedComponent<MatchEpisodeDialog> cut = await OpenAsync();
+        cut.FindAll(".episode-combobox-group").Count.ShouldBe(0);
+        await cut.Find("dialog").TriggerEventAsync("onclose", EventArgs.Empty);
+
+        // Act
+        await OpenAsync(cut);
+
+        // Assert
+        cut.FindAll(".episode-combobox-group").Select(h => h.TextContent.Trim()).ShouldBe(["Unmatched", "Already matched"]);
+        cut.FindAll("[role=option]")[^1].TextContent.ShouldContain("Second");
+        await _matchedIdsHandler.Received(2).Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AnAlreadyMatchedEpisode_CanBeSelectedAndSubmitted()
+    {
+        // Arrange
+        _matchedIdsHandler.Handle(Arg.Any<GetMatchedTvdbEpisodeIdsQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<int> { 100 });
+        _matchEpisodeHandler.Handle(Arg.Any<MatchEpisodeCommand>(), Arg.Any<CancellationToken>())
+            .Returns(RuvarrResult.Success);
+        IRenderedComponent<MatchEpisodeDialog> cut = await OpenAsync();
+        await cut.FindAll("[role=option]")[^1].TriggerEventAsync("onmousedown", new MouseEventArgs());
+
+        // Act
+        await cut.Find(".dialog-button--primary").ClickAsync();
+
+        // Assert
+        await _matchEpisodeHandler.Received(1).Handle(
+            Arg.Is<MatchEpisodeCommand>(c => c.RuvId == "ruv-1" && c.TvdbIds.Count == 1 && c.TvdbIds[0] == 100),
+            Arg.Any<CancellationToken>());
     }
 }
