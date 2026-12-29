@@ -74,7 +74,14 @@ public sealed class TmdbMode : BunitContext
     private async Task<IRenderedComponent<MatchProgramDialog>> OpenAsync(ProgramSummary program)
     {
         IRenderedComponent<MatchProgramDialog> cut = Render<MatchProgramDialog>();
-        await cut.Instance.OpenAsync(program.ProgramRuvId, program.TvdbSeriesId, program.ProgramName, program.IsMovieMatch, TmdbMatchInput.For(program));
+        if (TmdbMatchInput.For(program) is { } tmdb)
+        {
+            await cut.Instance.OpenAsync(program.ProgramRuvId, program.ProgramName, tmdb);
+        }
+        else
+        {
+            await cut.Instance.OpenAsync(program.ProgramRuvId, program.ProgramName, TvdbMatchInput.For(program));
+        }
         return cut;
     }
 
@@ -127,7 +134,7 @@ public sealed class TmdbMode : BunitContext
         IRenderedComponent<MatchProgramDialog> cut = await OpenAsync(Program(isMovieCandidate: false, isMovieMatch: false));
 
         // Assert
-        cut.Find("h2").TextContent.ShouldBe("Match to TVDB");
+        cut.Find("h2").TextContent.ShouldBe("Match \"Skógarlíf\" to a TVDB series");
         await _tmdbSearch.DidNotReceive().Handle(Arg.Any<SearchTmdbMoviesQuery>(), Arg.Any<CancellationToken>());
     }
 

@@ -35,28 +35,28 @@ public sealed class DialogTitle : BunitContext
     }
 
     [Fact]
-    public async Task ShowsMatchToTvdbWhenIsFixMatchIsFalse()
+    public async Task NamesTheProgramForAnUnmatchedProgram()
     {
         // Arrange
         IRenderedComponent<MatchProgramDialog> cut = Render<MatchProgramDialog>();
 
         // Act
-        await cut.Instance.OpenAsync(ruvId: 1, currentTvdbSeriesId: null, programName: "Test Program", isFixMatch: false);
+        await cut.Instance.OpenAsync(ruvId: 1, programName: "Test Program", tvdb: TvdbMatchInput.For("Test Program", null, null, null));
 
         // Assert
-        cut.Find("h2").TextContent.ShouldBe("Match to TVDB");
+        cut.Find("h2").TextContent.ShouldBe("Match \"Test Program\" to a TVDB series");
     }
 
     [Fact]
-    public async Task ShowsFixMatchWhenIsFixMatchIsTrue()
+    public async Task NamesTheProgramForAMatchedProgram()
     {
         // Arrange
         IRenderedComponent<MatchProgramDialog> cut = Render<MatchProgramDialog>();
 
         // Act
-        await cut.Instance.OpenAsync(ruvId: 1, currentTvdbSeriesId: 12345, programName: "Test Program", isFixMatch: true);
+        await cut.Instance.OpenAsync(ruvId: 1, programName: "Test Program", tvdb: TvdbMatchInput.For("Test Program", null, 12345, "Current Series"));
 
         // Assert
-        cut.Find("h2").TextContent.ShouldBe("Fix Match");
+        cut.Find("h2").TextContent.ShouldBe("Match \"Test Program\" to a TVDB series");
     }
 }

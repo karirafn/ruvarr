@@ -87,7 +87,7 @@
     }
 
     private Task OpenMatchAsync(NewProgram program) =>
-        _matchDialog?.OpenAsync(program.RuvId, null, program.Name, isFixMatch: false) ?? Task.CompletedTask;
+        _matchDialog?.OpenAsync(program.RuvId, program.Name, TvdbMatchInput.For(program.Name, program.ForeignName, null, null)) ?? Task.CompletedTask;
 
     private static string KindText(NewProgramKind kind) => kind switch
     {
@@ -99,7 +99,7 @@
     private Task OpenMatchMovieAsync(NewProgram program)
     {
         TmdbMatchInput input = TmdbMatchInput.For(program.Name, program.ForeignName, program.RuntimeMinutes, program.TmdbId);
-        return _matchDialog?.OpenAsync(program.RuvId, null, program.Name, isFixMatch: false, input) ?? Task.CompletedTask;
+        return _matchDialog?.OpenAsync(program.RuvId, program.Name, input) ?? Task.CompletedTask;
     }
 
     private Task OpenAddToRadarrAsync(NewProgram program) =>

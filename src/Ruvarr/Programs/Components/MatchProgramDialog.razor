@@ -16,7 +16,7 @@
         <h2>Match "@_programName" to a movie</h2>
         <div class="movie-search">
             <input type="text" aria-label="Search TMDB" @bind="_searchText" @bind:event="oninput" @onkeydown="HandleSearchKeyDown" />
-            <button class="dialog-button" @onclick="SearchMoviesAsync" disabled="@_isLoadingSuggestions">Search</button>
+            <button class="dialog-button" @onclick="SearchAsync" disabled="@_isLoadingSuggestions">Search</button>
         </div>
         @if (_tmdb.RuvRuntimeMinutes is int ruvMinutes)
         {
@@ -25,7 +25,11 @@
     }
     else
     {
-        <h2>@(_isFixMatch ? "Fix Match" : "Match to TVDB")</h2>
+        <h2>Match "@_programName" to a TVDB series</h2>
+        <div class="movie-search">
+            <input type="text" aria-label="Search TVDB" @bind="_searchText" @bind:event="oninput" @onkeydown="HandleSearchKeyDown" />
+            <button class="dialog-button" @onclick="SearchAsync" disabled="@_isLoadingSuggestions">Search</button>
+        </div>
     }
     <div class="suggestion-area">
         @if (_isLoadingSuggestions)
@@ -58,25 +62,26 @@
                 }
             </div>
         }
-        else if (_tmdb is null && _suggestions.Count > 0)
+        else if (_tmdb is null && TvdbRows().Count > 0)
         {
             <p class="suggestion-label" id="suggestion-label">Suggestions</p>
             <div class="suggestion-list" role="group" aria-labelledby="suggestion-label">
-                @foreach (TvdbSeriesSuggestion suggestion in _suggestions)
+                @foreach (TvdbSeriesSuggestion suggestion in TvdbRows())
                 {
                     <button class="suggestion-item @(IsSuggestionSelected(suggestion.TvdbId, _idInput) ? "suggestion-item--selected" : "")"
                             @onclick="() => SelectSuggestion(suggestion)">
                         <span class="suggestion-name">@suggestion.Name</span>
-                        <span class="suggestion-meta">@FormatMeta(suggestion)</span>
+                        <span class="suggestion-meta">@FormatMeta(suggestion, _tvdb?.Current?.TvdbId)</span>
                     </button>
                 }
             </div>
         }
-        else if (_searchFailed)
+
+        @if (!_isLoadingSuggestions && _searchFailed)
         {
             <p class="suggestion-empty">Could not load suggestions</p>
         }
-        else if (_hasSearched)
+        else if (!_isLoadingSuggestions && _hasSearched && (_tmdb is null ? _suggestions.Count == 0 : _movieSuggestions.Count == 0))
         {
             <p class="suggestion-empty">No suggestions available.</p>
         }
@@ -108,12 +113,11 @@
     private ElementReference _dialog;
     private int? _ruvId;
     private string _idInput = string.Empty;
-    private int? _currentTvdbSeriesId;
+    private TvdbMatchInput? _tvdb;
     private TmdbMatchInput? _tmdb;
     private string _programName = string.Empty;
     private string _searchText = string.Empty;
     private IReadOnlyList<TmdbMovieSuggestion> _movieSuggestions = [];
-    private bool _isFixMatch;
     private bool _isSubmitting;
     private string? _errorMessage;
     private readonly CancellationTokenSource _cts = new();
@@ -123,17 +127,35 @@
     private bool _searchFailed;
     private bool _hasSearched;
 
-    private int? CurrentId => _tmdb is null ? _currentTvdbSeriesId : _tmdb.CurrentTmdbId;
+    private int? CurrentId => _tmdb is null ? _tvdb?.Current?.TvdbId : _tmdb.CurrentTmdbId;
 
-    public async Task OpenAsync(int ruvId, int? currentTvdbSeriesId, string programName, bool isFixMatch, TmdbMatchInput? tmdb = null)
+    private IReadOnlyList<TvdbSeriesSuggestion> TvdbRows() =>
+        _tvdb?.Current is not { } current || _suggestions.Any(x => x.TvdbId == current.TvdbId)
+            ? _suggestions
+            : [current, .. _suggestions];
+
+    public Task OpenAsync(int ruvId, string programName, TvdbMatchInput tvdb)
+    {
+        ArgumentNullException.ThrowIfNull(tvdb);
+
+        return OpenCoreAsync(ruvId, programName, tvdb, null);
+    }
+
+    public Task OpenAsync(int ruvId, string programName, TmdbMatchInput tmdb)
+    {
+        ArgumentNullException.ThrowIfNull(tmdb);
+
+        return OpenCoreAsync(ruvId, programName, null, tmdb);
+    }
+
+    private async Task OpenCoreAsync(int ruvId, string programName, TvdbMatchInput? tvdb, TmdbMatchInput? tmdb)
     {
         _ruvId = ruvId;
-        _isFixMatch = isFixMatch;
-        _currentTvdbSeriesId = currentTvdbSeriesId;
+        _tvdb = tvdb;
         _tmdb = tmdb;
         _programName = programName;
-        _searchText = tmdb?.SearchText ?? string.Empty;
-        _idInput = tmdb is null ? currentTvdbSeriesId?.ToString() ?? string.Empty : string.Empty;
+        _searchText = tmdb?.SearchText ?? tvdb?.SearchText ?? string.Empty;
+        _idInput = tvdb?.Current?.TvdbId.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         _errorMessage = null;
         _suggestions = [];
         _movieSuggestions = [];
@@ -145,7 +167,7 @@
 
         if (tmdb is null)
         {
-            await LoadSuggestionsAsync(programName);
+            await LoadSuggestionsAsync(_searchText, tvdb?.FallbackSearchText);
         }
         else
         {
@@ -185,18 +207,26 @@
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
-    private async Task SearchMoviesAsync()
+    private async Task SearchAsync()
     {
-        if (_tmdb is null || string.IsNullOrWhiteSpace(_searchText) || _isLoadingSuggestions)
+        if (string.IsNullOrWhiteSpace(_searchText) || _isLoadingSuggestions)
         {
             return;
         }
 
         _movieSuggestions = [];
+        _suggestions = [];
         _idInput = string.Empty;
         _searchFailed = false;
         _isLoadingSuggestions = true;
-        await LoadMovieSuggestionsAsync(_searchText.Trim());
+        if (_tmdb is null)
+        {
+            await LoadSuggestionsAsync(_searchText.Trim(), null);
+        }
+        else
+        {
+            await LoadMovieSuggestionsAsync(_searchText.Trim());
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onkeydown")]
@@ -204,7 +234,7 @@
     {
         if (e.Key == "Enter")
         {
-            await SearchMoviesAsync();
+            await SearchAsync();
         }
     }
 
@@ -214,14 +244,19 @@
         _idInput = movie.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private async Task LoadSuggestionsAsync(string programName)
+    private async Task LoadSuggestionsAsync(string searchText, string? fallbackSearchText)
     {
         try
         {
             await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
             IRequestHandler<SearchTvdbSeriesQuery, IReadOnlyList<TvdbSeriesSuggestion>> handler =
                 scope.ServiceProvider.GetRequiredService<IRequestHandler<SearchTvdbSeriesQuery, IReadOnlyList<TvdbSeriesSuggestion>>>();
-            _suggestions = await handler.Handle(new SearchTvdbSeriesQuery(programName), _cts.Token);
+            _suggestions = await handler.Handle(new SearchTvdbSeriesQuery(searchText), _cts.Token);
+            if (_suggestions.Count == 0 && fallbackSearchText is not null)
+            {
+                _searchText = fallbackSearchText;
+                _suggestions = await handler.Handle(new SearchTvdbSeriesQuery(fallbackSearchText), _cts.Token);
+            }
         }
         catch (Exception)
         {
@@ -250,8 +285,7 @@
     private void OnDialogClose()
     {
         _ruvId = null;
-        _isFixMatch = false;
-        _currentTvdbSeriesId = null;
+        _tvdb = null;
         _tmdb = null;
         _idInput = string.Empty;
         _suggestions = [];
@@ -380,11 +414,20 @@
         return string.Join(" \u00b7 ", parts);
     }
 
-    private static string FormatMeta(TvdbSeriesSuggestion suggestion)
+    internal static string FormatMeta(TvdbSeriesSuggestion suggestion, int? currentTvdbId)
     {
-        string parts = suggestion.Year is not null
-            ? $"{suggestion.Year} \u00b7 TVDB {suggestion.TvdbId}"
-            : $"TVDB {suggestion.TvdbId}";
-        return parts;
+        List<string> parts = [];
+        if (suggestion.Year is not null)
+        {
+            parts.Add(suggestion.Year);
+        }
+
+        if (suggestion.TvdbId == currentTvdbId)
+        {
+            parts.Add("current");
+        }
+
+        parts.Add($"TVDB {suggestion.TvdbId}");
+        return string.Join(" \u00b7 ", parts);
     }
 }

@@ -564,8 +564,14 @@ else
             return;
         }
 
-        bool isFixMatch = program.TvdbSeriesId is not null || program.IsMovieMatch;
-        await _matchProgramDialog.OpenAsync(program.ProgramRuvId, program.TvdbSeriesId, program.ProgramName, isFixMatch, TmdbMatchInput.For(program));
+        if (TmdbMatchInput.For(program) is { } tmdb)
+        {
+            await _matchProgramDialog.OpenAsync(program.ProgramRuvId, program.ProgramName, tmdb);
+        }
+        else
+        {
+            await _matchProgramDialog.OpenAsync(program.ProgramRuvId, program.ProgramName, TvdbMatchInput.For(program));
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
