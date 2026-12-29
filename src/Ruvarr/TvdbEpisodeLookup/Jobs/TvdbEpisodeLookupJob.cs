@@ -179,6 +179,23 @@ internal sealed class TvdbEpisodeLookupJob(
             episode.ScheduleLookup();
         }
 
+        // The user may have removed or replaced the program's match while the lookup ran; its links would then point
+        // into a series the program no longer has.
+        int? currentTvdbId = await dbContext.Set<RuvProgram>()
+            .AsNoTracking()
+            .Where(x => x.RuvId == program.RuvId)
+            .Select(x => x.Series == null ? (int?)null : x.Series.TvdbId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (currentTvdbId is null || currentTvdbId != program.Series?.TvdbId)
+        {
+            logger.LogInformation(
+                "The match of RÚV program {Name} ({RuvId}) changed during its TVDB episode lookup; saving nothing",
+                program.Name,
+                program.RuvId);
+            return;
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 }
