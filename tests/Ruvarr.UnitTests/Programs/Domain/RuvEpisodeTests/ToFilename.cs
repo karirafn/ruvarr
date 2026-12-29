@@ -244,4 +244,105 @@ public sealed class ToFilename
         // Assert
         result.ShouldBe("Home.Alone.1990.WEB-DL-RUV.mp4");
     }
+
+    private static int Bytes(string value) => System.Text.Encoding.UTF8.GetByteCount(value);
+
+    private static RuvEpisode UnmatchedEpisode(string programName, string title, string ruvId = "1")
+    {
+        RuvProgram program = new RuvProgramBuilder().WithName(programName).Build();
+        return new RuvEpisodeBuilder().WithProgram(program).WithTitle(title).WithRuvId(ruvId).Build();
+    }
+
+    private static RuvEpisode MatchedEpisode(string programName)
+    {
+        RuvProgram program = new RuvProgramBuilder().WithName(programName).Build();
+        RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).Build();
+        episode.Match(1234, 2, 3, sonarrStatuses: SonarrStatuses.NotTracked, origin: MatchOrigin.Automatic);
+        return episode;
+    }
+
+    private static RuvEpisode MovieEpisode(string movieName)
+    {
+        RuvProgram program = new RuvProgramBuilder().WithName("Aleinn heima").WithMovieCandidate().Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithName(movieName).WithYear(1990).Build());
+        return new RuvEpisodeBuilder().WithProgram(program).Build();
+    }
+
+    public static TheoryData<string> LongLetters => new() { new string('a', 300), new string('\u00fe', 300) };
+
+    [Theory]
+    [MemberData(nameof(LongLetters))]
+    public void FitsInTheLimit_WhenAnUnmatchedEpisodeNameIsTooLong(string letters)
+    {
+        string result = UnmatchedEpisode(letters, letters).ToFilename(FullHdAvc);
+
+        Bytes(result).ShouldBeLessThanOrEqualTo(240);
+        result.ShouldEndWith(".1.1080p.WEB-DL.H.264-RUV.mp4");
+    }
+
+    [Theory]
+    [MemberData(nameof(LongLetters))]
+    public void KeepsLabelAndTags_WhenAMatchedEpisodeNameIsTooLong(string letters)
+    {
+        string result = MatchedEpisode(letters).ToFilename(FullHdAvc);
+
+        Bytes(result).ShouldBeLessThanOrEqualTo(240);
+        result.ShouldEndWith(".S02E03.1080p.WEB-DL.H.264-RUV.mp4");
+    }
+
+    [Theory]
+    [MemberData(nameof(LongLetters))]
+    public void KeepsYearAndTags_WhenAMovieNameIsTooLong(string letters)
+    {
+        string result = MovieEpisode(letters).ToFilename(FullHdAvc);
+
+        Bytes(result).ShouldBeLessThanOrEqualTo(240);
+        result.ShouldEndWith(".1990.1080p.WEB-DL.H.264-RUV.mp4");
+    }
+
+    [Fact]
+    public void GivesDifferentNames_ToTwoEpisodesWhoseTitlesShareTheirFirst300Characters()
+    {
+        string shared = new('a', 300);
+
+        string first = UnmatchedEpisode("Show", shared + " one", "100").ToFilename(FullHdAvc);
+        string second = UnmatchedEpisode("Show", shared + " two", "200").ToFilename(FullHdAvc);
+
+        first.ShouldNotBe(second);
+    }
+
+    [Fact]
+    public void CutsAtACharacterBoundary_WhenTheLimitFallsInsideACharacter()
+    {
+        // The fixed ".1.1080p.WEB-DL.H.264-RUV.mp4" is 29 bytes, leaving 211 for the name: an odd count of 2-byte letters.
+        string result = UnmatchedEpisode(new string('\u00fe', 300), "x").ToFilename(FullHdAvc);
+
+        string name = result[..^".1.1080p.WEB-DL.H.264-RUV.mp4".Length];
+        name.ShouldBe(new string('\u00fe', 105));
+        System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(result)).ShouldBe(result);
+    }
+
+    [Fact]
+    public void LeavesNoDotAtTheCut()
+    {
+        string title = new string('a', 205) + " " + new string('b', 100);
+
+        string result = UnmatchedEpisode("Show", title).ToFilename(FullHdAvc);
+
+        result.ShouldNotContain("..");
+        result.ShouldContain("a.1.1080p");
+    }
+
+    [Fact]
+    public void ReturnsTheWholeName_WhenTheFixedPartsAloneExceedTheLimit()
+    {
+        RuvProgram program = new RuvProgramBuilder().WithName("Show").Build();
+        RuvEpisode sut = new RuvEpisodeBuilder().WithProgram(program).Build();
+        sut.MatchMultiple([.. Enumerable.Range(1, 70).Select(n => TvdbEpisode.Create(1000 + n, 1, n))], SonarrStatuses.NotTracked, MatchOrigin.Manual);
+
+        string result = sut.ToFilename(FullHdAvc);
+
+        result.ShouldStartWith("Show.S01E01E02");
+        Bytes(result).ShouldBeGreaterThan(240);
+    }
 }
