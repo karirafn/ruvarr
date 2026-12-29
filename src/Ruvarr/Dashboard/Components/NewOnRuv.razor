@@ -84,6 +84,7 @@
         Watch<ProgramCreatedEvent>();
         Watch<ProgramMatchedTvdbEvent>();
         Watch<ProgramMatchedTmdbEvent>();
+        Watch<ProgramUnmatchedEvent>();
     }
 
     private Task OpenMatchAsync(NewProgram program) =>

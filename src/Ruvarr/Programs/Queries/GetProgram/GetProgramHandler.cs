@@ -43,6 +43,7 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext, ISettingsStor
                 MovieIsInRadarr = (bool?)x.Movie.IsInRadarr,
                 x.ManualSeasons,
                 x.IsMovieCandidate,
+                x.IsLeftUnmatched,
                 LatestEpisodeDuration = x.Episodes
                     .OrderByDescending(e => e.FirstRun)
                     .Select(e => (TimeSpan?)e.Duration)
@@ -97,7 +98,8 @@ internal sealed class GetProgramHandler(RuvarrDbContext dbContext, ISettingsStor
             isMovie && settings.IsRadarrConfigured && projected.MovieIsInRadarr == true && projected.MovieTmdbId is { } tmdbId
                 ? ArrLinks.RadarrMovie(settings.RadarrBaseAddress, tmdbId)
                 : null,
-            StatedSeasonLength: RuvProgram.StatedSeasonLengthOf(projected.EpisodeTitles));
+            StatedSeasonLength: RuvProgram.StatedSeasonLengthOf(projected.EpisodeTitles),
+            IsLeftUnmatched: projected.IsLeftUnmatched);
     }
 
     // The downloads of every program matched to the same movie count (ADR 0019).

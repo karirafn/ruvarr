@@ -60,6 +60,9 @@ internal sealed partial class RuvProgram
     /// <summary>Set by a manual refresh; the next TVDB episode lookup re-checks automatic links, then clears it.</summary>
     public bool MatchRecheckRequested { get; private set; }
 
+    /// <summary>The user removed the program's match; lookups leave it unmatched until the user matches it.</summary>
+    public bool IsLeftUnmatched { get; private set; }
+
     public string? Slug { get; private set; }
 
     public string? Description { get; private set; }
@@ -259,12 +262,23 @@ internal sealed partial class RuvProgram
             ManualSeasons = null;
         }
 
+        // A TVDB episode id belongs to one series, so links to another series' episodes are wrong, Manual ones too.
+        if (Series?.TvdbId != series.TvdbId)
+        {
+            foreach (RuvEpisode episode in Episodes)
+            {
+                episode.Unmatch();
+                episode.ClearLeftUnmatched();
+            }
+        }
+
         // A program is either a series or a movie; the TVDB and TMDB pipelines must never both claim it.
         Movie = null;
         LookupCount++;
         NextLookup = null;
         Matched = DateTime.UtcNow;
         Series = series;
+        IsLeftUnmatched = false;
         _domainEvents.Add(new ProgramMatchedTvdbEvent(RuvId, Name));
     }
 
@@ -350,7 +364,32 @@ internal sealed partial class RuvProgram
         NextLookup = null;
         Matched = DateTime.UtcNow;
         Movie = movie;
+        IsLeftUnmatched = false;
         _domainEvents.Add(new ProgramMatchedTmdbEvent(RuvId, Name));
+    }
+
+    public void LeaveUnmatched()
+    {
+        Series = null;
+        Movie = null;
+        ManualSeasons = null;
+        Matched = null;
+        LookupCount = 0;
+        NextLookup = null;
+        MatchRecheckRequested = false;
+        SetMonitoredStatus(false);
+        SetHasMissingEpisodes(false);
+
+        // Each episode's links point into the removed series, and an episode's own flag would outlive the match it
+        // was about.
+        foreach (RuvEpisode episode in _episodes)
+        {
+            episode.Unmatch();
+            episode.ClearLeftUnmatched();
+        }
+
+        IsLeftUnmatched = true;
+        _domainEvents.Add(new ProgramUnmatchedEvent(RuvId, Name));
     }
 
     public void RequestRefresh(bool userRequested = false)
@@ -361,7 +400,7 @@ internal sealed partial class RuvProgram
             MatchRecheckRequested = true;
         }
 
-        _domainEvents.Add(new ProgramRefreshRequestedEvent(RuvId, Name, Series is not null, HasMultipleEpisodes, userRequested));
+        _domainEvents.Add(new ProgramRefreshRequestedEvent(RuvId, Name, Series is not null, HasMultipleEpisodes, userRequested, IsLeftUnmatched));
     }
 
     public void CompleteMatchRecheck() => MatchRecheckRequested = false;

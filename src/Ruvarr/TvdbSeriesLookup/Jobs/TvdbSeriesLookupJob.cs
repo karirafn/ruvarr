@@ -51,6 +51,7 @@ internal sealed class TvdbSeriesLookupJob(
             RuvProgram? program = await dbContext.Set<RuvProgram>()
                 .Include(x => x.Series)
                 .Include(x => x.Episodes)
+                .ThenInclude(x => x.TvdbEpisodes)
                 .Where(x => x.RuvId == ruvId)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -63,6 +64,13 @@ internal sealed class TvdbSeriesLookupJob(
             if (program.Series is not null)
             {
                 await RefreshSeriesSlugAsync(program, cancellationToken);
+                return;
+            }
+
+            // The match may have been removed after the program was queued.
+            if (program.IsLeftUnmatched)
+            {
+                logger.LogDebug("Skipping TVDB series lookup for program '{Name}', whose match the user removed", program.Name);
                 return;
             }
 

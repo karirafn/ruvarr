@@ -31,6 +31,7 @@ public sealed class Sorting : BunitContext
     public Sorting()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(new DomainEventBroadcaster());
         Services.AddSingleton(_filterState);
@@ -205,6 +206,60 @@ public sealed class Sorting : BunitContext
         cut.FindAll("thead th button").Count.ShouldBe(6);
     }
 
+    private static ProgramSummary Added(int id, string name, DateTime created) =>
+        Summary(id, name) with { Created = created };
+
+    [Fact]
+    public void AddedSortsNewestFirst_ReversingPutsTheOldestFirst_AndRowsShowTheAddedDate()
+    {
+        // Arrange
+        _rows = [
+            Added(1, "Mid", new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc)),
+            Added(2, "New", new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc)),
+            Added(3, "Old", new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc))];
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        // Act
+        cut.Find("select[aria-label='Sort by']").Change(ProgramsSortColumn.Added.ToString());
+        string[] ascending = Names(cut);
+        string firstSecondary = cut.Find("tbody td.list-title .list-secondary").TextContent;
+        cut.Find("button[aria-label='Reverse the sort']").Click();
+
+        // Assert
+        ascending.ShouldBe(["New", "Mid", "Old"]);
+        firstSecondary.ShouldBe("added 2026-12-24");
+        Names(cut).ShouldBe(["Old", "Mid", "New"]);
+    }
+
+    [Fact]
+    public void ClickingAHeaderWhileAddedIsActive_SortsByThatColumnAscending()
+    {
+        // Arrange
+        _rows = [Summary(1, "B", episodes: 1), Summary(2, "A", episodes: 2)];
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+        cut.Find("select[aria-label='Sort by']").Change(ProgramsSortColumn.Added.ToString());
+
+        // Act
+        ClickHeader(cut, "RÚV");
+
+        // Assert
+        Names(cut).ShouldBe(["A", "B"]);
+    }
+
+    [Fact]
+    public void WithAnotherSort_NoAddedDateShows()
+    {
+        // Arrange
+        _rows = [Added(1, "A", new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc))];
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        // Act
+        cut.Find("select[aria-label='Sort by']").Change(ProgramsSortColumn.Name.ToString());
+
+        // Assert
+        cut.FindAll("tbody td.list-title .list-secondary").ShouldBeEmpty();
+    }
+
     [Fact]
     public void TheSortChip_OffersDefaultAndEverySortableColumn_AndDrivesTheSameSort()
     {
@@ -220,7 +275,7 @@ public sealed class Sorting : BunitContext
 
         // Assert
         cut.FindAll("select[aria-label='Sort by'] option").Select(o => o.TextContent)
-            .ShouldBe(["Default", "RÚV", "TVDB", "Episodes", "Missing", "Monitored", "Matched"]);
+            .ShouldBe(["Default", "RÚV", "TVDB", "Episodes", "Missing", "Monitored", "Matched", "Added"]);
         disabledOnDefault.ShouldBeTrue();
         Names(cut).ShouldBe(["Aaa", "Bbb"]);
         Header(cut, "Episodes").GetAttribute("aria-sort").ShouldBe("descending");

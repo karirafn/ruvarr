@@ -41,6 +41,8 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                 MovieTmdbId = (int?)x.Movie!.TmdbId,
                 x.ManualSeasons,
                 x.IsMovieCandidate,
+                x.IsLeftUnmatched,
+                x.Created,
             })
             .ToListAsync(cancellationToken);
 
@@ -69,7 +71,9 @@ internal sealed class GetProgramsHandler(RuvarrDbContext dbContext) : IStreaming
                 x.ForeignName,
                 null,
                 x.MovieTmdbId,
-                NextLookup: x.NextLookup);
+                NextLookup: x.NextLookup,
+                IsLeftUnmatched: x.IsLeftUnmatched,
+                Created: x.Created);
         }
     }
 

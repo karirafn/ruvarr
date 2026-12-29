@@ -149,6 +149,16 @@ internal sealed class DownloadQueueItem
         _domainEvents.Add(new DownloadDiscardedEvent(this));
     }
 
+    public void Discard()
+    {
+        if (Status is not DownloadQueueStatus.Downloading)
+        {
+            throw new InvalidOperationException("Only a Downloading item can be discarded.");
+        }
+
+        _domainEvents.Add(new DownloadDiscardedEvent(this));
+    }
+
     public void MarkImportRequested() => MarkImportRequested([]);
 
     public void MarkImportRequested(IReadOnlyList<ImportedEpisode> importedEpisodes)
@@ -239,7 +249,19 @@ internal sealed class DownloadQueueItem
             throw new InvalidOperationException("Only Failed or Exhausted items can be dismissed.");
         }
 
-        _domainEvents.Add(new DownloadDismissedEvent(this));
+        _domainEvents.Add(new DownloadDismissedEvent(this, Kind));
+    }
+
+    // A waiting download of an episode whose match the user removed would fetch a file Sonarr is never asked to
+    // import, so Pending is dismissed too; a running download is left to end on its own.
+    public void DismissForRemovedMatch()
+    {
+        if (Status is not (DownloadQueueStatus.Pending or DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted))
+        {
+            throw new InvalidOperationException("Only Pending, Failed or Exhausted items can be dismissed for a removed match.");
+        }
+
+        _domainEvents.Add(new DownloadDismissedEvent(this, Kind));
     }
 
     public void MarkInterrupted()

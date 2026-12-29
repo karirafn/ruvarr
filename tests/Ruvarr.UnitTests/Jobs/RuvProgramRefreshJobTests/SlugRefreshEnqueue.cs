@@ -143,4 +143,23 @@ public sealed class SlugRefreshEnqueue
         // Assert
         _tvdbLookupQueue.Items.Count.ShouldBe(1);
     }
+
+    [Fact]
+    public async Task DoesNotEnqueue_WhenTheProgramsMatchWasRemoved()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithMultipleEpisodes().Build();
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
+        program.LeaveUnmatched();
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        RuvProgramRefreshJob sut = CreateJob(dbContext);
+
+        // Act
+        await sut.Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        _tvdbLookupQueue.Items.ShouldBeEmpty();
+    }
 }

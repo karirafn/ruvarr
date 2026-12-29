@@ -53,6 +53,30 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
     }
 
     [Fact]
+    public async Task ProjectsWhenTheProgramWasCreated()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> handler =
+            scope.ServiceProvider.GetRequiredService<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
+
+        RuvProgram program = RuvProgram.Create(20003, "RÚV1", "Added Program", null, multipleEpisodes: true);
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<ProgramSummary> result = await handler
+            .Handle(new GetProgramsQuery(null, null, null, null, null, null, null), cancellationToken)
+            .ToListAsync(cancellationToken);
+
+        // Assert
+        result.Single(p => p.ProgramRuvId == 20003).Created.ShouldBe(program.Created);
+    }
+
+    [Fact]
     public async Task ReturnsProgramsWithoutEpisodes()
     {
         // Arrange
@@ -82,6 +106,65 @@ public sealed class GetProgramsHandlerTests(IntegrationTestFactory factory) : IC
         found.ProgramName.ShouldBe("Test Program");
         found.SeriesName.ShouldBeNull();
         found.EpisodeCount.ShouldBe(1);
+    }
+
+    private static RuvProgram LeftUnmatchedProgram(int ruvId)
+    {
+        RuvProgram program = RuvProgram.Create(ruvId, "RÚV1", "Left Unmatched Program", null, multipleEpisodes: true);
+        program.ScheduleLookup();
+        program.MatchTvdb(TvdbSeries.Create(ruvId + 1000, "Wrong Series"));
+        program.LeaveUnmatched();
+        return program;
+    }
+
+    [Fact]
+    public async Task CarriesTheLeftUnmatchedFlag()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> handler =
+            scope.ServiceProvider.GetRequiredService<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
+        dbContext.Set<RuvProgram>().Add(LeftUnmatchedProgram(20050));
+        dbContext.Set<RuvProgram>().Add(RuvProgram.Create(20051, "RÚV1", "Unmatched Program", null, multipleEpisodes: true));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<ProgramSummary> result = await handler
+            .Handle(new GetProgramsQuery(null, null, null, null, null, null, null), cancellationToken)
+            .ToListAsync(cancellationToken);
+
+        // Assert
+        result.Single(p => p.ProgramRuvId == 20050).IsLeftUnmatched.ShouldBeTrue();
+        result.Single(p => p.ProgramRuvId == 20051).IsLeftUnmatched.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task IncludesALeftUnmatchedProgramInUnmatched_AndLeavesItOutOfPending()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> handler =
+            scope.ServiceProvider.GetRequiredService<IStreamingRequestHandler<GetProgramsQuery, ProgramSummary>>();
+        dbContext.Set<RuvProgram>().Add(LeftUnmatchedProgram(20052));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<ProgramSummary> unmatched = await handler
+            .Handle(new GetProgramsQuery(null, IsUnmatched: true, null, null, null, null, null), cancellationToken)
+            .ToListAsync(cancellationToken);
+        List<ProgramSummary> pending = await handler
+            .Handle(new GetProgramsQuery(null, null, null, null, IsPendingLookup: true, null, null), cancellationToken)
+            .ToListAsync(cancellationToken);
+
+        // Assert
+        unmatched.ShouldContain(p => p.ProgramRuvId == 20052);
+        pending.ShouldNotContain(p => p.ProgramRuvId == 20052);
     }
 
     [Fact]

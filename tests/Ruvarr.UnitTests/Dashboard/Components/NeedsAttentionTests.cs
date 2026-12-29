@@ -262,4 +262,23 @@ public sealed class NeedsAttentionTests : DashboardSectionTestBase
         // Assert
         cut.WaitForAssertion(() => cut.Markup.ShouldContain("After"), Wait);
     }
+
+    [Fact]
+    public void ReloadsWhenAProgramsMatchIsRemoved()
+    {
+        // Arrange
+        IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList> handler = Substitute.For<IRequestHandler<GetNeedsAttentionQuery, NeedsAttentionList>>();
+        handler.Handle(Arg.Any<GetNeedsAttentionQuery>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult(new NeedsAttentionList([new UnmatchedEpisodesItem(1, "Before", 2, null)])),
+            Task.FromResult(new NeedsAttentionList([new UnmatchedEpisodesItem(2, "After", 2, null)])));
+        Services.AddSingleton(handler);
+        IRenderedComponent<NeedsAttention> cut = Render<NeedsAttention>();
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("Before"), Wait);
+
+        // Act
+        Publish(new ProgramUnmatchedEvent(1, "Before"));
+
+        // Assert
+        cut.WaitForAssertion(() => cut.Markup.ShouldContain("After"), Wait);
+    }
 }

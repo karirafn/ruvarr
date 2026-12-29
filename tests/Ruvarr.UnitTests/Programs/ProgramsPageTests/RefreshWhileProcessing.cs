@@ -41,6 +41,7 @@ public sealed class RefreshWhileProcessing : BunitContext
         // The page reads the same RÚV sync queue the refresh run follows.
         _refreshNotifier = _activity.Sync;
         Services.AddSingleton(_refreshNotifier);
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<ILogger<ProgramsPage>>(_logger);
 

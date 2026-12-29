@@ -8,4 +8,5 @@ internal sealed record ProgramRefreshRequestedEvent(
     string Name,
     bool HasSeries,
     bool HasMultipleEpisodes,
-    bool UserRequested = false) : IDomainEvent;
+    bool UserRequested = false,
+    bool IsLeftUnmatched = false) : IDomainEvent;

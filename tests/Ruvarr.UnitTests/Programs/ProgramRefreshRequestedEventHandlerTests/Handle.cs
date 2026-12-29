@@ -95,6 +95,21 @@ public sealed class Handle : IAsyncDisposable
     }
 
     [Fact]
+    public async Task DoesNotEnqueueSeriesLookupWhenProgramIsLeftUnmatched()
+    {
+        // Arrange
+        ProgramRefreshRequestedEventHandler sut = CreateSut();
+        ProgramRefreshRequestedEvent @event = new(1, "Test", HasSeries: false, HasMultipleEpisodes: true, IsLeftUnmatched: true);
+
+        // Act
+        await sut.Handle(@event, TestContext.Current.CancellationToken);
+
+        // Assert
+        _tvdbSeriesLookupNotifier.Items.ShouldBeEmpty();
+        _programRefreshNotifier.Items.ShouldHaveSingleItem().RuvId.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task DoesNotEnqueueSeriesLookupWhenProgramHasSingleEpisode()
     {
         // Arrange

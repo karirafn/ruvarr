@@ -8,6 +8,7 @@ using Ruvarr.Downloads.Domain;
 using Ruvarr.Downloads.Notifiers;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Infrastructure.Ruv;
+using Ruvarr.Programs.Domain;
 using Ruvarr.Settings;
 
 namespace Ruvarr.Jobs;
@@ -58,11 +59,7 @@ internal sealed class DownloadQueueProcessor(
         // startup, and the next run re-imports a file already in the completed directory.
         CancellationToken outcomeWrite = CancellationToken.None;
 
-        DownloadQueueItem? item = await dbContext.Set<DownloadQueueItem>()
-            .Include(x => x.Episode)
-                .ThenInclude(x => x.Program)
-            .Include(x => x.Episode)
-                .ThenInclude(x => x.TvdbEpisodes)
+        DownloadQueueItem? item = await ItemsWithEpisode()
             .Where(x => x.Status == DownloadQueueStatus.Pending)
             .ThatCanRun(sonarrConfigured, radarrConfigured)
             .InPickOrder()
@@ -73,6 +70,9 @@ internal sealed class DownloadQueueProcessor(
             logger.LogDebug("No pending items in download queue");
             return;
         }
+
+        int itemId = dbContext.Entry(item).Property<int>("id").CurrentValue;
+        EpisodeMatch startMatch = EpisodeMatch.Of(item.Episode);
 
         bool recordedFileExists = item.FileName is { } recorded
             && DownloadFileStore.CompletedFileExists(settings, item.Kind, recorded);
@@ -123,7 +123,7 @@ internal sealed class DownloadQueueProcessor(
             {
                 logger.LogError(ex, "FFmpeg download failed for {Episode}", item.Episode.ToString());
                 fileStore.DeleteIncomplete(settings, fileName);
-                item.MarkFailed("FFmpeg download failed");
+                item.MarkFailed(DownloadFailureReason.ForDownload(ex));
                 progressNotifier.FailDownload();
                 await dbContext.SaveChangesAsync(outcomeWrite);
                 return;
@@ -148,6 +148,53 @@ internal sealed class DownloadQueueProcessor(
             // After embedding, so the cut shortens the subtitles along with the picture and sound.
             await TrimLeftoversAsync(item, incompletePath, cancellationToken);
 
+            // The download can take many minutes, so the match may have been corrected or removed meanwhile.
+            EpisodeMatch? currentMatch = await ReadCurrentMatchAsync(itemId, cancellationToken);
+            if (currentMatch is null)
+            {
+                await DiscardDeletedAsync(item, settings, fileName);
+                return;
+            }
+
+            bool matchRemoved = false;
+            if (!currentMatch.IsSameAs(startMatch))
+            {
+                // Stores the trim figures, which the clear below would drop.
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                // A query on this context would return the tracked entities with the outdated match.
+                dbContext.ChangeTracker.Clear();
+                DownloadQueueItem? reloaded = await ItemsWithEpisode()
+                    .Where(x => EF.Property<int>(x, "id") == itemId)
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (reloaded is null)
+                {
+                    await DiscardDeletedAsync(item, settings, fileName);
+                    return;
+                }
+
+                item = reloaded;
+                kind = item.Kind;
+
+                // Importing would replace a library file nobody asked to replace (ADR 0015 dismisses a failed item alike).
+                if (item.IsDownloadedInSonarrOrRadarr)
+                {
+                    logger.LogWarning(
+                        "Not importing {Episode}: it was matched again during the download and Sonarr or Radarr already has the new target",
+                        item.Episode.ToString());
+                    fileStore.DeleteIncomplete(settings, fileName);
+                    item.Discard();
+                    dbContext.Remove(item);
+                    progressNotifier.CompleteDownload();
+                    await dbContext.SaveChangesAsync(outcomeWrite);
+                    return;
+                }
+
+                matchRemoved = startMatch.TvdbEpisodeIds.Count > 0
+                    && currentMatch.TvdbEpisodeIds.Count == 0
+                    && currentMatch.MovieTmdbId is null;
+            }
+
             if (!item.ImportUntrimmed && item.IsUntrimmed)
             {
                 logger.LogWarning(
@@ -171,7 +218,17 @@ internal sealed class DownloadQueueProcessor(
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "Failed to move {FileName} to completed directory for {Episode}", fileName, item.Episode.ToString());
-                item.MarkFailed("Failed to move file to completed directory");
+                item.MarkFailed(DownloadFailureReason.ForMove(ex));
+                progressNotifier.FailDownload();
+                await dbContext.SaveChangesAsync(outcomeWrite);
+                return;
+            }
+
+            // A failed item stays visible, and its retry reuses the file with whatever match exists then.
+            if (matchRemoved)
+            {
+                logger.LogWarning("Not importing {Episode}: its match was removed during the download", item.Episode.ToString());
+                item.MarkFailed("The episode's match was removed during the download");
                 progressNotifier.FailDownload();
                 await dbContext.SaveChangesAsync(outcomeWrite);
                 return;
@@ -202,6 +259,55 @@ internal sealed class DownloadQueueProcessor(
 
         item.MarkDownloaded();
         await dbContext.SaveChangesAsync(outcomeWrite);
+    }
+
+    private IQueryable<DownloadQueueItem> ItemsWithEpisode() => dbContext.Set<DownloadQueueItem>()
+        .Include(x => x.Episode)
+            .ThenInclude(x => x.Program)
+        .Include(x => x.Episode)
+            .ThenInclude(x => x.TvdbEpisodes);
+
+    private async Task<EpisodeMatch?> ReadCurrentMatchAsync(int itemId, CancellationToken cancellationToken)
+    {
+        var current = await dbContext.Set<DownloadQueueItem>()
+            .AsNoTracking()
+            .Where(x => EF.Property<int>(x, "id") == itemId)
+            .Select(x => new
+            {
+                SeriesTvdbId = x.Episode.Program.Series != null ? (int?)x.Episode.Program.Series.TvdbId : null,
+                MovieTmdbId = x.Episode.Program.Movie != null ? (int?)x.Episode.Program.Movie.TmdbId : null,
+                TvdbEpisodeIds = x.Episode.TvdbEpisodes.Select(t => t.TvdbId).ToList(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return current is null
+            ? null
+            : new EpisodeMatch(current.SeriesTvdbId, current.MovieTmdbId, current.TvdbEpisodeIds.ToHashSet());
+    }
+
+    private async Task DiscardDeletedAsync(DownloadQueueItem item, RuvarrSettings settings, string fileName)
+    {
+        logger.LogWarning("Not importing {Episode}: its download was deleted while it ran", item.Episode.ToString());
+        fileStore.DeleteIncomplete(settings, fileName);
+
+        // The row is gone, so nothing may be written for it; SaveChangesAsync still dispatches the event of a tracked entry.
+        dbContext.Entry(item).State = EntityState.Unchanged;
+        item.Discard();
+        progressNotifier.CompleteDownload();
+        await dbContext.SaveChangesAsync(CancellationToken.None);
+    }
+
+    private sealed record EpisodeMatch(int? SeriesTvdbId, int? MovieTmdbId, IReadOnlySet<int> TvdbEpisodeIds)
+    {
+        public static EpisodeMatch Of(RuvEpisode episode) => new(
+            episode.Program.Series?.TvdbId,
+            episode.Program.Movie?.TmdbId,
+            episode.TvdbEpisodes.Select(x => x.TvdbId).ToHashSet());
+
+        public bool IsSameAs(EpisodeMatch other) =>
+            SeriesTvdbId == other.SeriesTvdbId
+            && MovieTmdbId == other.MovieTmdbId
+            && TvdbEpisodeIds.SetEquals(other.TvdbEpisodeIds);
     }
 
     private async Task TrimLeftoversAsync(DownloadQueueItem item, string incompletePath, CancellationToken cancellationToken)

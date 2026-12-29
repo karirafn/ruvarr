@@ -121,6 +121,7 @@ public sealed class BrandIconLinks : BunitContext
             .Returns(AsyncEnumerable.Empty<Ruvarr.Programs.Events.ProgramCreatedEvent>());
         Services.AddSingleton(broadcaster);
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(new ProgramsFilterState());
 
         IStreamingRequestHandler<GetProgramsQuery, ProgramSummary> handler =

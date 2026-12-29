@@ -36,6 +36,7 @@ public sealed class RowContent : BunitContext
     public RowContent()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_broadcaster);
         Services.AddSingleton(new ProgramsFilterState());
@@ -113,6 +114,19 @@ public sealed class RowContent : BunitContext
 
         // Assert
         cut.Find("td.list-match").TextContent.Trim().ShouldBe("Unmatched");
+    }
+
+    [Fact]
+    public void ShowsLeftUnmatched_WhenTheUserRemovedTheMatch()
+    {
+        // Arrange
+        _rows = [Summary(isLeftUnmatched: true)];
+
+        // Act
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+
+        // Assert
+        cut.Find("td.list-match .list-muted").TextContent.ShouldBe("Left unmatched");
     }
 
     [Fact]
@@ -286,6 +300,21 @@ public sealed class RowContent : BunitContext
     }
 
     [Fact]
+    public async Task ReloadsInPlace_WhenAProgramsMatchIsRemoved()
+    {
+        // Arrange
+        _rows = [Summary(name: "Before", seriesName: "Belfer", tvdbSeriesId: 5)];
+        IRenderedComponent<ProgramsPage> cut = RenderLoaded();
+        _rows = [Summary(name: "After", isLeftUnmatched: true)];
+
+        // Act
+        _broadcaster.Publish(new ProgramUnmatchedEvent(1, "x"));
+
+        // Assert
+        await cut.WaitForAssertionAsync(() => cut.Find("td.list-match").TextContent.Trim().ShouldBe("Left unmatched"));
+    }
+
+    [Fact]
     public async Task ReloadsInPlace_WhenMonitoredStatusChanges()
     {
         // Arrange
@@ -406,7 +435,8 @@ public sealed class RowContent : BunitContext
         bool isMonitored = false,
         DateTime? nextLookup = null,
         EpisodeMatchStatus matchStatus = EpisodeMatchStatus.NoneMatched,
-        int? tmdbMovieId = null) => new(
+        int? tmdbMovieId = null,
+        bool isLeftUnmatched = false) => new(
         Channel: "RÚV",
         ProgramName: name,
         ProgramRuvId: id,
@@ -428,7 +458,8 @@ public sealed class RowContent : BunitContext
         ForeignName: foreignName,
         RuvRuntimeMinutes: null,
         TmdbMovieId: tmdbMovieId,
-        NextLookup: nextLookup);
+        NextLookup: nextLookup,
+        IsLeftUnmatched: isLeftUnmatched);
 
     protected override async ValueTask DisposeAsyncCore()
     {

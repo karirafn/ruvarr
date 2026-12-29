@@ -115,6 +115,7 @@ internal sealed class GetNeedsAttentionHandler(
             .Where(e => e.Program.HasMissingEpisodes)
             .Where(e => e.Program.Series != null)
             .Where(e => e.TvdbEpisodes.Count == 0)
+            .Where(e => !e.IsLeftUnmatched)
             .Select(e => new { e.Program.RuvId, e.Program.Name, e.ExpiryDate })
             .ToListAsync(cancellationToken);
 

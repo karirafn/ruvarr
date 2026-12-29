@@ -51,6 +51,10 @@ public static class ProgramErrors
         "Programs.ManualSeasons.NoSeries",
         "Seasons can only be set on a program matched to a TVDB series.");
 
+    public static RuvarrError DownloadRunning => new(
+        "Programs.DownloadRunning",
+        "A download of this program is running. Try again when it has finished.");
+
     public static RuvarrError TooManyTvdbIds => new(
         "Episodes.TooManyTvdbIds",
         "Cannot match more than 10 TVDB episodes at once.");

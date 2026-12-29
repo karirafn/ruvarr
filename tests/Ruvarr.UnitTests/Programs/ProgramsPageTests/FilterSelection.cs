@@ -29,6 +29,7 @@ public sealed class FilterSelection : BunitContext
     public FilterSelection()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(_activity.Monitor);
         IDomainEventBroadcaster broadcaster = Substitute.For<IDomainEventBroadcaster>();
         broadcaster.Subscribe<QueueChangedEvent<ProgramRefreshQueueItemSummary>>(Arg.Any<CancellationToken>())

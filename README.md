@@ -94,8 +94,10 @@ The app will be available at `http://localhost:8080`.
 
 1. Copy `unraid/ruvarr.xml` to `/boot/config/plugins/dockerMan/templates-user/my-ruvarr.xml`.
 2. Docker tab → Add Container → Template `ruvarr` → Apply.
-3. For updates, either use the Docker tab's "check for updates" or install the "Auto Update Applications" plugin from Apps.
-4. To pin a specific build, change the Repository tag from `main` to a version, such as `ghcr.io/karirafn/ruvarr:2026.12.24`. Every published image gets a version tag, and a version tag names exactly one image: it is never moved or rebuilt. The app shows its version at the bottom of the menu, linked to the commit it was built from.
+3. The template restarts Ruvarr after a crash and after the Docker daemon restarts, but not after you stop it by hand. A container that is unhealthy but still running is not restarted.
+4. A container installed from an earlier template has no restart policy. To add it: Docker tab → the container → Edit → Advanced View → Extra Parameters → add `--restart unless-stopped` → Apply.
+5. For updates, either use the Docker tab's "check for updates" or install the "Auto Update Applications" plugin from Apps.
+6. To pin a specific build, change the Repository tag from `main` to a version, such as `ghcr.io/karirafn/ruvarr:2026.12.24`. Every published image gets a version tag, and a version tag names exactly one image: it is never moved or rebuilt. The app shows its version at the bottom of the menu, linked to the commit it was built from.
 
 `ghcr.io/karirafn/ruvarr:main` is published nightly at 20:17 UTC, and only when files that go into the image changed. An image is published only after it has started and answered `/health`. These are the scheduled start times, and GitHub can start a run hours later. It is also rebuilt without the build cache every Saturday at 21:17 UTC, so security updates to the .NET base image and FFmpeg arrive without a code change. Running the "nightly-image" workflow from the Actions tab (`workflow_dispatch`) publishes subject to the same change check, unless the `refresh_base` input is on, which forces a rebuild without the cache. Each published image is versioned by its UTC build date (`2026.12.24`). When an image for that date already exists, the next one that day gets a counter: `2026.12.24.2`, then `2026.12.24.3`, and so on. The version is also the image's `org.opencontainers.image.version` label, and the commit is its `org.opencontainers.image.revision` label.
 
@@ -120,7 +122,7 @@ Deployment configuration:
 
 SQLite, stored in `data/ruvarr.db`. Migrations run automatically on startup.
 
-Before applying migrations to an existing database, Ruvarr writes a backup to `data/backups/`, named `ruvarr-<last applied migration>-<UTC time as yyyyMMddHHmmss>.db`. The newest three backups are kept and older ones are deleted. No backup is written for a new database, or when no migration is pending. If the backup can't be written, no migration is applied and startup fails.
+Before applying migrations to an existing database, Ruvarr writes a backup to `data/backups/`, named `ruvarr-<last applied migration>-<UTC time as yyyyMMddHHmmss>.db`. The newest three backups are kept and older ones are deleted. No backup is written for a new database, or when no migration is pending. If the backup can't be written, no migration is applied and startup fails. When a migration fails, later starts that retry it keep the backup from before the first attempt and write no new backup, so retries neither back up a possibly damaged database nor delete the good backup; the first start that succeeds ends the attempt. A restored backup, or any other replacement for `data/ruvarr.db`, starts a new attempt with its own backup.
 
 To restore a backup after a failed migration:
 

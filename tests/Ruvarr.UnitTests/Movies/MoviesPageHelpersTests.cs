@@ -1,3 +1,4 @@
+using Ruvarr.Movies.Filters;
 using Ruvarr.Contracts;
 
 using Shouldly;
@@ -20,7 +21,23 @@ public sealed class MoviesPageHelpersTests
     [InlineData("Home Alone", null, "Home Alone")]
     [InlineData(null, null, null)]
     public void SecondaryLineOmitsWhateverIsMissing(string? foreign, int? runtime, string? expected) =>
-        MoviesPage.FormatSecondaryLine(Movie(foreign, runtime)).ShouldBe(expected);
+        MoviesPage.FormatSecondaryLine(Movie(foreign, runtime), null, TimeZoneInfo.Utc, new DateOnly(2026, 12, 29)).ShouldBe(expected);
+
+    [Fact]
+    public void SecondaryLineStartsWithTheExpiry_WhenSortedByExpires() =>
+        MoviesPage.FormatSecondaryLine(Movie() with { ExpiryDate = new DateOnly(2027, 1, 3) }, MoviesSortColumn.Expires, TimeZoneInfo.Utc, new DateOnly(2026, 12, 29))
+            .ShouldBe("expires in 5 days · Home Alone · 98 min");
+
+    [Fact]
+    public void SecondaryLineHasNoDate_WhenSortedByExpiresWithoutAnExpiryDate() =>
+        MoviesPage.FormatSecondaryLine(Movie(), MoviesSortColumn.Expires, TimeZoneInfo.Utc, new DateOnly(2026, 12, 29))
+            .ShouldBe("Home Alone · 98 min");
+
+    [Fact]
+    public void SecondaryLineStartsWithTheAddedDateInTheGivenTimeZone_WhenSortedByAdded() =>
+        MoviesPage.FormatSecondaryLine(Movie() with { Created = new DateTime(2026, 12, 24, 23, 30, 0, DateTimeKind.Utc) }, MoviesSortColumn.Added,
+            TimeZoneInfo.CreateCustomTimeZone("plus2", TimeSpan.FromHours(2), "plus2", "plus2"), new DateOnly(2026, 12, 29))
+            .ShouldBe("added 2026-12-25 · Home Alone · 98 min");
 
     [Theory]
     [InlineData("aleinn", true)]

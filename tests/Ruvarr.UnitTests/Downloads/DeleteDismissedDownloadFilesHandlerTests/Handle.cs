@@ -55,7 +55,7 @@ public sealed class Handle : IDisposable
         DownloadQueueItem item = new DownloadQueueItemBuilder().Failed("reason").Build();
         item.Dismiss();
         fileName = item.FileName!;
-        return new DownloadDismissedEvent(item);
+        return item.DomainEvents.OfType<DownloadDismissedEvent>().Single();
     }
 
     private static string TmpSibling(string path) =>
@@ -128,7 +128,7 @@ public sealed class Handle : IDisposable
         await File.WriteAllTextAsync(incompletePath, "data", TestContext.Current.CancellationToken);
 
         // Act
-        await _sut.Handle(new DownloadDismissedEvent(item), TestContext.Current.CancellationToken);
+        await _sut.Handle(new DownloadDismissedEvent(item, item.Kind), TestContext.Current.CancellationToken);
 
         // Assert
         item.FileName.ShouldBeNull();
@@ -150,7 +150,28 @@ public sealed class Handle : IDisposable
         await File.WriteAllTextAsync(moviePath, "data", TestContext.Current.CancellationToken);
 
         // Act
-        await _sut.Handle(new DownloadDismissedEvent(item), TestContext.Current.CancellationToken);
+        await _sut.Handle(item.DomainEvents.OfType<DownloadDismissedEvent>().Single(), TestContext.Current.CancellationToken);
+
+        // Assert
+        File.Exists(moviePath).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task OfAMovieItemWhoseMatchWasRemovedAfterTheDismissal_DeletesCompletedFileFromMovieDirectory()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
+        program.MatchTmdb(new TmdbMovieBuilder().WithName("Home Alone").WithYear(1990).Build());
+        RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).Build();
+        DownloadQueueItem item = new DownloadQueueItemBuilder().WithEpisode(episode).Failed("reason").Build();
+        item.DismissForRemovedMatch();
+        program.LeaveUnmatched();
+        Directory.CreateDirectory(_settings.ResolvedMovieDownloadDirectory);
+        string moviePath = Path.Join(_settings.ResolvedMovieDownloadDirectory, item.FileName);
+        await File.WriteAllTextAsync(moviePath, "data", TestContext.Current.CancellationToken);
+
+        // Act
+        await _sut.Handle(item.DomainEvents.OfType<DownloadDismissedEvent>().Single(), TestContext.Current.CancellationToken);
 
         // Assert
         File.Exists(moviePath).ShouldBeFalse();

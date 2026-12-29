@@ -3,7 +3,7 @@ namespace Ruvarr.Health;
 internal static class ServiceCollectionExtensions
 {
     // Checks cover only what Ruvarr needs to serve. Outbound services (Sonarr, TVDB, TMDB, RÚV) are
-    // left out, because the deploy rolls back an unhealthy container and their outages are not a release fault.
+    // left out, because their outages say nothing about whether Ruvarr itself works.
     internal static IServiceCollection AddHealth(this IServiceCollection services)
     {
         services.AddHealthChecks()

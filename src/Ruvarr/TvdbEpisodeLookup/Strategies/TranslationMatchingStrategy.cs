@@ -11,7 +11,7 @@ internal sealed class TranslationMatchingStrategy(
 {
     public async Task MatchAsync(EpisodeMatchingContext context, CancellationToken cancellationToken)
     {
-        List<RuvEpisode> unmatchedEpisodes = [.. context.Program.Episodes.Where(x => x.TvdbEpisodes.Count == 0)];
+        List<RuvEpisode> unmatchedEpisodes = [.. context.Program.Episodes.Where(x => x.TvdbEpisodes.Count == 0 && !x.IsLeftUnmatched)];
 
         if (unmatchedEpisodes.Count == 0)
         {

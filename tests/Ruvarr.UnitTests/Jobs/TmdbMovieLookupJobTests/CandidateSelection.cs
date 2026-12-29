@@ -172,4 +172,21 @@ public sealed class CandidateSelection : IDisposable
         // Assert
         await _tmdb.DidNotReceive().SearchMovieAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task SkipsACandidateWhoseMatchWasRemoved()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithMovieCandidate().Build();
+        program.MatchTmdb(new TmdbMovieBuilder().Build());
+        program.LeaveUnmatched();
+        AddEpisode(program);
+        await SaveAsync(program);
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        await _tmdb.DidNotReceive().SearchMovieAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
 }

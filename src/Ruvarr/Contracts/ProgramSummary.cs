@@ -29,7 +29,9 @@ public sealed record ProgramSummary(
     Uri? SonarrUrl = null,
     Uri? RadarrUrl = null,
     DateTime? NextLookup = null,
-    int? StatedSeasonLength = null)
+    int? StatedSeasonLength = null,
+    bool IsLeftUnmatched = false,
+    DateTime? Created = null)
 {
     public bool IsMovie => IsMovieMatch || IsMovieCandidate;
 }

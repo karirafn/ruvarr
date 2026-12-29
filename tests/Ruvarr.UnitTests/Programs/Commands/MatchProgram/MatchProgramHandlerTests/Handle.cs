@@ -217,4 +217,51 @@ public sealed class Handle
         result.IsSuccess.ShouldBeTrue();
         existingSeries.Slug.ShouldBe("test-series");
     }
+
+    [Fact]
+    public async Task RemovesEpisodeLinksOfTheOldSeriesFromTheDatabase()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        string dbPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
+        try
+        {
+            RuvarrDbContext CreateSqliteContext() => new(
+                new DbContextOptionsBuilder<RuvarrDbContext>()
+                    .UseSqlite($"Data Source={dbPath}")
+                    .UseSnakeCaseNamingConvention()
+                    .Options,
+                _serviceProvider);
+
+            using (RuvarrDbContext seed = CreateSqliteContext())
+            {
+                await seed.Database.EnsureCreatedAsync(cancellationToken);
+                RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithMultipleEpisodes().Build();
+                program.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
+                program.TryAddEpisode("ep-1", new Uri("http://ruv.is/1"), "One", "d", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+                program.Episodes.Single().Match(11, 1, 1, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+                seed.Set<RuvProgram>().Add(program);
+                await seed.SaveChangesAsync(cancellationToken);
+            }
+
+            _tvdb.GetSeriesAsync(2000, Arg.Any<CancellationToken>())
+                .Returns(new TvdbSeriesDataBuilder().WithId(2000).WithName("Other").Build());
+
+            // Act
+            using (RuvarrDbContext actContext = CreateSqliteContext())
+            {
+                RuvarrResult result = await CreateHandler(actContext).Handle(new MatchProgramCommand(1, 2000), cancellationToken);
+                result.IsSuccess.ShouldBeTrue();
+            }
+
+            // Assert
+            using RuvarrDbContext assertContext = CreateSqliteContext();
+            (await assertContext.Set<TvdbEpisode>().CountAsync(cancellationToken)).ShouldBe(0);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            File.Delete(dbPath);
+        }
+    }
 }

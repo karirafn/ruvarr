@@ -1,3 +1,3 @@
 namespace Ruvarr.Movies.Filters;
 
-internal enum MoviesSortColumn { Name, Tmdb, Status }
+internal enum MoviesSortColumn { Name, Tmdb, Status, Added, Expires }

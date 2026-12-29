@@ -32,7 +32,8 @@ internal sealed class GetProgramEpisodesHandler(RuvarrDbContext dbContext) : IRe
                 ProgramRuvId = x.Program.RuvId,
                 SeriesSlug = x.Program.Series!.Slug,
                 x.Duration,
-                x.ExpiryDate
+                x.ExpiryDate,
+                x.IsLeftUnmatched
             })
             .ToListAsync(cancellationToken);
 
@@ -64,7 +65,8 @@ internal sealed class GetProgramEpisodesHandler(RuvarrDbContext dbContext) : IRe
                 [.. x.Items.Select(d => new LibraryStatusItem(x.RuvId, d.Status, d.NextRetryAt, d.AwaitingImportSince, d.Created))],
                 sonarrStatus),
             x.ExpiryDate,
-            RuvEpisode.EpisodeNumberOf(x.Title));
+            RuvEpisode.EpisodeNumberOf(x.Title),
+            x.IsLeftUnmatched);
         })
             .ToList();
     }

@@ -98,6 +98,31 @@ public sealed class GetPipelineHealthHandlerTests(IntegrationTestFactory factory
         health.TmdbMovieLookup.PendingCount.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task LeavesAMovieCandidateWhoseMatchWasRemovedOutOfThePendingTmdbCount()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram pending = new RuvProgramBuilder().WithRuvId(4201).WithMovieCandidate().Build();
+        pending.TryAddEpisode("a", new Uri("http://test.com"), "A", "d", Now.UtcDateTime, TimeSpan.FromMinutes(90));
+        RuvProgram leftUnmatched = new RuvProgramBuilder().WithRuvId(4202).WithMovieCandidate().Build();
+        leftUnmatched.TryAddEpisode("b", new Uri("http://test.com"), "B", "d", Now.UtcDateTime, TimeSpan.FromMinutes(90));
+        leftUnmatched.MatchTmdb(new TmdbMovieBuilder().WithId(9402).Build());
+        leftUnmatched.LeaveUnmatched();
+        dbContext.AddRange(pending, leftUnmatched);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        PipelineHealth health = await Handler(scope).Handle(new GetPipelineHealthQuery(), cancellationToken);
+
+        // Assert
+        health.TmdbMovieLookup.PendingCount.ShouldBe(1);
+    }
+
     private static IRequestHandler<GetPipelineHealthQuery, PipelineHealth> Handler(AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<IRequestHandler<GetPipelineHealthQuery, PipelineHealth>>();
 }

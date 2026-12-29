@@ -7,7 +7,8 @@ namespace Ruvarr;
 
 /// <summary>
 /// Applies pending migrations at startup, first writing a backup of an existing database so a faulty
-/// migration cannot damage the only copy of the data.
+/// migration cannot damage the only copy of the data. Retries after a failed migration keep the backup from
+/// before the first attempt instead of writing more backups of a possibly damaged database.
 /// </summary>
 internal sealed class DatabaseMigrator(RuvarrDbContext dbContext, TimeProvider timeProvider, ILogger<DatabaseMigrator> logger)
 {
@@ -15,10 +16,20 @@ internal sealed class DatabaseMigrator(RuvarrDbContext dbContext, TimeProvider t
     private const string BackupExtension = ".db";
     private const string TemporaryExtension = ".tmp";
 
+    // PRAGMA user_version 1 marks a migration attempt that started after a backup was written and has not
+    // yet finished. A failed migration can leave the database partly migrated, so while the mark is set a
+    // retry keeps the earlier backup: writing another would copy a possibly damaged database, and rotation
+    // would eventually delete the good backup. The mark lives in the database file, not in a file beside it, so a restored backup
+    // or any other replacement copy carries its own state: backups are taken before the mark is set, so
+    // they hold 0 and restoring one starts a new attempt with its own backup. SQLite itself never uses
+    // user_version (https://www.sqlite.org/pragma.html#pragma_user_version); other values are not the mark.
+    private const long UnfinishedAttemptMark = 1;
+
     public async Task MigrateAsync(CancellationToken cancellationToken)
     {
         await BackUpBeforeMigratingAsync(cancellationToken);
         await dbContext.Database.MigrateAsync(cancellationToken);
+        await ClearUnfinishedAttemptMarkAsync(cancellationToken);
     }
 
     private async Task BackUpBeforeMigratingAsync(CancellationToken cancellationToken)
@@ -39,6 +50,16 @@ internal sealed class DatabaseMigrator(RuvarrDbContext dbContext, TimeProvider t
         string lastApplied = applied.Order(StringComparer.Ordinal).Last();
         string backupsDirectory = Path.Combine(Path.GetDirectoryName(databasePath)!, "backups");
         string prefix = Path.GetFileNameWithoutExtension(databasePath) + "-";
+
+        string? keptBackup = CompletedBackups(backupsDirectory, prefix).LastOrDefault();
+        if (keptBackup is not null && await ReadUserVersionAsync(cancellationToken) == UnfinishedAttemptMark)
+        {
+            logger.LogInformation(
+                "Kept the database backup {BackupPath} from an earlier unfinished migration attempt; no new backup was written.",
+                keptBackup);
+            return;
+        }
+
         string timestamp = timeProvider.GetUtcNow().UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
         string backupPath = Path.Combine(backupsDirectory, prefix + lastApplied + "-" + timestamp + BackupExtension);
 
@@ -56,7 +77,21 @@ internal sealed class DatabaseMigrator(RuvarrDbContext dbContext, TimeProvider t
 
         logger.LogInformation("Backed up the database to {BackupPath} before applying migrations.", backupPath);
         DeleteOldBackups(backupsDirectory, prefix);
+        await SetUnfinishedAttemptMarkAsync(cancellationToken);
     }
+
+    private async Task ClearUnfinishedAttemptMarkAsync(CancellationToken cancellationToken)
+    {
+        if (await ReadUserVersionAsync(cancellationToken) == UnfinishedAttemptMark)
+            await dbContext.Database.ExecuteSqlRawAsync("PRAGMA user_version = 0;", cancellationToken);
+    }
+
+    private Task<long> ReadUserVersionAsync(CancellationToken cancellationToken) =>
+        dbContext.Database.SqlQuery<long>($"SELECT user_version AS Value FROM pragma_user_version")
+            .SingleAsync(cancellationToken);
+
+    private Task<int> SetUnfinishedAttemptMarkAsync(CancellationToken cancellationToken) =>
+        dbContext.Database.ExecuteSqlRawAsync("PRAGMA user_version = 1;", cancellationToken);
 
     private static bool IsInMemory(SqliteConnectionStringBuilder connection) =>
         connection.Mode == SqliteOpenMode.Memory
@@ -79,12 +114,7 @@ internal sealed class DatabaseMigrator(RuvarrDbContext dbContext, TimeProvider t
 
     private void DeleteOldBackups(string backupsDirectory, string prefix)
     {
-        // Names start with the migration id, which starts with a timestamp, so ordinal order is age order.
-        IEnumerable<string> oldBackups = Directory.EnumerateFileSystemEntries(backupsDirectory, prefix + "*" + BackupExtension)
-            .Where(path => Path.GetFileName(path).StartsWith(prefix, StringComparison.Ordinal)
-                && path.EndsWith(BackupExtension, StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .SkipLast(BackupsKept);
+        IEnumerable<string> oldBackups = CompletedBackups(backupsDirectory, prefix).SkipLast(BackupsKept);
 
         foreach (string oldBackup in oldBackups)
         {
@@ -97,5 +127,17 @@ internal sealed class DatabaseMigrator(RuvarrDbContext dbContext, TimeProvider t
                 logger.LogWarning(exception, "Could not delete the old database backup {BackupPath}.", oldBackup);
             }
         }
+    }
+
+    private static List<string> CompletedBackups(string backupsDirectory, string prefix)
+    {
+        if (!Directory.Exists(backupsDirectory))
+            return [];
+
+        // Names start with the migration id, which starts with a timestamp, so ordinal order is age order.
+        return [.. Directory.EnumerateFileSystemEntries(backupsDirectory, prefix + "*" + BackupExtension)
+            .Where(path => Path.GetFileName(path).StartsWith(prefix, StringComparison.Ordinal)
+                && path.EndsWith(BackupExtension, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
     }
 }

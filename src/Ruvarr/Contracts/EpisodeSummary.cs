@@ -11,4 +11,5 @@ public sealed record EpisodeSummary(
     SonarrEpisodeStatus? SonarrStatus,
     LibraryStatusView? LibraryStatus = null,
     DateOnly? ExpiryDate = null,
-    int? RuvEpisodeNumber = null);
+    int? RuvEpisodeNumber = null,
+    bool IsLeftUnmatched = false);
