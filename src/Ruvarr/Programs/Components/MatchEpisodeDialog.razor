@@ -4,6 +4,7 @@
 @using System.Globalization
 @using Ruvarr.Programs.Commands.MatchEpisode
 @using Ruvarr.Programs.Queries.GetEpisodeMatchSuggestion
+@using Ruvarr.Programs.Queries.GetMatchedTvdbEpisodeIds
 @using Ruvarr.Programs.Queries.GetTvdbSeriesEpisodes
 @implements IAsyncDisposable
 @inject IServiceScopeFactory ScopeFactory
@@ -38,6 +39,7 @@
                     Episodes="_allEpisodes"
                     @bind-SelectedEpisodeId="entry.SelectedEpisodeId"
                     DefaultSeason="_defaultSeason"
+                    MatchedIds="_matchedIds"
                     OnSubmitRequested="HandleSubmitRequested"
                     AriaDescribedBy="@(suggested is null ? null : SuggestionNoteId)"
                     @ref="entry.ComboboxRef" />
@@ -102,6 +104,7 @@
     private string _episodeTitle = string.Empty;
     private int? _defaultSeason;
     private SuggestedEpisode? _suggestion;
+    private IReadOnlySet<int> _matchedIds = new HashSet<int>();
     private IReadOnlyList<int> _declaredSeasons = [];
 
     private const string SuggestionNoteId = "match-suggestion-note";
@@ -119,6 +122,7 @@
         _matchEntries = [new MatchEntry()];
         _suggestion = null;
         _declaredSeasons = [];
+        _matchedIds = new HashSet<int>();
 
         await InvokeAsync(StateHasChanged);
         await Js.TryInvokeVoidAsync("showDialog", _dialog);
@@ -134,18 +138,22 @@
             IRequestHandler<GetTvdbSeriesEpisodesQuery, IReadOnlyList<TvdbSeriesEpisode>> handler =
                 scope.ServiceProvider.GetRequiredService<IRequestHandler<GetTvdbSeriesEpisodesQuery, IReadOnlyList<TvdbSeriesEpisode>>>();
             Task<IReadOnlyList<TvdbSeriesEpisode>> episodesTask = handler.Handle(new GetTvdbSeriesEpisodesQuery(_tvdbSeriesId), _cts.Token);
+            Task<IReadOnlySet<int>> matchedTask = GetMatchedIdsAsync(scope.ServiceProvider, ruvId);
 
             if (_currentMatches.Count > 0)
             {
+                await Task.WhenAll(episodesTask, matchedTask);
                 _allEpisodes = await episodesTask;
+                _matchedIds = await matchedTask;
                 _defaultSeason = _currentMatches.Min(m => m.SeasonNumber);
                 _matchEntries = [.. _currentMatches.Select(m => new MatchEntry { SelectedEpisodeId = m.TvdbId })];
             }
             else
             {
                 Task<EpisodeMatchSuggestion?> suggestionTask = GetSuggestionAsync(scope.ServiceProvider, ruvId);
-                await Task.WhenAll(episodesTask, suggestionTask);
+                await Task.WhenAll(episodesTask, suggestionTask, matchedTask);
                 _allEpisodes = await episodesTask;
+                _matchedIds = await matchedTask;
                 ApplySuggestion(await suggestionTask);
             }
         }
@@ -186,6 +194,21 @@
         {
             // A suggestion is a convenience: without one the dialog works as an unsuggested manual match.
             return null;
+        }
+    }
+
+    private async Task<IReadOnlySet<int>> GetMatchedIdsAsync(IServiceProvider services, string ruvId)
+    {
+        try
+        {
+            IRequestHandler<GetMatchedTvdbEpisodeIdsQuery, IReadOnlySet<int>> handler =
+                services.GetRequiredService<IRequestHandler<GetMatchedTvdbEpisodeIdsQuery, IReadOnlySet<int>>>();
+            return await handler.Handle(new GetMatchedTvdbEpisodeIdsQuery(_tvdbSeriesId, ruvId), _cts.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Grouping is a convenience: without it the list is shown ungrouped.
+            return new HashSet<int>();
         }
     }
 
@@ -296,6 +319,7 @@
         _episodeTitle = string.Empty;
         _suggestion = null;
         _declaredSeasons = [];
+        _matchedIds = new HashSet<int>();
         _defaultSeason = null;
     }
 
