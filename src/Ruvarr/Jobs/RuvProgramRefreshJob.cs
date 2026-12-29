@@ -211,6 +211,7 @@ internal sealed class RuvProgramRefreshJob(
         List<RuvProgram> unmatchedPrograms = await dbContext.Set<RuvProgram>()
             .Where(x => x.HasMultipleEpisodes)
             .Where(x => x.Series == null)
+            .Where(x => !x.IsLeftUnmatched)
             .Where(x => x.NextLookup == null || x.NextLookup <= DateTime.UtcNow)
             .ToListAsync(cancellationToken);
 

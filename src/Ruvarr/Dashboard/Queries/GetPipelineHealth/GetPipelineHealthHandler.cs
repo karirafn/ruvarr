@@ -83,6 +83,7 @@ internal sealed class GetPipelineHealthHandler(
             .Where(x => x.IsMovieCandidate)
             .Where(x => x.Movie == null)
             .Where(x => x.Series == null)
+            .Where(x => !x.IsLeftUnmatched)
             .Where(x => x.Episodes.Any())
             .Where(x => x.NextLookup == null || x.NextLookup <= utcNow)
             .CountAsync(cancellationToken);

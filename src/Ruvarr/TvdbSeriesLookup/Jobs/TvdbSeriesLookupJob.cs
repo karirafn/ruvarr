@@ -67,6 +67,13 @@ internal sealed class TvdbSeriesLookupJob(
                 return;
             }
 
+            // The match may have been removed after the program was queued.
+            if (program.IsLeftUnmatched)
+            {
+                logger.LogDebug("Skipping TVDB series lookup for program '{Name}', whose match the user removed", program.Name);
+                return;
+            }
+
             // A single-episode program is a movie or a one-off; only a series belongs in TVDB.
             if (!program.HasMultipleEpisodes)
             {

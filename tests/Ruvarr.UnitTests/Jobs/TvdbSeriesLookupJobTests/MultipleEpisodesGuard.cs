@@ -104,4 +104,25 @@ public sealed class MultipleEpisodesGuard : IDisposable
         // Assert
         _lookupQueue.Items.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task DoesNotSearchTvdbForAProgramWhoseMatchWasRemovedAfterItWasQueued()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(2).WithMultipleEpisodes().Build();
+        _dbContext.Add(program);
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _lookupQueue.Enqueue(2, program.Name);
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
+        program.LeaveUnmatched();
+        await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        await CreateJob().Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        await _tvdb.DidNotReceive().SearchAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<CancellationToken>());
+        program.NextLookup.ShouldBeNull();
+        _lookupQueue.Items.ShouldBeEmpty();
+    }
 }
