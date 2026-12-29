@@ -41,7 +41,7 @@ public sealed class EmptySearchResults : BunitContext
         IRenderedComponent<MatchProgramDialog> cut = Render<MatchProgramDialog>();
 
         // Act
-        await cut.Instance.OpenAsync(ruvId: 1, currentTvdbSeriesId: null, programName: "Test Program", isFixMatch: false);
+        await cut.Instance.OpenAsync(ruvId: 1, programName: "Test Program", tvdb: TvdbMatchInput.For("Test Program", null, null, null));
 
         // Assert
         string emptyMessage = cut.Find(".suggestion-empty").TextContent;

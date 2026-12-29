@@ -520,7 +520,7 @@ else
         }
 
         await _matchProgramDialog.OpenAsync(
-            movie.ProgramRuvId, null, movie.ProgramName, movie.TmdbTitle is not null,
+            movie.ProgramRuvId, movie.ProgramName,
             TmdbMatchInput.For(movie.ProgramName, movie.ForeignName, movie.RuntimeMinutes, movie.TmdbMovieId));
     }
 
