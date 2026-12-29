@@ -12,6 +12,7 @@ using Ruvarr.Programs.Commands.MatchProgram;
 using Ruvarr.Programs.Commands.MatchProgramEpisodes;
 using Ruvarr.Programs.Commands.MatchProgramToTmdb;
 using Ruvarr.Programs.Commands.RefreshProgram;
+using Ruvarr.Programs.Commands.RemoveEpisodeMatch;
 using Ruvarr.Programs.Commands.SetManualSeasons;
 using Ruvarr.Programs.Events;
 using Ruvarr.Programs.Queries.GetEpisodeMatchSuggestion;
@@ -53,6 +54,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IRequestHandler<GetEpisodeMatchSuggestionQuery, EpisodeMatchSuggestion?>, GetEpisodeMatchSuggestionHandler>();
         services.AddTransient<IRequestHandler<GetMatchedTvdbEpisodeIdsQuery, IReadOnlySet<int>>, GetMatchedTvdbEpisodeIdsHandler>();
         services.AddTransient<IRequestHandler<MatchEpisodeCommand>, MatchEpisodeHandler>();
+        services.AddTransient<IRequestHandler<RemoveEpisodeMatchCommand>, RemoveEpisodeMatchHandler>();
         services.AddTransient<IRequestHandler<MatchProgramCommand>, MatchProgramHandler>();
         services.AddTransient<IRequestHandler<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>>, SearchTmdbMoviesHandler>();
         services.AddTransient<IRequestHandler<MatchProgramToTmdbCommand>, MatchProgramToTmdbHandler>();

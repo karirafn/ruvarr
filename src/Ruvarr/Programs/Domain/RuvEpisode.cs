@@ -53,6 +53,9 @@ internal sealed partial class RuvEpisode
 
     public DateTime? NextLookup { get; private set; }
 
+    /// <summary>The user removed the episode's match; lookups leave it unmatched until the user matches it.</summary>
+    public bool IsLeftUnmatched { get; private set; }
+
     public TimeSpan Duration { get; private set; }
 
     /// <summary>The first day RÚV no longer serves the episode; <c>null</c> when RÚV gives no date.</summary>
@@ -273,6 +276,7 @@ internal sealed partial class RuvEpisode
         Matched = DateTime.UtcNow;
         MatchOrigin = origin;
         NextLookup = null;
+        IsLeftUnmatched = false;
         _tvdbEpisodes.Clear();
         _tvdbEpisodes.AddRange(tvdbEpisodes);
 
@@ -291,6 +295,15 @@ internal sealed partial class RuvEpisode
         MatchOrigin = null;
         ResetLookupSchedule();
     }
+
+    public void LeaveUnmatched()
+    {
+        Unmatch();
+        IsLeftUnmatched = true;
+    }
+
+    // A program series change makes the episode a candidate for lookups again.
+    internal void ClearLeftUnmatched() => IsLeftUnmatched = false;
 
     public void UpdateSonarrStatus(IReadOnlyDictionary<int, SonarrEpisodeStatus> sonarrStatuses)
     {
@@ -323,7 +336,7 @@ internal sealed partial class RuvEpisode
 
     public void ScheduleLookup()
     {
-        if (_tvdbEpisodes.Count > 0)
+        if (_tvdbEpisodes.Count > 0 || IsLeftUnmatched)
         {
             return;
         }

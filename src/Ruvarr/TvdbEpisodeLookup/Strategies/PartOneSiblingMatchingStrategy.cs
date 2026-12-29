@@ -10,7 +10,7 @@ internal sealed class PartOneSiblingMatchingStrategy(
     public Task MatchAsync(EpisodeMatchingContext context, CancellationToken cancellationToken)
     {
         List<RuvEpisode> unmatchedPartTwoEpisodes = [.. context.Program.Episodes
-            .Where(x => x.TvdbEpisodes.Count == 0)
+            .Where(x => x.TvdbEpisodes.Count == 0 && !x.IsLeftUnmatched)
             .Where(x => RuvEpisode.IsPartTwo(x.Title))];
 
         foreach (RuvEpisode partTwoEpisode in unmatchedPartTwoEpisodes)

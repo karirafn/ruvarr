@@ -132,6 +132,34 @@ public sealed class GetProgramEpisodesHandlerTests(IntegrationTestFactory factor
     }
 
     [Fact]
+    public async Task ReturnsWhetherTheEpisodeWasLeftUnmatched()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>> handler =
+            scope.ServiceProvider.GetRequiredService<IRequestHandler<GetProgramEpisodesQuery, List<EpisodeSummary>>>();
+
+        RuvProgram program = RuvProgram.Create(30019, "RÚV1", "Left Program", null, multipleEpisodes: true);
+        dbContext.Set<RuvProgram>().Add(program);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        program.TryAddEpisode("LU-1", new Uri("https://example.com/ep1.mp4"), "Left", "Desc", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(30));
+        program.TryAddEpisode("LU-2", new Uri("https://example.com/ep2.mp4"), "Open", "Desc", new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(30));
+        program.Episodes.Single(e => e.RuvId == "LU-1").LeaveUnmatched();
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        List<EpisodeSummary> result = await handler.Handle(new GetProgramEpisodesQuery(30019), cancellationToken);
+
+        // Assert
+        result.Single(e => e.EpisodeRuvId == "LU-1").IsLeftUnmatched.ShouldBeTrue();
+        result.Single(e => e.EpisodeRuvId == "LU-2").IsLeftUnmatched.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task ReturnsTheRuvEpisodeNumberFromTheTitle()
     {
         // Arrange

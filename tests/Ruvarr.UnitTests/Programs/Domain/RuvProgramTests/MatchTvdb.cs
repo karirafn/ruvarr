@@ -194,4 +194,34 @@ public sealed class MatchTvdb
         manual.MatchOrigin.ShouldBe(MatchOrigin.Manual);
         automatic.Matched.ShouldBe(matched);
     }
+
+    [Fact]
+    public void ClearsIsLeftUnmatchedOnEveryEpisodeWhenTheSeriesChanges()
+    {
+        // Arrange
+        RuvProgram sut = ProgramWithLinkedEpisodes(1000, out RuvEpisode automatic, out RuvEpisode manual);
+        automatic.LeaveUnmatched();
+        manual.LeaveUnmatched();
+
+        // Act
+        sut.MatchTvdb(new TvdbSeriesBuilder().WithId(2000).Build());
+
+        // Assert
+        automatic.IsLeftUnmatched.ShouldBeFalse();
+        manual.IsLeftUnmatched.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void KeepsIsLeftUnmatchedWhenTheSeriesIsTheSame()
+    {
+        // Arrange
+        RuvProgram sut = ProgramWithLinkedEpisodes(1000, out RuvEpisode automatic, out _);
+        automatic.LeaveUnmatched();
+
+        // Act
+        sut.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
+
+        // Assert
+        automatic.IsLeftUnmatched.ShouldBeTrue();
+    }
 }

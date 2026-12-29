@@ -395,4 +395,34 @@ public sealed class TranslationMatchingStrategyTests
         // Assert
         program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(401);
     }
+
+    [Fact]
+    public async Task SkipsAnEpisodeWhoseMatchWasRemoved()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).Build();
+        program.TryAddEpisode("ep0001", new Uri("http://test.com"), "Þáttur 1", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
+        program.Episodes[0].Match(999, 9, 9, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+        program.Episodes[0].LeaveUnmatched();
+
+        Episode tvdbEpisode = new TvdbEpisodeDataBuilder()
+            .WithId(101)
+            .WithSeasonNumber(1)
+            .WithNumber(1)
+            .WithNameTranslations("isl")
+            .Build();
+        SeriesData seriesData = new TvdbSeriesDataBuilder().WithId(1000).WithEpisodes(tvdbEpisode).Build();
+        _tvdb.GetEpisodeTranslationAsync(101, Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new EpisodeTranslation("Þáttur 1", "", "isl", true));
+
+        EpisodeMatchingContext context = new(program, seriesData, SonarrStatuses.NotTracked);
+        TranslationMatchingStrategy sut = CreateSut();
+
+        // Act
+        await sut.MatchAsync(context, CancellationToken.None);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldBeEmpty();
+    }
 }

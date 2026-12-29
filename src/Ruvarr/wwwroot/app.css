@@ -762,6 +762,7 @@
 
     .dialog-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: var(--space-2);
         justify-content: flex-end;
         margin-top: var(--space-4);
@@ -792,6 +793,21 @@
 
     .dialog-button--primary:hover {
         background-color: color-mix(in oklch, var(--color-text) 18%, transparent);
+    }
+
+    .dialog-button--start {
+        margin-inline-end: auto;
+    }
+
+    .dialog-button--danger {
+        color: var(--color-status-failing);
+        border-color: var(--color-status-failing);
+    }
+
+    .dialog-button--danger:hover {
+        color: var(--color-status-failing);
+        background-color: color-mix(in oklch, var(--color-status-failing) 12%, transparent);
+        border-color: var(--color-status-failing);
     }
 
     .dialog-button:disabled {

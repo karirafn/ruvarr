@@ -129,4 +129,17 @@ public sealed class Execute
 
         _notifier.Items.Count(x => x.RuvId == 1).ShouldBe(1);
     }
+
+    [Fact]
+    public async Task DoesNotEnqueueProgramWhoseOnlyUnmatchedEpisodesHadTheirMatchRemoved()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvEpisode episode = await AddEpisodeAsync(dbContext, 1, withSeries: true, matched: true, nextLookup: null);
+        episode.LeaveUnmatched();
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        _notifier.Items.ShouldBeEmpty();
+    }
 }

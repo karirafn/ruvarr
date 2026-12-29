@@ -15,7 +15,7 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226150000_AddDownloadImportUntrimmed";
+    public override string LastMigrationId => "20261229054711_AddEpisodeIsLeftUnmatched";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -179,6 +179,10 @@ partial class RuvarrDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("FirstRun")
                     .HasColumnType("TEXT")
                     .HasColumnName("first_run");
+
+                b.Property<bool>("IsLeftUnmatched")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("is_left_unmatched");
 
                 b.Property<int>("LookupCount")
                     .HasColumnType("INTEGER")
