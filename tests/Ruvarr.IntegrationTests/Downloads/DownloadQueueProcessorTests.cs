@@ -156,6 +156,55 @@ public sealed class DownloadQueueProcessorTests : IClassFixture<IntegrationTestF
     }
 
     [Fact]
+    public async Task ImportsTheEpisodeMatchedDuringTheDownload_AndRecordsItsTvdbId()
+    {
+        // Arrange
+        const int otherTvdbEpisodeId = 5002;
+        const int otherSonarrEpisodeId = 202;
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await ConfigureSonarrAsync(SonarrBaseAddress, SonarrApiKey, cancellationToken);
+        string fileName = await SeedPendingItemAsync(cancellationToken);
+        ArrangeSonarr(scannedPath: DownloadFileStore.CompletedPath(Settings, DownloadKind.Episode, fileName));
+        _sonarr.Respond(HttpMethod.Get, "/api/v3/episode", HttpStatusCode.OK, JsonSerializer.Serialize(new[]
+        {
+            new { id = SonarrEpisodeId, seriesId = SonarrSeriesId, tvdbId = TvdbEpisodeId, seasonNumber = 1, episodeNumber = 1, hasFile = false, monitored = true },
+            new { id = otherSonarrEpisodeId, seriesId = SonarrSeriesId, tvdbId = otherTvdbEpisodeId, seasonNumber = 1, episodeNumber = 2, hasFile = false, monitored = true },
+        }));
+        _ffmpeg.DownloadAsync(
+                Arg.Any<Uri>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IProgress<FfmpegProgressData>?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async callInfo =>
+            {
+                await using (AsyncServiceScope scope = _host.Services.CreateAsyncScope())
+                {
+                    RuvarrDbContext other = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+                    RuvEpisode episode = await other.Set<RuvEpisode>()
+                        .Include(x => x.TvdbEpisodes)
+                        .SingleAsync(CancellationToken.None);
+                    episode.Match(otherTvdbEpisodeId, 1, 2, SonarrStatuses.Missing(otherTvdbEpisodeId), MatchOrigin.Manual);
+                    await other.SaveChangesAsync(CancellationToken.None);
+                }
+
+                await File.WriteAllBytesAsync(callInfo.ArgAt<string>(1), [0x00, 0x01, 0x02, 0x03]);
+            });
+
+        // Act
+        await RunProcessorAsync(cancellationToken);
+
+        // Assert
+        RecordedRequest command = _sonarr.Requests.Single(r => r.Method == HttpMethod.Post);
+        using JsonDocument body = JsonDocument.Parse(command.Body!);
+        body.RootElement.GetProperty("files").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty("episodeIds").EnumerateArray().Select(e => e.GetInt32()).ShouldBe([otherSonarrEpisodeId]);
+        DownloadQueueItem item = await ReloadItemAsync(cancellationToken);
+        item.Status.ShouldBe(DownloadQueueStatus.Complete);
+        item.ImportedEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(otherTvdbEpisodeId);
+    }
+
+    [Fact]
     public async Task PersistsItemAsComplete_WhenSonarrAcceptsImport()
     {
         // Arrange

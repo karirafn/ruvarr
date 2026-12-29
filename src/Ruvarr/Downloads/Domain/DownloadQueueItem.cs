@@ -149,6 +149,16 @@ internal sealed class DownloadQueueItem
         _domainEvents.Add(new DownloadDiscardedEvent(this));
     }
 
+    public void Discard()
+    {
+        if (Status is not DownloadQueueStatus.Downloading)
+        {
+            throw new InvalidOperationException("Only a Downloading item can be discarded.");
+        }
+
+        _domainEvents.Add(new DownloadDiscardedEvent(this));
+    }
+
     public void MarkImportRequested() => MarkImportRequested([]);
 
     public void MarkImportRequested(IReadOnlyList<ImportedEpisode> importedEpisodes)
