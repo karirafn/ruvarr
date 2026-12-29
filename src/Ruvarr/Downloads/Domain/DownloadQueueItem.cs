@@ -249,7 +249,7 @@ internal sealed class DownloadQueueItem
             throw new InvalidOperationException("Only Failed or Exhausted items can be dismissed.");
         }
 
-        _domainEvents.Add(new DownloadDismissedEvent(this));
+        _domainEvents.Add(new DownloadDismissedEvent(this, Kind));
     }
 
     // A waiting download of an episode whose match the user removed would fetch a file Sonarr is never asked to
@@ -261,7 +261,7 @@ internal sealed class DownloadQueueItem
             throw new InvalidOperationException("Only Pending, Failed or Exhausted items can be dismissed for a removed match.");
         }
 
-        _domainEvents.Add(new DownloadDismissedEvent(this));
+        _domainEvents.Add(new DownloadDismissedEvent(this, Kind));
     }
 
     public void MarkInterrupted()

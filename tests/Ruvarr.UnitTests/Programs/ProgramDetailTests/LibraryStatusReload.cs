@@ -136,7 +136,7 @@ public sealed class LibraryStatusReload : BunitContext
             case "completed": _h.Broadcaster.Publish(new DownloadCompletedEvent(item)); break;
             case "failed": _h.Broadcaster.Publish(new DownloadFailedEvent(item)); break;
             case "retry-scheduled": _h.Broadcaster.Publish(new DownloadRetryScheduledEvent(item)); break;
-            case "dismissed": _h.Broadcaster.Publish(new DownloadDismissedEvent(item)); break;
+            case "dismissed": _h.Broadcaster.Publish(new DownloadDismissedEvent(item, item.Kind)); break;
             default: throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
         }
     }
