@@ -56,6 +56,7 @@ public sealed class SubscribesBeforeFirstLoad : BunitContext
             });
 
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton(broadcaster);
         Services.AddSingleton(new ProgramsFilterState());

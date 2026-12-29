@@ -7,6 +7,7 @@
 @using System.Collections.ObjectModel
 @using Ruvarr.Components.Lists
 @using Ruvarr.Contracts
+@using Ruvarr.Dashboard
 @using Ruvarr.Dashboard.Components
 @using Ruvarr.Downloads.Commands.RetryDownloadQueueItem
 @using Ruvarr.Downloads.Events
@@ -28,6 +29,7 @@
 @inject ActivityMonitor Activity
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject TimeProvider Time
 @inject ILogger<Movies> Logger
 
 <PageTitle>Movies · Ruvarr</PageTitle>
@@ -46,7 +48,7 @@
 }
 
 @{ int moreCount = FilterState.ActiveMoreFilterCount; bool moreActive = moreCount > 0; }
-<div class="filter-panel">
+<div class="filter-panel filter-panel--movies">
     <input type="text" class="filter-search" placeholder="Search movies" aria-label="Search movies" @bind="FilterState.SearchText" @bind:event="oninput" @bind:after="ResetScrollPosition" />
     <div class="filter-group" role="group" aria-label="Movie filters">
         <FilterSelect Label="Type" @bind-Value="FilterState.FilterType" @bind-Value:after="LoadAsync"
@@ -99,7 +101,7 @@ else
         <AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="ReloadAsync" />
         <div class="list-table-scroll" style="--list-row-height: @(ListRow.Height)px">
             @* Explicit roles keep the table semantics that some browsers drop when the stacked layout sets display: block or grid. *@
-            <table class="list-table list-table--movies" role="table">
+            <table class="@(IsDateSort ? "list-table list-table--movies list-table--date-sort" : "list-table list-table--movies")" role="table">
                 <thead role="rowgroup">
                     <tr role="row">
                         <th role="columnheader" scope="col"><span class="visually-hidden">Poster</span></th>
@@ -120,7 +122,7 @@ else
                             </td>
                             <td role="cell" class="list-title">
                                 <a class="program-link" href="/program/@movie.ProgramRuvId">@movie.ProgramName</a>
-                                @if (FormatSecondaryLine(movie) is { } secondary)
+                                @if (FormatSecondaryLine(movie, FilterState.Sort.Column, Time.LocalTimeZone, ListDates.TodayUtc(Time)) is { } secondary)
                                 {
                                     <div class="list-secondary">@secondary</div>
                                 }
@@ -227,7 +229,7 @@ else
     private (List<MovieSummary>? Rows, string Search, string Channel, MoviesSortColumn? Column, bool Descending, bool RadarrConfigured)? _visibleKey;
 
     private static readonly IReadOnlyList<(MoviesSortColumn, string)> SortColumns =
-        [(MoviesSortColumn.Name, "RÚV"), (MoviesSortColumn.Tmdb, "TMDB"), (MoviesSortColumn.Status, "Status")];
+        [(MoviesSortColumn.Name, "RÚV"), (MoviesSortColumn.Tmdb, "TMDB"), (MoviesSortColumn.Status, "Status"), (MoviesSortColumn.Added, "Added"), (MoviesSortColumn.Expires, "Expires")];
     private MatchProgramDialog? _matchProgramDialog;
     private AddToRadarrDialog? _addToRadarrDialog;
     private readonly CancellationTokenSource _cts = new();
@@ -407,6 +409,9 @@ else
     {
         MoviesSortColumn.Name => ListSortKey.By((MovieSummary m) => m.ProgramName, IcelandicComparer.Names),
         MoviesSortColumn.Tmdb => new(m => m.TmdbTitle is not null, CompareTmdb),
+        // Ascending is newest first, so the key compares in reverse.
+        MoviesSortColumn.Added => ListSortKey.By((MovieSummary m) => m.Created ?? default, Comparer<DateTime>.Create((a, b) => b.CompareTo(a)), m => m.Created is not null),
+        MoviesSortColumn.Expires => ListSortKey.By((MovieSummary m) => m.ExpiryDate ?? default, hasValue: m => m.ExpiryDate is not null),
         MoviesSortColumn.Status => ListSortKey.By(
             (MovieSummary m) => m.LibraryStatus?.SortRank ?? 0, hasValue: m => radarrConfigured && m.LibraryStatus is not null),
         _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
@@ -554,10 +559,17 @@ else
 
     internal static string FormatTmdb(MovieSummary movie) => $"{movie.TmdbTitle} ({movie.TmdbYear})";
 
-    internal static string? FormatSecondaryLine(MovieSummary movie)
+    private bool IsDateSort => FilterState.Sort.Column is MoviesSortColumn.Added or MoviesSortColumn.Expires;
+
+    internal static string? FormatSecondaryLine(MovieSummary movie, MoviesSortColumn? sortColumn, TimeZoneInfo zone, DateOnly todayUtc)
     {
-        string?[] parts = [movie.ForeignName.VisibleForeignName(movie.ProgramName), movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null];
-        string joined = string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+        string? date = sortColumn switch
+        {
+            MoviesSortColumn.Added when movie.Created is { } created => ListDates.FormatAdded(created, zone),
+            MoviesSortColumn.Expires => DashboardFormat.FormatExpiry(movie.ExpiryDate, todayUtc),
+            _ => null,
+        };
+        string joined = ListDates.JoinParts(date, movie.ForeignName.VisibleForeignName(movie.ProgramName), movie.RuntimeMinutes is { } minutes ? $"{minutes} min" : null);
         return joined.Length == 0 ? null : joined;
     }
 }

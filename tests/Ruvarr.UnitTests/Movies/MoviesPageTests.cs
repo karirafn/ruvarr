@@ -54,6 +54,7 @@ public sealed class MoviesPageTests : BunitContext
         Services.AddSingleton<ILogger<MoviesPage>>(_logger);
         Services.AddSingleton(_h.Monitor);
         Services.AddSingleton(_refreshNotifier);
+        Services.AddSingleton(TimeProvider.System);
         _tmdbSearch.Handle(Arg.Any<SearchTmdbMoviesQuery>(), Arg.Any<CancellationToken>())
             .Returns((IReadOnlyList<TmdbMovieSuggestion>)[new TmdbMovieSuggestion(771, "The Family Stone", 2005, 103, null)]);
         Services.AddTransient(_ => _tmdbSearch);

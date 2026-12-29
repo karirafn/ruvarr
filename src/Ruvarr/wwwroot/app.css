@@ -1133,7 +1133,23 @@
         .list-table .list-secondary { display: none; }
     }
 
-    @container (max-width: 860px) { .filter-panel--programs .sort-chip { display: inline-flex; } }
+    /* The new sorts have no column header, so the chip stays visible at every width. */
+    .filter-panel--programs .sort-chip, .filter-panel--movies .sort-chip { display: inline-flex; }
+
+    /* While sorted by a date, the card shows the secondary line (which starts with the date) in the match row. */
+    @container list-table (max-width: 640px) {
+        .list-table--date-sort .list-title { display: contents; }
+        .list-table--date-sort .list-title .program-link { grid-area: title; }
+        .list-table--date-sort .list-title .list-secondary { display: block; grid-area: match; }
+        .list-table--date-sort .list-match { display: none; }
+    }
+
+    @container programs-table (max-width: 860px) {
+        .list-table--date-sort .list-title { display: contents; }
+        .list-table--date-sort .list-title .program-link { grid-area: title; }
+        .list-table--date-sort .list-title .list-secondary { display: block; grid-area: match; }
+        .list-table--date-sort .list-match { display: none; }
+    }
 
     .col-description { color: var(--color-text-muted); font-size: var(--text-sm); }
 

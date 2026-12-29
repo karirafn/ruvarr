@@ -34,6 +34,7 @@ public sealed class MoviesPageSortingTests : BunitContext
         Services.AddSingleton<ILogger<MoviesPage>>(new RecordingLogger<MoviesPage>());
         Services.AddSingleton(_h.Monitor);
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton<IDomainEventBroadcaster>(_h.Broadcaster);
         Services.AddSingleton(_filterState);
         Services.AddSingleton(_settings);
@@ -174,6 +175,79 @@ public sealed class MoviesPageSortingTests : BunitContext
         cut.FindAll("thead th button").Count.ShouldBe(3);
     }
 
+    private static MovieSummary Dated(int id, string name, DateTime? created = null, DateOnly? expiry = null) =>
+        Movie(id, name) with { Created = created, ExpiryDate = expiry };
+
+    [Fact]
+    public void ExpiresSortsSoonestFirst_WithUndatedMoviesLastInBothDirections_AndShowsTheExpiryInTheRow()
+    {
+        // Arrange
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        IRenderedComponent<MoviesPage> cut = RenderWith(
+            Dated(1, "Late", expiry: today.AddDays(9)), Dated(2, "None"), Dated(3, "Soon", expiry: today.AddDays(5)));
+
+        // Act
+        cut.Find("select[aria-label='Sort by']").Change(MoviesSortColumn.Expires.ToString());
+        string[] ascending = Names(cut);
+        string secondary = cut.Find("tbody td.list-title .list-secondary").TextContent;
+        bool dateSort = cut.Find("table").ClassList.Contains("list-table--date-sort");
+        cut.Find("button[aria-label='Reverse the sort']").Click();
+
+        // Assert
+        ascending.ShouldBe(["Soon", "Late", "None"]);
+        Names(cut).ShouldBe(["Late", "Soon", "None"]);
+        secondary.ShouldStartWith("expires in 5 days");
+        dateSort.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AddedSortsNewestFirst_AndReversingPutsTheOldestFirst()
+    {
+        // Arrange
+        IRenderedComponent<MoviesPage> cut = RenderWith(
+            Dated(1, "Mid", new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc)),
+            Dated(2, "New", new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc)),
+            Dated(3, "Old", new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc)));
+
+        // Act
+        cut.Find("select[aria-label='Sort by']").Change(MoviesSortColumn.Added.ToString());
+        string[] ascending = Names(cut);
+        cut.Find("button[aria-label='Reverse the sort']").Click();
+
+        // Assert
+        ascending.ShouldBe(["New", "Mid", "Old"]);
+        Names(cut).ShouldBe(["Old", "Mid", "New"]);
+    }
+
+    [Fact]
+    public void WithAnotherSort_NoDateShowsInTheRow()
+    {
+        // Arrange
+        IRenderedComponent<MoviesPage> cut = RenderWith(Dated(1, "A", new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), new DateOnly(2027, 1, 1)));
+
+        // Act
+        cut.Find("select[aria-label='Sort by']").Change(MoviesSortColumn.Name.ToString());
+
+        // Assert
+        cut.Find("tbody td.list-title .list-secondary").TextContent.ShouldBe("90 min");
+        cut.Find("table").ClassList.ShouldNotContain("list-table--date-sort");
+    }
+
+    [Fact]
+    public void ClickingAHeaderWhileADateSortIsActive_SortsByThatColumnAscending()
+    {
+        // Arrange
+        IRenderedComponent<MoviesPage> cut = RenderWith(Dated(1, "B"), Dated(2, "A"));
+        cut.Find("select[aria-label='Sort by']").Change(MoviesSortColumn.Expires.ToString());
+
+        // Act
+        ClickHeader(cut, "RÚV");
+
+        // Assert
+        Names(cut).ShouldBe(["A", "B"]);
+        Header(cut, "RÚV").GetAttribute("aria-sort").ShouldBe("ascending");
+    }
+
     [Fact]
     public void TheSortChipOffersTheSortableColumns_AndTheSortSurvivesReopeningThePage()
     {
@@ -188,7 +262,7 @@ public sealed class MoviesPageSortingTests : BunitContext
         reopened.WaitForElement(".list-table tbody tr");
 
         // Assert
-        options.ShouldBe(["Default", "RÚV", "TMDB", "Status"]);
+        options.ShouldBe(["Default", "RÚV", "TMDB", "Status", "Added", "Expires"]);
         Names(reopened).ShouldBe(["A", "B"]);
     }
 
