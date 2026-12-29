@@ -293,4 +293,27 @@ public sealed class EpisodeNumberMatchingStrategyTests
         // Assert
         program.Episodes.ShouldAllBe(x => x.TvdbEpisodes.Count == 0);
     }
+
+    [Fact]
+    public async Task SkipsAnEpisodeWhoseMatchWasRemoved()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithName("Show II").Build();
+        program.TryAddEpisode("ep0001", new Uri("http://test.com"), "þáttur 1", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
+        program.Episodes[0].Match(999, 9, 9, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+        program.Episodes[0].LeaveUnmatched();
+
+        Episode tvdbEpisode = new TvdbEpisodeDataBuilder().WithId(201).WithSeasonNumber(2).WithNumber(1).Build();
+        SeriesData seriesData = new TvdbSeriesDataBuilder().WithId(1000).WithEpisodes(tvdbEpisode).Build();
+
+        EpisodeMatchingContext context = new(program, seriesData, SonarrStatuses.NotTracked);
+        EpisodeNumberMatchingStrategy sut = CreateSut();
+
+        // Act
+        await sut.MatchAsync(context, CancellationToken.None);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldBeEmpty();
+    }
 }

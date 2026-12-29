@@ -3,6 +3,7 @@
 @using Ruvarr.Contracts
 @using System.Globalization
 @using Ruvarr.Programs.Commands.MatchEpisode
+@using Ruvarr.Programs.Commands.RemoveEpisodeMatch
 @using Ruvarr.Programs.Queries.GetEpisodeMatchSuggestion
 @using Ruvarr.Programs.Queries.GetMatchedTvdbEpisodeIds
 @using Ruvarr.Programs.Queries.GetTvdbSeriesEpisodes
@@ -12,6 +13,10 @@
 
 <dialog @ref="_dialog" @onclose="OnDialogClose" aria-labelledby="match-episode-dialog-title">
     <h2 id="match-episode-dialog-title">Match to TVDB</h2>
+    @if (_isLeftUnmatched)
+    {
+        <p class="match-suggestion-note match-suggestion-note--neutral match-left-unmatched-note">You removed this episode's match. Ruvarr leaves it unmatched until you match it.</p>
+    }
     @if (_isLoading)
     {
         <div class="dialog-spinner-container" role="status" aria-label="Loading episodes">
@@ -65,22 +70,47 @@
         }
         <button class="match-add-button" type="button" @ref="_addButton" @onclick="AddEntry">+ Add another match</button>
     }
+    @if (_confirmingRemove)
+    {
+        <p class="caution-strip dialog-remove-warning" role="alert">
+            <Icon Type="IconType.Warning" Class="icon caution-strip__icon" />
+            <span class="caution-strip__text">Ruvarr will not match this episode again on its own. A waiting or failed download of it is deleted. Files already in Sonarr stay.</span>
+        </p>
+    }
     @if (_submitError is not null)
     {
         <p class="dialog-error" role="alert">@_submitError</p>
     }
     <div class="dialog-actions">
-        @if (!_isLoading)
+        @if (_confirmingRemove)
         {
-            <button class="dialog-button dialog-button--primary" @onclick="SubmitMatch" disabled="@IsMatchDisabled(_matchEntries, _currentMatches, _allEpisodes, _isSubmitting)">
+            <button class="dialog-button dialog-button--danger" @onclick="ConfirmRemoveAsync" disabled="@_isSubmitting" aria-busy="@_isSubmitting">
                 @if (_isSubmitting)
                 {
                     <span class="button-spinner"></span>
                 }
-                Match
+                Confirm remove
             </button>
+            <button class="dialog-button" @ref="_keepMatchButton" @onclick="KeepMatchAsync" disabled="@_isSubmitting">Keep match</button>
         }
-        <button class="dialog-button" @onclick="CloseAsync" disabled="@_isSubmitting">Cancel</button>
+        else
+        {
+            @if (!_isLoading && _currentMatches.Count > 0)
+            {
+                <button class="dialog-button dialog-button--start" @ref="_removeMatchButton" @onclick="StartRemoveAsync" disabled="@_isSubmitting">Remove match</button>
+            }
+            @if (!_isLoading)
+            {
+                <button class="dialog-button dialog-button--primary" @onclick="SubmitMatch" disabled="@IsMatchDisabled(_matchEntries, _currentMatches, _allEpisodes, _isSubmitting)">
+                    @if (_isSubmitting)
+                    {
+                        <span class="button-spinner"></span>
+                    }
+                    Match
+                </button>
+            }
+            <button class="dialog-button" @onclick="CloseAsync" disabled="@_isSubmitting">Cancel</button>
+        }
     </div>
 </dialog>
 
@@ -90,6 +120,10 @@
 
     private ElementReference _dialog;
     private ElementReference _addButton;
+    private ElementReference _removeMatchButton;
+    private ElementReference _keepMatchButton;
+    private bool _isLeftUnmatched;
+    private bool _confirmingRemove;
     private string? _ruvId;
     private List<TvdbEpisodeSummary> _currentMatches = [];
     private bool _isLoading;
@@ -109,9 +143,11 @@
 
     private const string SuggestionNoteId = "match-suggestion-note";
 
-    public async Task OpenAsync(string ruvId, IReadOnlyList<TvdbEpisodeSummary> currentMatches, int tvdbSeriesId, string episodeTitle)
+    public async Task OpenAsync(string ruvId, IReadOnlyList<TvdbEpisodeSummary> currentMatches, int tvdbSeriesId, string episodeTitle, bool isLeftUnmatched = false)
     {
         _ruvId = ruvId;
+        _isLeftUnmatched = isLeftUnmatched;
+        _confirmingRemove = false;
         _currentMatches = [.. currentMatches];
         _tvdbSeriesId = tvdbSeriesId;
         _episodeTitle = episodeTitle;
@@ -311,6 +347,8 @@
     private void OnDialogClose()
     {
         _ruvId = null;
+        _isLeftUnmatched = false;
+        _confirmingRemove = false;
         _currentMatches = [];
         _allEpisodes = [];
         _matchEntries = [];
@@ -359,6 +397,61 @@
         catch (Exception) when (!_cts.IsCancellationRequested)
         {
             _submitError = "Failed to match episode. Please try again.";
+            return;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+
+        await CloseAsync();
+        await OnMatchComplete.InvokeAsync();
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task StartRemoveAsync()
+    {
+        _submitError = null;
+        _confirmingRemove = true;
+        await InvokeAsync(StateHasChanged);
+        await Js.TryInvokeVoidAsync("focusElement", _keepMatchButton);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task KeepMatchAsync()
+    {
+        _submitError = null;
+        _confirmingRemove = false;
+        await InvokeAsync(StateHasChanged);
+        await Js.TryInvokeVoidAsync("focusElement", _removeMatchButton);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task ConfirmRemoveAsync()
+    {
+        if (_isSubmitting || _ruvId is null)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _submitError = null;
+
+        try
+        {
+            await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
+            IRequestHandler<RemoveEpisodeMatchCommand> handler =
+                scope.ServiceProvider.GetRequiredService<IRequestHandler<RemoveEpisodeMatchCommand>>();
+            RuvarrResult result = await handler.Handle(new RemoveEpisodeMatchCommand(_ruvId), _cts.Token);
+            if (!result.IsSuccess)
+            {
+                _submitError = result.Error.Description;
+                return;
+            }
+        }
+        catch (Exception) when (!_cts.IsCancellationRequested)
+        {
+            _submitError = "Failed to remove the match. Please try again.";
             return;
         }
         finally

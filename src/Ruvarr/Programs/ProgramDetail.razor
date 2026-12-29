@@ -350,7 +350,7 @@ else
     {
         if (_matchDialog is not null && _program?.TvdbSeriesId is int tvdbSeriesId)
         {
-            await _matchDialog.OpenAsync(episode.EpisodeRuvId, episode.TvdbMatches, tvdbSeriesId, episode.EpisodeTitle);
+            await _matchDialog.OpenAsync(episode.EpisodeRuvId, episode.TvdbMatches, tvdbSeriesId, episode.EpisodeTitle, episode.IsLeftUnmatched);
         }
     }
 

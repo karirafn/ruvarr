@@ -265,6 +265,7 @@ internal sealed partial class RuvProgram
             foreach (RuvEpisode episode in Episodes)
             {
                 episode.Unmatch();
+                episode.ClearLeftUnmatched();
             }
         }
 

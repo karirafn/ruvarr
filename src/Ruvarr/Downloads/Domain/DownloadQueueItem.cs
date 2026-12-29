@@ -252,6 +252,18 @@ internal sealed class DownloadQueueItem
         _domainEvents.Add(new DownloadDismissedEvent(this));
     }
 
+    // A waiting download of an episode whose match the user removed would fetch a file Sonarr is never asked to
+    // import, so Pending is dismissed too; a running download is left to end on its own.
+    public void DismissForRemovedMatch()
+    {
+        if (Status is not (DownloadQueueStatus.Pending or DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted))
+        {
+            throw new InvalidOperationException("Only Pending, Failed or Exhausted items can be dismissed for a removed match.");
+        }
+
+        _domainEvents.Add(new DownloadDismissedEvent(this));
+    }
+
     public void MarkInterrupted()
     {
         if (Status is not DownloadQueueStatus.Downloading)

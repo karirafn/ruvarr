@@ -251,4 +251,33 @@ public sealed class PartOneSiblingMatchingStrategyTests
         // Assert
         program.Episodes[1].TvdbEpisodes.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task SkipsAPartTwoWhoseMatchWasRemoved()
+    {
+        // Arrange
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithName("Show").Build();
+        program.TryAddEpisode("ep0001", new Uri("http://test.com"), "Jólasveinar, fyrri hluti", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        program.TryAddEpisode("ep0002", new Uri("http://test.com"), "Jólasveinar, síðari hluti", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
+        program.Episodes[0].Match(501, 1, 3, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+        program.Episodes[1].Match(999, 9, 9, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+        program.Episodes[1].LeaveUnmatched();
+
+        Episode tvdbEpisode1 = new TvdbEpisodeDataBuilder()
+            .WithId(501).WithName("Christmas Lads Part 1").WithSeasonNumber(1).WithNumber(3).Build();
+        Episode tvdbEpisode2 = new TvdbEpisodeDataBuilder()
+            .WithId(502).WithName("Christmas Lads Part 2").WithSeasonNumber(1).WithNumber(4).Build();
+        SeriesData seriesData = new TvdbSeriesDataBuilder()
+            .WithId(1000).WithEpisodes(tvdbEpisode1, tvdbEpisode2).Build();
+
+        EpisodeMatchingContext context = new(program, seriesData, SonarrStatuses.NotTracked);
+        PartOneSiblingMatchingStrategy sut = CreateSut();
+
+        // Act
+        await sut.MatchAsync(context, CancellationToken.None);
+
+        // Assert
+        program.Episodes[1].TvdbEpisodes.ShouldBeEmpty();
+    }
 }

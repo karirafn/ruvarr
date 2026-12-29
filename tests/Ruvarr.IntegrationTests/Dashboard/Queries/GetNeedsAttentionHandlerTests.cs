@@ -68,6 +68,32 @@ public sealed class GetNeedsAttentionHandlerTests(IntegrationTestFactory factory
     }
 
     [Fact]
+    public async Task LeavesOutEpisodesWhoseMatchWasRemoved_AndProgramsWithOnlySuch()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using WebApplicationFactory<Program> app = factory.At(Now);
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+
+        RuvProgram mixed = Series(3101, "Mixed", monitored: true, hasMissing: true);
+        mixed.TryAddEpisode("open", new Uri("http://test.com"), "Jólin", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        mixed.TryAddEpisode("left1", new Uri("http://test.com"), "Vond lykt", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        mixed.Episodes.Single(e => e.RuvId == "left1").LeaveUnmatched();
+        RuvProgram onlyLeft = Series(3102, "Only left", monitored: true, hasMissing: true);
+        onlyLeft.TryAddEpisode("left2", new Uri("http://test.com"), "Saga", "d", Now.UtcDateTime, TimeSpan.FromMinutes(20));
+        onlyLeft.Episodes.Single(e => e.RuvId == "left2").LeaveUnmatched();
+        dbContext.AddRange(mixed, onlyLeft);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        NeedsAttentionList result = await Handler(scope).Handle(new GetNeedsAttentionQuery(), cancellationToken);
+
+        // Assert
+        result.Items.ShouldBe([new UnmatchedEpisodesItem(3101, "Mixed", 1, null)]);
+    }
+
+    [Fact]
     public async Task OrdersUnmatchedProgramsByNearestExpiry_ThenCountThenName()
     {
         // Arrange
