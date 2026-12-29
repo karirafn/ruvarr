@@ -4,6 +4,7 @@ using Quartz;
 
 using Ruvarr.Abstractions;
 using Ruvarr.Contracts;
+using Ruvarr.Downloads;
 using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.Radarr;
 using Ruvarr.Infrastructure.Ruv;
@@ -178,13 +179,12 @@ internal sealed class RuvEpisodesSyncJob(
 
         if (programResult.IsFailure && programResult.Error.Code == ApiClientErrors.NotFoundCode)
         {
-            logger.LogInformation("Deleting RÚV program {Name} and {Count} episodes", programName, program.Episodes.Count);
-            dbContext.Set<RuvProgram>().Remove(program);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            return;
+            if (!await DeleteProgramUnlessADownloadIsUnsettledAsync(program, cancellationToken))
+            {
+                return;
+            }
         }
-
-        if (programResult.IsFailure)
+        else if (programResult.IsFailure)
         {
             logger.LogWarning(
                 "Skipping RÚV program '{Name}' (RuvId: {RuvId}): API call failed ({ErrorCode})",
@@ -194,8 +194,39 @@ internal sealed class RuvEpisodesSyncJob(
             refreshFailures.Record(ruvId, RefreshStep.Ruv);
             return;
         }
+        else
+        {
+            await SyncRuvEpisodesAsync(program, programResult.FromResult(), cancellationToken);
+        }
 
-        RuvTvProgram ruvProgram = programResult.FromResult();
+        await UpdateStatusesAsync(program, sonarrSnapshot, cancellationToken);
+    }
+
+    // Returns whether the program is kept, so its Sonarr and Radarr statuses still update: a kept item's
+    // Superseded dismissal depends on them.
+    private async Task<bool> DeleteProgramUnlessADownloadIsUnsettledAsync(RuvProgram program, CancellationToken cancellationToken)
+    {
+        int episodeCount = program.Episodes.Count;
+        List<RuvEpisode> kept = await RemoveDroppedEpisodesAsync(program, [.. program.Episodes], cancellationToken);
+
+        if (kept is [])
+        {
+            logger.LogInformation("Deleting RÚV program {Name} and {Count} episodes", program.Name, episodeCount);
+            dbContext.Set<RuvProgram>().Remove(program);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+
+        logger.LogInformation(
+            "Keeping RÚV program {Name} that RÚV no longer serves: {Count} of its episodes have unsettled downloads",
+            program.Name,
+            kept.Count);
+        return true;
+    }
+
+    private async Task SyncRuvEpisodesAsync(RuvProgram program, RuvTvProgram ruvProgram, CancellationToken cancellationToken)
+    {
+        string programName = program.Name;
         program.UpdateIsFilm(ruvProgram.IsFilm);
 
         logger.LogDebug("Adding episodes to RÚV program '{Name}'", programName);
@@ -227,9 +258,49 @@ internal sealed class RuvEpisodesSyncJob(
         }
 
         logger.LogDebug("Removing episodes from RÚV program '{Name}'", programName);
-        List<RuvEpisode> removed = program.Episodes
-            .Where(entity => !ruvProgram.Episodes.Select(episodeDto => episodeDto.Id).Contains(entity.RuvId))
-            .ToList();
+        HashSet<string> listedIds = [.. ruvProgram.Episodes.Select(x => x.Id)];
+        await RemoveDroppedEpisodesAsync(program, [.. program.Episodes.Where(x => !listedIds.Contains(x.RuvId))], cancellationToken);
+    }
+
+    // Returns the dropped episodes that are kept because a download of them is not settled.
+    private async Task<List<RuvEpisode>> RemoveDroppedEpisodesAsync(
+        RuvProgram program,
+        List<RuvEpisode> dropped,
+        CancellationToken cancellationToken)
+    {
+        RuvarrSettings settings = settingsStore.Current;
+        List<RuvEpisode> kept = [];
+        List<RuvEpisode> removed = [];
+
+        foreach (RuvEpisode episode in dropped)
+        {
+            await dbContext.Entry(episode).Collection(x => x.DownloadQueueItems).LoadAsync(cancellationToken);
+
+            if (episode.DownloadQueueItems.Any(x => KeepsDroppedEpisode(x, settings)))
+            {
+                logger.LogInformation("Keeping dropped RÚV episode {Episode}: its download is not settled", StripNewlines(episode.ToString()));
+                kept.Add(episode);
+            }
+            else
+            {
+                removed.Add(episode);
+            }
+        }
+
+        List<DownloadQueueItem> dismissed = [.. removed.SelectMany(x => x.DownloadQueueItems).Where(x => x.CanDismiss)];
+
+        foreach (DownloadQueueItem item in dismissed)
+        {
+            item.Dismiss();
+            dbContext.Set<DownloadQueueItem>().Remove(item);
+        }
+
+        // Saved while the episodes are still in the program: the dismissal's file cleanup reads the item's kind
+        // through Episode.Program, which EF Core clears once the episode leaves the program's collection.
+        if (dismissed is not [])
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         foreach (RuvEpisode episode in removed)
         {
@@ -237,6 +308,22 @@ internal sealed class RuvEpisodesSyncJob(
             program.RemoveEpisode(episode);
         }
 
+        return kept;
+    }
+
+    // A file in the completed directory is whole (ADR 0002) and can be the only copy left once RÚV drops the
+    // episode; a missing directory, such as an unmounted share, says nothing about the file (ADR 0015).
+    private static bool KeepsDroppedEpisode(DownloadQueueItem item, RuvarrSettings settings) => item.Status switch
+    {
+        DownloadQueueStatus.Downloading => true,
+        DownloadQueueStatus.Complete => item.AwaitingImportSince is not null,
+        _ => item.FileName is { } fileName
+            && (!Directory.Exists(DownloadFileStore.CompletedDirectory(settings, item.Kind))
+                || DownloadFileStore.CompletedFileExists(settings, item.Kind, fileName)),
+    };
+
+    private async Task UpdateStatusesAsync(RuvProgram program, SonarrSeriesSnapshot sonarrSnapshot, CancellationToken cancellationToken)
+    {
         if (sonarrSnapshot.Available is { } sonarrSeries)
         {
             if (program.Series is not null)
