@@ -20,6 +20,10 @@ internal sealed partial class RuvEpisode
     {
     }
 
+    // 255 bytes (NAME_MAX on Linux) minus 15 for ".trim-subtitles", which FfmpegService.Trim's TrimFiles puts before
+    // ".mp4". The ".tmp" sibling (4 bytes) and ".trim-out" (9 bytes) are shorter.
+    private const int MaxFilenameBytes = 240;
+
     public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
 
     public void ClearDomainEvents() => _domainEvents.Clear();
@@ -152,18 +156,53 @@ internal sealed partial class RuvEpisode
     {
         ArgumentNullException.ThrowIfNull(format);
 
-        string name = Program.Movie is { } movie
-            ? $"{movie.Name} {movie.Year}"
-            : EpisodeFilenamePart();
+        (string name, string suffix, string shortenedSuffix) = Program.Movie is { } movie
+            ? (movie.Name, $" {movie.Year}", $".{movie.Year}")
+            : EpisodeFilenameParts();
 
-        return $"{name.Sanitized().Replace(' ', '.')}{QualityTags(format)}-RUV.mp4";
+        string tail = $"{QualityTags(format)}-RUV.mp4";
+        string full = $"{$"{name}{suffix}".Sanitized().Replace(' ', '.')}{tail}";
+        if (Encoding.UTF8.GetByteCount(full) <= MaxFilenameBytes)
+        {
+            return full;
+        }
+
+        int budget = MaxFilenameBytes - Encoding.UTF8.GetByteCount(shortenedSuffix + tail);
+        string cut = CutToBytes(name.Sanitized().Replace(' ', '.'), budget).TrimEnd('.', ' ');
+        return cut.Length == 0 ? full : $"{cut}{shortenedSuffix}{tail}";
     }
 
-    private string EpisodeFilenamePart()
+    private static string CutToBytes(string value, int maxBytes)
+    {
+        int bytes = 0;
+        int length = 0;
+        foreach (Rune rune in value.EnumerateRunes())
+        {
+            bytes += rune.Utf8SequenceLength;
+            if (bytes > maxBytes)
+            {
+                break;
+            }
+
+            length += rune.Utf16SequenceLength;
+        }
+
+        return value[..length];
+    }
+
+    // The name part is cut when too long; the shortened suffix always stays whole. An unmatched episode gets its RuvId
+    // only when cut, to tell apart two episodes whose titles share their first characters.
+    private (string Name, string Suffix, string ShortenedSuffix) EpisodeFilenameParts()
     {
         string namePart = string.IsNullOrWhiteSpace(Program.Series?.Name) ? Program.Name : Program.Series.Name;
-        string episodePart = SeasonEpisodeLabel ?? Title;
-        return RepeatsName(episodePart, namePart) ? namePart : $"{namePart} {episodePart}";
+        string? label = SeasonEpisodeLabel;
+        if (label is not null)
+        {
+            return (namePart, $" {label}", $".{label}");
+        }
+
+        string name = RepeatsName(Title, namePart) ? namePart : $"{namePart} {Title}";
+        return (name, string.Empty, $".{RuvId}");
     }
 
     private static string QualityTags(StreamFormat format)
