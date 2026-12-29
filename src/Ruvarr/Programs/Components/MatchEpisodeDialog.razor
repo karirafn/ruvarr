@@ -63,6 +63,10 @@
         }
         <button class="match-add-button" type="button" @ref="_addButton" @onclick="AddEntry">+ Add another match</button>
     }
+    @if (_submitError is not null)
+    {
+        <p class="dialog-error" role="alert">@_submitError</p>
+    }
     <div class="dialog-actions">
         @if (!_isLoading)
         {
@@ -89,6 +93,7 @@
     private bool _isLoading;
     private bool _isSubmitting;
     private string? _errorMessage;
+    private string? _submitError;
     private readonly CancellationTokenSource _cts = new();
 
     private IReadOnlyList<TvdbSeriesEpisode> _allEpisodes = [];
@@ -109,6 +114,7 @@
         _episodeTitle = episodeTitle;
         _isLoading = true;
         _errorMessage = null;
+        _submitError = null;
         _allEpisodes = [];
         _matchEntries = [new MatchEntry()];
         _suggestion = null;
@@ -286,6 +292,7 @@
         _allEpisodes = [];
         _matchEntries = [];
         _errorMessage = null;
+        _submitError = null;
         _episodeTitle = string.Empty;
         _suggestion = null;
         _declaredSeasons = [];
@@ -301,6 +308,7 @@
         }
 
         _isSubmitting = true;
+        _submitError = null;
 
         List<int> tvdbIds = [.. _matchEntries
             .Select(e => e.SelectedEpisodeId)
@@ -317,16 +325,23 @@
             await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
             IRequestHandler<MatchEpisodeCommand> handler =
                 scope.ServiceProvider.GetRequiredService<IRequestHandler<MatchEpisodeCommand>>();
-            await handler.Handle(new MatchEpisodeCommand(_ruvId, tvdbIds), _cts.Token);
+            RuvarrResult result = await handler.Handle(new MatchEpisodeCommand(_ruvId, tvdbIds), _cts.Token);
+            if (!result.IsSuccess)
+            {
+                _submitError = result.Error.Description;
+                return;
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception) when (!_cts.IsCancellationRequested)
         {
-            _errorMessage = "Failed to match episode. Please try again.";
-            _isSubmitting = false;
+            _submitError = "Failed to match episode. Please try again.";
             return;
         }
+        finally
+        {
+            _isSubmitting = false;
+        }
 
-        _isSubmitting = false;
         await CloseAsync();
         await OnMatchComplete.InvokeAsync();
     }
