@@ -32,7 +32,7 @@ internal sealed class ProgramRefreshRequestedEventHandler(
         programRefreshNotifier.PriorityEnqueue(@event.RuvId, @event.Name);
         broadcaster.Publish(new QueueChangedEvent<ProgramRefreshQueueItemSummary>());
 
-        if (!@event.HasSeries && @event.HasMultipleEpisodes)
+        if (!@event.HasSeries && @event.HasMultipleEpisodes && !@event.IsLeftUnmatched)
         {
             tvdbSeriesLookupNotifier.PriorityEnqueue(@event.RuvId, @event.Name);
             broadcaster.Publish(new QueueChangedEvent<TvdbSeriesLookupQueueItemSummary>());

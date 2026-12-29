@@ -13,6 +13,7 @@ using Ruvarr.Programs.Commands.MatchProgramEpisodes;
 using Ruvarr.Programs.Commands.MatchProgramToTmdb;
 using Ruvarr.Programs.Commands.RefreshProgram;
 using Ruvarr.Programs.Commands.RemoveEpisodeMatch;
+using Ruvarr.Programs.Commands.RemoveProgramMatch;
 using Ruvarr.Programs.Commands.SetManualSeasons;
 using Ruvarr.Programs.Events;
 using Ruvarr.Programs.Queries.GetEpisodeMatchSuggestion;
@@ -37,6 +38,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IDomainEventHandler<ProgramCreatedEvent>, BroadcastEventHandler<ProgramCreatedEvent>>();
         services.AddTransient<IDomainEventHandler<ProgramMatchedTvdbEvent>, ProgramMatchedTvdbEventHandler>();
         services.AddTransient<IDomainEventHandler<ProgramMatchedTmdbEvent>, BroadcastEventHandler<ProgramMatchedTmdbEvent>>();
+        services.AddTransient<IDomainEventHandler<ProgramUnmatchedEvent>, BroadcastEventHandler<ProgramUnmatchedEvent>>();
         services.AddTransient<IDomainEventHandler<ProgramRefreshRequestedEvent>, ProgramRefreshRequestedEventHandler>();
         services.AddTransient<IDomainEventHandler<EpisodeAddedToMatchedProgramEvent>, EpisodeAddedToMatchedProgramEventHandler>();
         services.AddTransient<IDomainEventHandler<EpisodeMatchedEvent>, BroadcastEventHandler<EpisodeMatchedEvent>>();
@@ -56,6 +58,7 @@ internal static class ServiceCollectionExtensions
         services.AddTransient<IRequestHandler<MatchEpisodeCommand>, MatchEpisodeHandler>();
         services.AddTransient<IRequestHandler<RemoveEpisodeMatchCommand>, RemoveEpisodeMatchHandler>();
         services.AddTransient<IRequestHandler<MatchProgramCommand>, MatchProgramHandler>();
+        services.AddTransient<IRequestHandler<RemoveProgramMatchCommand>, RemoveProgramMatchHandler>();
         services.AddTransient<IRequestHandler<SearchTmdbMoviesQuery, IReadOnlyList<TmdbMovieSuggestion>>, SearchTmdbMoviesHandler>();
         services.AddTransient<IRequestHandler<MatchProgramToTmdbCommand>, MatchProgramToTmdbHandler>();
         services.AddTransient<IRequestHandler<DownloadEpisodeCommand>, DownloadEpisodeHandler>();

@@ -64,6 +64,11 @@ internal sealed class RuvProgramConfiguration : IEntityTypeConfiguration<RuvProg
         builder.Property(x => x.MatchRecheckRequested)
             .IsRequired();
 
+        // A row written without the column, such as by an older image after a rollback, is not left unmatched.
+        builder.Property(x => x.IsLeftUnmatched)
+            .HasDefaultValue(false)
+            .IsRequired();
+
         builder.Property(x => x.ManualSeasons)
             .HasMaxLength(256)
             .IsUnicode(false)

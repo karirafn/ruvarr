@@ -623,7 +623,7 @@ public sealed class DownloadsTests : BunitContext
         ReturnsQueue();
 
         // Act
-        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!, DownloadKind.Episode));
         await PassReloadDelayAsync();
 
         // Assert
@@ -739,10 +739,10 @@ public sealed class DownloadsTests : BunitContext
         await cut.WaitForElementAsync("button.downloads-dismiss-button");
 
         // Act
-        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!, DownloadKind.Episode));
         await PassReloadDelayAsync();
         await WaitForQueryCallsAsync(2);
-        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!));
+        _h.Broadcaster.Publish(new DownloadDismissedEvent(null!, DownloadKind.Episode));
         await PassReloadDelayAsync();
 
         // Assert
