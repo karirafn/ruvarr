@@ -32,6 +32,10 @@ A `Failed` or `Exhausted` item leaves that state automatically when the conditio
   Every passing check re-queues each `Failed` or `Exhausted` item whose kind is the Radarr folder-visibility failure, with the same `RetryNow()` semantics and the same level trigger.
   A movie import that fails while the latest Radarr check is passing is recorded as an unclassified failure.
   The check runs at startup, on settings save, and on the 10-minute Radarr reconcile interval.
+- **RÚV dropped the episode** — when RÚV no longer lists an episode, a `Failed` or `Exhausted` item without a file in the completed directory has nothing left to download or import, so the episode sync dismisses it and removes the episode.
+  An episode is kept while a download of it is running, while an accepted import is unconfirmed (ADR 0018), or while an unfinished item's file is in the completed directory: a file there is whole (ADR 0002) and can be the only copy left.
+  A missing completed directory counts as unknown, and the episode is kept.
+  Every later sync judges the episode again, so it is removed once its item is settled.
 
 The superseded check takes precedence over both re-queues.
 
@@ -53,3 +57,4 @@ This was rejected because the condition that clears the state is observable, so 
 
 ## Revisions
 - 2026-12-21 — Superseded also covers movie items by Radarr movie status; the Radarr folder check re-queues its failure kind (#519)
+- 2026-12-29 — An episode RÚV dropped is kept until its finished download is imported; its other failed items are dismissed (#724)
