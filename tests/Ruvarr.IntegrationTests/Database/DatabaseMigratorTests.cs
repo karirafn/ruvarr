@@ -49,10 +49,12 @@ public sealed class DatabaseMigratorTests : IAsyncLifetime
 
     private RuvarrDbContext CreateDbContext() => CreateDbContext($"Data Source={DatabasePath}");
 
-    private async Task RunMigratorAsync()
+    private Task RunMigratorAsync() => RunMigratorAsync(Now);
+
+    private async Task RunMigratorAsync(DateTimeOffset now)
     {
         await using RuvarrDbContext dbContext = CreateDbContext();
-        await new DatabaseMigrator(dbContext, new FixedTimeProvider(Now), _logger)
+        await new DatabaseMigrator(dbContext, new FixedTimeProvider(now), _logger)
             .MigrateAsync(TestContext.Current.CancellationToken);
     }
 
@@ -83,6 +85,54 @@ public sealed class DatabaseMigratorTests : IAsyncLifetime
             names.Add(reader.GetString(0));
         return names;
     }
+
+    private async Task<SqliteConnection> OpenWritableAsync()
+    {
+        SqliteConnection connection = new($"Data Source={DatabasePath};Pooling=False");
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        return connection;
+    }
+
+    private async Task MarkAttemptUnfinishedAsync()
+    {
+        await using SqliteConnection connection = await OpenWritableAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version = 1;";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<long> UserVersionAsync(string path)
+    {
+        await using SqliteConnection connection = new($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version;";
+        return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+    }
+
+    // AddImportedEpisodes creates imported_episodes, so a table of that name makes it fail.
+    private async Task CreateCauseOfFailingMigrationAsync()
+    {
+        await using SqliteConnection connection = await OpenWritableAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "CREATE TABLE imported_episodes (id INTEGER);";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task RemoveCauseOfFailingMigrationAsync()
+    {
+        await using SqliteConnection connection = await OpenWritableAsync();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "DROP TABLE imported_episodes;";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task RunFailingMigratorAsync(DateTimeOffset now) =>
+        await Should.ThrowAsync<SqliteException>(() => RunMigratorAsync(now));
+
+    private Dictionary<string, DateTime> BackupWriteTimes() =>
+        Directory.EnumerateFileSystemEntries(BackupsDirectory)
+            .ToDictionary(path => Path.GetFileName(path), File.GetLastWriteTimeUtc);
 
     private string[] BackupFileNames() =>
         [.. Directory.EnumerateFileSystemEntries(BackupsDirectory).Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
@@ -245,5 +295,112 @@ public sealed class DatabaseMigratorTests : IAsyncLifetime
         Directory.Exists(undeletable).ShouldBeTrue();
         await using RuvarrDbContext dbContext = CreateDbContext();
         (await dbContext.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task FailingMigrationRetried_KeepsOnlyTheBackupFromBeforeTheFirstAttempt()
+    {
+        await CreateDatabaseAtFirstMigrationAsync();
+        await CreateCauseOfFailingMigrationAsync();
+
+        for (int attempt = 0; attempt < 5; attempt++)
+            await RunFailingMigratorAsync(Now.AddHours(attempt));
+
+        BackupFileNames().ShouldBe([ExpectedBackupName]);
+        string backup = Path.Combine(BackupsDirectory, ExpectedBackupName);
+        (await MovieNamesAsync(backup)).ShouldBe(["Hrútar"]);
+        (await AppliedMigrationsAsync(backup)).ShouldBe([FirstMigration]);
+    }
+
+    [Fact]
+    public async Task FailingMigrationRetried_WritesAndDeletesNoBackup()
+    {
+        await CreateDatabaseAtFirstMigrationAsync();
+        await CreateCauseOfFailingMigrationAsync();
+        CreateBackupsEntry("ruvarr-20250101000000_A-20250102000000.db");
+        CreateBackupsEntry("ruvarr-20250201000000_B-20250202000000.db");
+        CreateBackupsEntry("ruvarr-20250301000000_C-20250302000000.db");
+        await RunFailingMigratorAsync(Now);
+        Dictionary<string, DateTime> afterFirstAttempt = BackupWriteTimes();
+
+        await RunFailingMigratorAsync(Now.AddHours(1));
+
+        BackupWriteTimes().ShouldBe(afterFirstAttempt);
+    }
+
+    [Fact]
+    public async Task FailingMigrationRetried_LogsThePathOfTheKeptBackup()
+    {
+        await CreateDatabaseAtFirstMigrationAsync();
+        await CreateCauseOfFailingMigrationAsync();
+        await RunFailingMigratorAsync(Now);
+        _logger.Entries.Clear();
+
+        await RunFailingMigratorAsync(Now.AddHours(1));
+
+        _logger.Entries.ShouldContain(entry => entry.Level == LogLevel.Information
+            && entry.Message.Contains(Path.Combine(BackupsDirectory, ExpectedBackupName), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CauseOfFailedMigrationRemoved_AppliesMigrationsWithoutSecondBackupAndClearsTheMark()
+    {
+        await CreateDatabaseAtFirstMigrationAsync();
+        await CreateCauseOfFailingMigrationAsync();
+        await RunFailingMigratorAsync(Now);
+        SqliteConnection.ClearAllPools();
+        await RemoveCauseOfFailingMigrationAsync();
+
+        await RunMigratorAsync(Now.AddHours(1));
+
+        BackupFileNames().ShouldBe([ExpectedBackupName]);
+        (await UserVersionAsync(DatabasePath)).ShouldBe(0L);
+        await using RuvarrDbContext dbContext = CreateDbContext();
+        (await dbContext.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DatabaseReplacedAfterFailedMigration_WritesNewBackupOfTheReplacement()
+    {
+        await CreateDatabaseAtFirstMigrationAsync();
+        await CreateCauseOfFailingMigrationAsync();
+        await RunFailingMigratorAsync(Now);
+        SqliteConnection.ClearAllPools();
+        File.Delete(DatabasePath + "-wal");
+        File.Delete(DatabasePath + "-shm");
+        File.Copy(Path.Combine(BackupsDirectory, ExpectedBackupName), DatabasePath, overwrite: true);
+
+        await RunFailingMigratorAsync(new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero));
+
+        BackupFileNames().ShouldBe([ExpectedBackupName, "ruvarr-" + FirstMigration + "-20261224090000.db"]);
+    }
+
+    [Fact]
+    public async Task MarkSetAndNoPendingMigrations_ClearsTheMarkAndWritesNoBackup()
+    {
+        await using (RuvarrDbContext dbContext = CreateDbContext())
+            await dbContext.Database.MigrateAsync(TestContext.Current.CancellationToken);
+        SqliteConnection.ClearAllPools();
+        await MarkAttemptUnfinishedAsync();
+
+        await RunMigratorAsync();
+
+        (await UserVersionAsync(DatabasePath)).ShouldBe(0L);
+        Directory.Exists(BackupsDirectory).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task MarkSetButNoBackupOfThisDatabase_WritesBackup()
+    {
+        await CreateDatabaseAtFirstMigrationAsync();
+        SqliteConnection.ClearAllPools();
+        await MarkAttemptUnfinishedAsync();
+        CreateBackupsEntry("ruvarr-20250101000000_A-20250102000000.db.tmp");
+        CreateBackupsEntry("other-20250101000000_A-20250102000000.db");
+
+        await RunMigratorAsync();
+
+        BackupFileNames().ShouldContain(ExpectedBackupName);
+        (await MovieNamesAsync(Path.Combine(BackupsDirectory, ExpectedBackupName))).ShouldBe(["Hrútar"]);
     }
 }

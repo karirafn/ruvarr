@@ -120,7 +120,7 @@ Deployment configuration:
 
 SQLite, stored in `data/ruvarr.db`. Migrations run automatically on startup.
 
-Before applying migrations to an existing database, Ruvarr writes a backup to `data/backups/`, named `ruvarr-<last applied migration>-<UTC time as yyyyMMddHHmmss>.db`. The newest three backups are kept and older ones are deleted. No backup is written for a new database, or when no migration is pending. If the backup can't be written, no migration is applied and startup fails.
+Before applying migrations to an existing database, Ruvarr writes a backup to `data/backups/`, named `ruvarr-<last applied migration>-<UTC time as yyyyMMddHHmmss>.db`. The newest three backups are kept and older ones are deleted. No backup is written for a new database, or when no migration is pending. If the backup can't be written, no migration is applied and startup fails. When a migration fails, later starts that retry it keep the backup from before the first attempt and write no new backup, so retries neither back up a possibly damaged database nor delete the good backup; the first start that succeeds ends the attempt. A restored backup, or any other replacement for `data/ruvarr.db`, starts a new attempt with its own backup.
 
 To restore a backup after a failed migration:
 
