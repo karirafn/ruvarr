@@ -22,6 +22,8 @@ internal sealed class MatchProgramHandler(
 
         RuvProgram? program = await dbContext.Set<RuvProgram>()
             .Include(x => x.Series)
+            .Include(x => x.Episodes)
+            .ThenInclude(x => x.TvdbEpisodes)
             .Where(x => x.RuvId == command.RuvId)
             .FirstOrDefaultAsync(cancellationToken);
 

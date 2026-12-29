@@ -259,6 +259,15 @@ internal sealed partial class RuvProgram
             ManualSeasons = null;
         }
 
+        // A TVDB episode id belongs to one series, so links to another series' episodes are wrong, Manual ones too.
+        if (Series?.TvdbId != series.TvdbId)
+        {
+            foreach (RuvEpisode episode in Episodes)
+            {
+                episode.Unmatch();
+            }
+        }
+
         // A program is either a series or a movie; the TVDB and TMDB pipelines must never both claim it.
         Movie = null;
         LookupCount++;
