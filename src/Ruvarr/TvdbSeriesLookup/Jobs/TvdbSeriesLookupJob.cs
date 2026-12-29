@@ -51,6 +51,7 @@ internal sealed class TvdbSeriesLookupJob(
             RuvProgram? program = await dbContext.Set<RuvProgram>()
                 .Include(x => x.Series)
                 .Include(x => x.Episodes)
+                .ThenInclude(x => x.TvdbEpisodes)
                 .Where(x => x.RuvId == ruvId)
                 .FirstOrDefaultAsync(cancellationToken);
 
