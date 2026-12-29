@@ -26,6 +26,8 @@ jobs:
         scripts/check-adr.sh
     - name: Test image version script
       run: bats scripts/tests/image-version.bats
+    - name: Test smoke test script
+      run: bats scripts/tests/smoke-test-image.bats
     - name: Setup .NET
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
       with:
@@ -52,6 +54,7 @@ jobs:
         context: .
         file: Dockerfile
         build-args: GIT_SHA=${{ github.sha }}
+        load: true
         push: false
         tags: |
           ghcr.io/karirafn/ruvarr:${{ github.sha }}
@@ -59,3 +62,6 @@ jobs:
         labels: org.opencontainers.image.source=https://github.com/karirafn/ruvarr
         cache-from: type=gha
         cache-to: type=gha,mode=max
+    - name: Smoke test Docker image
+      if: github.event_name == 'pull_request'
+      run: scripts/smoke-test-image.sh ghcr.io/karirafn/ruvarr:${{ github.sha }}
