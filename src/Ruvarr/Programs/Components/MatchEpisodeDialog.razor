@@ -413,7 +413,7 @@
     {
         _submitError = null;
         _confirmingRemove = true;
-        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
         await Js.TryInvokeVoidAsync("focusElement", _keepMatchButton);
     }
 
@@ -422,7 +422,7 @@
     {
         _submitError = null;
         _confirmingRemove = false;
-        await InvokeAsync(StateHasChanged);
+        await Task.Yield();
         await Js.TryInvokeVoidAsync("focusElement", _removeMatchButton);
     }
 
