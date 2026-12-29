@@ -14,4 +14,6 @@ public sealed record MovieSummary(
     LibraryStatusView? LibraryStatus,
     string Channel,
     Uri? RuvUrl,
-    bool IsLeftUnmatched = false);
+    bool IsLeftUnmatched = false,
+    DateTime? Created = null,
+    DateOnly? ExpiryDate = null);

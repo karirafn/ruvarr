@@ -30,7 +30,8 @@ public sealed record ProgramSummary(
     Uri? RadarrUrl = null,
     DateTime? NextLookup = null,
     int? StatedSeasonLength = null,
-    bool IsLeftUnmatched = false)
+    bool IsLeftUnmatched = false,
+    DateTime? Created = null)
 {
     public bool IsMovie => IsMovieMatch || IsMovieCandidate;
 }

@@ -353,6 +353,26 @@ public sealed class GetMoviesHandlerTests(IntegrationTestFactory factory) : ICla
     }
 
     [Fact]
+    public async Task ReportsTheCreatedTimeAndTheExpiryOfTheEpisodeWithTheNewestFirstRun()
+    {
+        // Arrange
+        RuvProgram program = RuvProgram.Create(41, "RÚV", "Aleinn heima", null, multipleEpisodes: false, movieCandidate: true);
+        program.TryAddEpisode("E1", new Uri("https://example.com/e1.mp4"), "Aleinn heima", "d", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(90));
+        program.TryAddEpisode("E2", new Uri("https://example.com/e2.mp4"), "Aleinn heima", "d", new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(98));
+        program.Episodes.Single(e => e.RuvId == "E1").UpdateExpiryDate(new DateOnly(2027, 1, 1));
+        program.Episodes.Single(e => e.RuvId == "E2").UpdateExpiryDate(new DateOnly(2027, 3, 3));
+        await SaveAsync(program);
+
+        // Act
+        IReadOnlyList<MovieSummary> result = await QueryAsync(All);
+
+        // Assert
+        MovieSummary movie = result.Single();
+        movie.ExpiryDate.ShouldBe(new DateOnly(2027, 3, 3));
+        movie.Created.ShouldBe(program.Created);
+    }
+
+    [Fact]
     public async Task ShowsNoStatusWhenNoEpisodeHasAnItemAndNoMovieIsMatched()
     {
         // Arrange

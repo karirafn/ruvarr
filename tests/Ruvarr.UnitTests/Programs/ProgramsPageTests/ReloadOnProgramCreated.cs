@@ -31,6 +31,7 @@ public sealed class ReloadOnProgramCreated : BunitContext
     public ReloadOnProgramCreated()
     {
         Services.AddSingleton(new ProgramRefreshNotifier(TimeProvider.System));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddSingleton(_activity.Monitor);
         Services.AddSingleton<IDomainEventBroadcaster>(_broadcaster);
         Services.AddSingleton(new ProgramsFilterState());

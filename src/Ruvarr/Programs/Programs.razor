@@ -21,6 +21,7 @@
 @inject IDomainEventBroadcaster Broadcaster
 @inject ProgramsFilterState FilterState
 @inject IJSRuntime JS
+@inject TimeProvider Time
 @inject ILogger<Programs> Logger
 
 <PageTitle>Programs · Ruvarr</PageTitle>
@@ -82,7 +83,7 @@ else
         <AddToSonarrDialog @ref="_addToSonarrDialog" OnAddComplete="ReloadAsync" />
         <div class="list-table-scroll list-table-scroll--programs" style="--list-row-height: @(ListRow.Height)px">
             @* Explicit roles keep the table semantics that some browsers drop when the card layout sets display: block or grid. *@
-            <table class="list-table list-table--programs" role="table">
+            <table class="@(IsDateSort ? "list-table list-table--programs list-table--date-sort" : "list-table list-table--programs")" role="table">
                 <thead role="rowgroup">
                     <tr role="row">
                         <th role="columnheader" scope="col"><span class="visually-hidden">Poster</span></th>
@@ -106,7 +107,7 @@ else
                             </td>
                             <td role="cell" class="list-title">
                                 <a class="program-link" href="/program/@program.ProgramRuvId">@program.ProgramName</a>
-                                @if (VisibleForeignName(program) is { } foreign)
+                                @if (FormatSecondaryLine(program, FilterState.Sort.Column, Time.LocalTimeZone) is { } foreign)
                                 {
                                     <div class="list-secondary">@foreign</div>
                                 }
@@ -238,7 +239,7 @@ else
     private static readonly IReadOnlyList<(ProgramsSortColumn, string)> SortColumns =
     [
         (ProgramsSortColumn.Name, "RÚV"), (ProgramsSortColumn.Tvdb, "TVDB"), (ProgramsSortColumn.Episodes, "Episodes"),
-        (ProgramsSortColumn.Missing, "Missing"), (ProgramsSortColumn.Monitored, "Monitored"), (ProgramsSortColumn.Matched, "Matched"),
+        (ProgramsSortColumn.Missing, "Missing"), (ProgramsSortColumn.Monitored, "Monitored"), (ProgramsSortColumn.Matched, "Matched"), (ProgramsSortColumn.Added, "Added"),
     ];
     private readonly ProgramRefreshButtonState _refreshButtons = new();
     private readonly CancellationTokenSource _cts = new();
@@ -417,8 +418,23 @@ else
             EpisodeMatchStatus.FullyMatched => 2,
             _ => throw new InvalidOperationException($"Unknown episode match status {p.EpisodeMatchStatus}."),
         }),
+        // Ascending is newest first, so the key compares in reverse.
+        ProgramsSortColumn.Added => ListSortKey.By((ProgramSummary p) => p.Created ?? default, Comparer<DateTime>.Create((a, b) => b.CompareTo(a)), p => p.Created is not null),
         _ => throw new ArgumentOutOfRangeException(nameof(column), column, null),
     };
+
+    private bool IsDateSort => FilterState.Sort.IsSortedBy(ProgramsSortColumn.Added);
+
+    internal static string? FormatSecondaryLine(ProgramSummary program, ProgramsSortColumn? sortColumn, TimeZoneInfo zone)
+    {
+        string? foreign = VisibleForeignName(program);
+        if (sortColumn is ProgramsSortColumn.Added && program.Created is { } created)
+        {
+            return ListDates.JoinParts(ListDates.FormatAdded(created, zone), foreign);
+        }
+
+        return foreign;
+    }
 
     private async Task ClearFilters()
     {
