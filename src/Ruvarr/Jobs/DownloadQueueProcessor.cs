@@ -123,7 +123,7 @@ internal sealed class DownloadQueueProcessor(
             {
                 logger.LogError(ex, "FFmpeg download failed for {Episode}", item.Episode.ToString());
                 fileStore.DeleteIncomplete(settings, fileName);
-                item.MarkFailed("FFmpeg download failed");
+                item.MarkFailed(DownloadFailureReason.ForDownload(ex));
                 progressNotifier.FailDownload();
                 await dbContext.SaveChangesAsync(outcomeWrite);
                 return;
@@ -171,7 +171,7 @@ internal sealed class DownloadQueueProcessor(
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "Failed to move {FileName} to completed directory for {Episode}", fileName, item.Episode.ToString());
-                item.MarkFailed("Failed to move file to completed directory");
+                item.MarkFailed(DownloadFailureReason.ForMove(ex));
                 progressNotifier.FailDownload();
                 await dbContext.SaveChangesAsync(outcomeWrite);
                 return;
