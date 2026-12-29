@@ -69,7 +69,7 @@ else
                   OnOpenMatch="OpenMatchDialog" />
 }
 
-<MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="ReloadProgramAsync" />
+<MatchProgramDialog @ref="_matchProgramDialog" OnMatchComplete="ReloadProgramAsync" OnMatchRemoved="ReloadAfterUnmatchAsync" />
 <MatchEpisodeDialog @ref="_matchDialog" OnMatchComplete="ReloadEpisodesAsync" />
 <AddToSonarrDialog @ref="_addToSonarrDialog" OnAddComplete="ReloadProgramAsync" />
 <AddToRadarrDialog @ref="_addToRadarrDialog" OnAddComplete="ReloadProgramDetailsAsync" />
@@ -233,7 +233,8 @@ else
 
     private Task WatchProgramMatchesAsync() => Task.WhenAll(
         WatchOnPoolAsync<ProgramMatchedTvdbEvent>(e => e.RuvId == RuvId, _programReload, ReloadProgramDetailsAsync),
-        WatchOnPoolAsync<ProgramMatchedTmdbEvent>(e => e.RuvId == RuvId, _programReload, ReloadProgramDetailsAsync));
+        WatchOnPoolAsync<ProgramMatchedTmdbEvent>(e => e.RuvId == RuvId, _programReload, ReloadProgramDetailsAsync),
+        WatchOnPoolAsync<ProgramUnmatchedEvent>(e => e.RuvId == RuvId, _programReload, ReloadAfterUnmatchAsync));
 
     private Task WatchStatusChangesAsync() => Task.WhenAll(
         WatchOnPoolAsync<EpisodeSonarrStatusChangedEvent>(e => e.Episode.Program.RuvId == RuvId, _episodeReload, LoadEpisodesAsync),
@@ -293,6 +294,13 @@ else
     }
 
     // Keeps the current episodes on screen until the new ones arrive, so a failed load leaves them in place.
+    // A removed match leaves nothing for a refresh to look up, so the page reloads without requesting one.
+    private async Task ReloadAfterUnmatchAsync()
+    {
+        await ReloadProgramDetailsAsync();
+        await LoadEpisodesAsync();
+    }
+
     private async Task LoadEpisodesAsync()
     {
         await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();

@@ -134,7 +134,7 @@ else
                                 }
                                 else
                                 {
-                                    <span class="list-muted">Unmatched</span>
+                                    <span class="list-muted">@(program.IsLeftUnmatched ? "Left unmatched" : "Unmatched")</span>
                                 }
                             </td>
                             <td role="cell" class="col-center list-num" data-l="episodes">@program.EpisodeCount</td>
@@ -257,6 +257,7 @@ else
         _ = WatchCreatedAsync();
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTvdbEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMatchedTmdbEvent>(_cts.Token));
+        _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramUnmatchedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<EpisodeMatchedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<EpisodeUnmatchedEvent>(_cts.Token));
         _ = ReloadOnThrottledAsync(Broadcaster.Subscribe<ProgramMonitoredStatusChangedEvent>(_cts.Token));

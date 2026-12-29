@@ -78,9 +78,10 @@ public sealed class MoviesPageTests : BunitContext
         LibraryStatusView? status = null,
         string? foreignName = null,
         string channel = "RÚV",
-        Uri? ruvUrl = null) =>
+        Uri? ruvUrl = null,
+        bool isLeftUnmatched = false) =>
         new(ruvId, name, foreignName, 99, null, tmdbTitle, tmdbTitle is null ? null : 2005, tmdbTitle is null ? null : 771, null,
-            tmdbTitle is null ? null : radarr, status, channel, ruvUrl);
+            tmdbTitle is null ? null : radarr, status, channel, ruvUrl, isLeftUnmatched);
 
     private static LibraryStatusView Status(LibraryStatus status, string? retryEpisode = null) =>
         new(status, RetryEpisodeRuvId: retryEpisode);
@@ -104,6 +105,38 @@ public sealed class MoviesPageTests : BunitContext
         IRenderedComponent<MoviesPage> cut = RenderPage();
 
         Row(cut).ClassList.ShouldContain("list-row--matched");
+    }
+
+    [Fact]
+    public void ShowsUnmatched_ForAnUnmatchedMovie()
+    {
+        GivenMovies(Movie(tmdbTitle: null));
+
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        cut.Find("td.list-match .list-muted").TextContent.ShouldBe("Unmatched");
+    }
+
+    [Fact]
+    public void ShowsLeftUnmatched_WhenTheUserRemovedTheMatch()
+    {
+        GivenMovies(Movie(tmdbTitle: null, isLeftUnmatched: true));
+
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+
+        cut.Find("td.list-match .list-muted").TextContent.ShouldBe("Left unmatched");
+    }
+
+    [Fact]
+    public async Task Reloads_WhenAProgramsMatchIsRemoved()
+    {
+        GivenMovies(Movie());
+        IRenderedComponent<MoviesPage> cut = RenderPage();
+        GivenMovies(Movie(tmdbTitle: null, isLeftUnmatched: true));
+
+        _h.Broadcaster.Publish(new ProgramUnmatchedEvent(1, "Stone-fjölskyldan"));
+
+        await cut.WaitForAssertionAsync(() => cut.Find("td.list-match .list-muted").TextContent.ShouldBe("Left unmatched"));
     }
 
     [Fact]

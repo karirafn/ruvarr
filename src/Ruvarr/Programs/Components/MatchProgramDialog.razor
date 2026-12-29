@@ -3,6 +3,7 @@
 @using Ruvarr.Contracts
 @using Ruvarr.Programs.Commands.MatchProgram
 @using Ruvarr.Programs.Commands.MatchProgramToTmdb
+@using Ruvarr.Programs.Commands.RemoveProgramMatch
 @using Ruvarr.Programs.Domain
 @using Ruvarr.Programs.Queries.SearchTmdbMovies
 @using Ruvarr.Programs.Queries.SearchTvdbSeries
@@ -90,19 +91,44 @@
         @(_tmdb is null ? "TVDB Series ID" : "TMDB Movie ID")
         <input type="number" min="1" @bind="_idInput" @bind:event="oninput" @onkeydown="HandleKeyDown" />
     </label>
+    @if (_confirmingRemove)
+    {
+        <p class="caution-strip dialog-remove-warning" role="alert">
+            <Icon Type="IconType.Warning" Class="icon caution-strip__icon" />
+            <span class="caution-strip__text">@RemoveWarning(_tmdb is not null)</span>
+        </p>
+    }
     @if (_errorMessage is not null)
     {
         <p class="dialog-error">@_errorMessage</p>
     }
     <div class="dialog-actions">
-        <button class="dialog-button dialog-button--primary" @onclick="SubmitMatch" disabled="@IsMatchDisabled(_idInput, CurrentId, _isSubmitting)">
-            @if (_isSubmitting)
+        @if (_confirmingRemove)
+        {
+            <button class="dialog-button dialog-button--danger" @onclick="ConfirmRemoveAsync" disabled="@_isSubmitting" aria-busy="@_isSubmitting">
+                @if (_isSubmitting)
+                {
+                    <span class="button-spinner"></span>
+                }
+                Confirm remove
+            </button>
+            <button class="dialog-button" @ref="_keepMatchButton" @onclick="KeepMatchAsync" disabled="@_isSubmitting">Keep match</button>
+        }
+        else
+        {
+            @if (CurrentId is not null)
             {
-                <span class="button-spinner"></span>
+                <button class="dialog-button dialog-button--start" @ref="_removeMatchButton" @onclick="StartRemoveAsync" disabled="@_isSubmitting">Remove match</button>
             }
-            Match
-        </button>
-        <button class="dialog-button" @onclick="CloseAsync" disabled="@_isSubmitting">Cancel</button>
+            <button class="dialog-button dialog-button--primary" @onclick="SubmitMatch" disabled="@IsMatchDisabled(_idInput, CurrentId, _isSubmitting)">
+                @if (_isSubmitting)
+                {
+                    <span class="button-spinner"></span>
+                }
+                Match
+            </button>
+            <button class="dialog-button" @onclick="CloseAsync" disabled="@_isSubmitting">Cancel</button>
+        }
     </div>
 </dialog>
 
@@ -110,7 +136,13 @@
     [Parameter]
     public EventCallback OnMatchComplete { get; set; }
 
+    [Parameter]
+    public EventCallback OnMatchRemoved { get; set; }
+
     private ElementReference _dialog;
+    private ElementReference _removeMatchButton;
+    private ElementReference _keepMatchButton;
+    private bool _confirmingRemove;
     private int? _ruvId;
     private string _idInput = string.Empty;
     private TvdbMatchInput? _tvdb;
@@ -157,6 +189,7 @@
         _searchText = tmdb?.SearchText ?? tvdb?.SearchText ?? string.Empty;
         _idInput = tvdb?.Current?.TvdbId.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         _errorMessage = null;
+        _confirmingRemove = false;
         _suggestions = [];
         _movieSuggestions = [];
         _isLoadingSuggestions = true;
@@ -288,6 +321,7 @@
         _tvdb = null;
         _tmdb = null;
         _idInput = string.Empty;
+        _confirmingRemove = false;
         _suggestions = [];
         _movieSuggestions = [];
         _isLoadingSuggestions = false;
@@ -335,6 +369,65 @@
         await CloseAsync();
         await OnMatchComplete.InvokeAsync();
     }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task StartRemoveAsync()
+    {
+        _errorMessage = null;
+        _confirmingRemove = true;
+        await Task.Yield();
+        await Js.TryInvokeVoidAsync("focusElement", _keepMatchButton);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task KeepMatchAsync()
+    {
+        _errorMessage = null;
+        _confirmingRemove = false;
+        await Task.Yield();
+        await Js.TryInvokeVoidAsync("focusElement", _removeMatchButton);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onclick")]
+    private async Task ConfirmRemoveAsync()
+    {
+        if (_isSubmitting || _ruvId is null)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _errorMessage = null;
+
+        try
+        {
+            await using AsyncServiceScope scope = ScopeFactory.CreateAsyncScope();
+            IRequestHandler<RemoveProgramMatchCommand> handler =
+                scope.ServiceProvider.GetRequiredService<IRequestHandler<RemoveProgramMatchCommand>>();
+            RuvarrResult result = await handler.Handle(new RemoveProgramMatchCommand(_ruvId.Value), _cts.Token);
+            if (!result.IsSuccess)
+            {
+                _errorMessage = result.Error.Description;
+                return;
+            }
+        }
+        catch (Exception) when (!_cts.IsCancellationRequested)
+        {
+            _errorMessage = "Failed to remove the match. Please try again.";
+            return;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+
+        await CloseAsync();
+        await OnMatchRemoved.InvokeAsync();
+    }
+
+    internal static string RemoveWarning(bool isMovie) => isMovie
+        ? "Ruvarr will not match this program again on its own. Its waiting and failed downloads are deleted. Files already in Radarr stay."
+        : "Ruvarr will not match this program again on its own. All its episode matches, and its waiting and failed downloads, are deleted. Files already in Sonarr stay.";
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Minor Code Smell", "S1144", Justification = "Called from Razor template via @onkeydown")]
     private async Task HandleKeyDown(KeyboardEventArgs e)
