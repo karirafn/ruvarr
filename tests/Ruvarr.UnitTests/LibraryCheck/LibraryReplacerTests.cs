@@ -57,13 +57,18 @@ public sealed class LibraryReplacerTests
     }
 
     // An English-subtitled version with a Pending download.
-    private async Task SeedOtherEpisodeAsync(int tvdbId)
+    private async Task SeedOtherEpisodeAsync(int tvdbId, bool matchedToMovie = false)
     {
         using RuvarrDbContext dbContext = CreateDbContext();
         RuvProgram program = new RuvProgramBuilder().WithRuvId(2).WithName("Eplabær (with English subtitles)").WithMultipleEpisodes().Build();
         program.MatchTvdb(new TvdbSeriesBuilder().Build());
         program.TryAddEpisode("english", new Uri("http://ruv.test/english.m3u8"), "Episode 1", "", DateTime.UtcNow, TimeSpan.FromSeconds(1419));
         program.Episodes[0].Match(tvdbId, 1, 1, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+        if (matchedToMovie)
+        {
+            program.MatchTmdb(new TmdbMovieBuilder().Build());
+        }
+
         dbContext.Set<RuvProgram>().Add(program);
         dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(program.Episodes[0]));
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -168,6 +173,20 @@ public sealed class LibraryReplacerTests
             InSonarr(fileId: 1001, runTime: "23:45"),
             InSonarr(fileId: 1002, runTime: "23:45") with { Id = 302, TvdbId = 102, EpisodeNumber = 2 },
         });
+
+        // Act
+        LibraryReplaceOutcome outcome = await ReplaceAsync(Row());
+
+        // Assert
+        outcome.Rows.ShouldHaveSingleItem().EpisodeRuvId.ShouldBe("ep1");
+    }
+
+    [Fact]
+    public async Task DownloadUnderwayForAMovieThatKeptItsEpisodeLinks_DoesNotStopTheRow()
+    {
+        // Arrange
+        await SeedEpisodeAsync();
+        await SeedOtherEpisodeAsync(tvdbId: 101, matchedToMovie: true);
 
         // Act
         LibraryReplaceOutcome outcome = await ReplaceAsync(Row());
