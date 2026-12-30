@@ -381,13 +381,13 @@ internal sealed class RuvEpisodesSyncJob(
     {
         List<RuvEpisode> episodes = await dbContext.LoadMovieEpisodesAsync(movie.TmdbId, cancellationToken);
 
-        if (episodes.Any(x => x.DownloadQueueItems.Count > 0) || episodes.MaxBy(x => x.FirstRun) is not RuvEpisode newest)
+        if (episodes.Any(x => x.DownloadQueueItems.Count > 0) || VersionPreference.ForMovie(episodes) is not RuvEpisode preferred)
         {
             return;
         }
 
-        logger.LogInformation("Queueing download of missing movie '{Movie}' from {Episode}", movie.Name, StripNewlines(newest.ToString()));
-        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(newest));
+        logger.LogInformation("Queueing download of missing movie '{Movie}' from {Episode}", movie.Name, StripNewlines(preferred.ToString()));
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(preferred));
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 

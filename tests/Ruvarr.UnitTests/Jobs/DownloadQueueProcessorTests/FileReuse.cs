@@ -102,6 +102,15 @@ public sealed class FileReuse : IDisposable
         return item;
     }
 
+    // An earlier attempt recorded the name, then a shutdown returned the item to Pending.
+    private static async Task<string> RecordFileNameAsync(DownloadQueueItem item, RuvarrDbContext dbContext)
+    {
+        item.MarkDownloading();
+        item.MarkInterrupted();
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return item.FileName!;
+    }
+
     // Edge case 2: failed AFTER successful download+move but during import.
     // Completed file is present → reuse: skip ffmpeg, proceed to Sonarr import path.
     [Fact]
@@ -111,10 +120,7 @@ public sealed class FileReuse : IDisposable
         using RuvarrDbContext dbContext = CreateDbContext();
         DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
 
-        // Pre-compute the file name the episode will get when MarkDownloading() is called.
-        // The inspector is stubbed to return StreamFormat.Unknown, so MarkDownloading sets
-        // FileName = Episode.ToFilename(StreamFormat.Unknown); replicate that here.
-        string expectedFileName = item.Episode.ToFilename(StreamFormat.Unknown);
+        string expectedFileName = await RecordFileNameAsync(item, dbContext);
         string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
         Directory.CreateDirectory(completedDir);
         string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, expectedFileName);
@@ -226,7 +232,7 @@ public sealed class FileReuse : IDisposable
         DownloadQueueItem item = await SeedMatchedEpisodeAsync(dbContext);
 
         // Pre-create the completed file so the reuse branch is taken.
-        string fileName = item.Episode.ToFilename(StreamFormat.Unknown);
+        string fileName = await RecordFileNameAsync(item, dbContext);
         string completedDir = _settings.ResolvedEpisodeDownloadDirectory;
         Directory.CreateDirectory(completedDir);
         string completedPath = DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, fileName);

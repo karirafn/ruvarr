@@ -77,6 +77,13 @@ internal sealed class DownloadQueueItem
 
     public bool CanDismiss => Status is DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted;
 
+    // Its file may still reach the library without anyone acting; an Exhausted item needs a manual retry first.
+    public bool IsUnderway =>
+        Status is DownloadQueueStatus.Pending or DownloadQueueStatus.Downloading or DownloadQueueStatus.Failed
+        || AwaitingImportSince is not null;
+
+    private bool IsWaiting => Status is DownloadQueueStatus.Pending or DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted;
+
     public bool IsSuperseded => CanDismiss && !IsRepair && IsDownloadedInSonarrOrRadarr;
 
     public bool IsDownloadedInSonarrOrRadarr => Kind == DownloadKind.Movie
@@ -256,9 +263,27 @@ internal sealed class DownloadQueueItem
     // import, so Pending is dismissed too; a running download is left to end on its own.
     public void DismissForRemovedMatch()
     {
-        if (Status is not (DownloadQueueStatus.Pending or DownloadQueueStatus.Failed or DownloadQueueStatus.Exhausted))
+        if (!IsWaiting)
         {
             throw new InvalidOperationException("Only Pending, Failed or Exhausted items can be dismissed for a removed match.");
+        }
+
+        _domainEvents.Add(new DownloadDismissedEvent(this, Kind));
+    }
+
+    // Two items can record the same file name; the name stays only with the one whose file it is.
+    public void ClearFileName() => FileName = null;
+
+    public void DismissForPlainVersion()
+    {
+        if (!Episode.Program.IsEnglishSubtitled)
+        {
+            throw new InvalidOperationException("Only items of an English-subtitled version can be dismissed for the plain version.");
+        }
+
+        if (!IsWaiting)
+        {
+            throw new InvalidOperationException("Only Pending, Failed or Exhausted items can be dismissed for the plain version.");
         }
 
         _domainEvents.Add(new DownloadDismissedEvent(this, Kind));

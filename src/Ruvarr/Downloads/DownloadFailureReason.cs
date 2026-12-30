@@ -14,6 +14,8 @@ internal static class DownloadFailureReason
     public const string DownloadFailed = "FFmpeg download failed";
     public const string MoveFailed = "Failed to move file to completed directory";
 
+    public const string ExistingFileNotDeleted = "A file with the same name in the completed directory could not be deleted";
+
     // ENOSPC on Linux.
     private const int NoSpaceHResult = 28;
 

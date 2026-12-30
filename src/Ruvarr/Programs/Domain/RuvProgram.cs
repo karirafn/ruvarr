@@ -32,6 +32,18 @@ internal sealed partial class RuvProgram
 
     public required string? ForeignName { get; init; }
 
+    /// <summary>RÚV burned English subtitles into the picture, and publishes a plain version, if any, as another program.</summary>
+    public bool IsEnglishSubtitled => IsEnglishSubtitledName(Name);
+
+    // RÚV writes both "Name (with English subtitles)" and "Name - with English subtitles". Its subtitle fields and
+    // descriptions don't tell the versions apart: plain programs carry the same values.
+    public static bool IsEnglishSubtitledName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return name.Contains("with English subtitles", StringComparison.OrdinalIgnoreCase);
+    }
+
     public bool HasMultipleEpisodes { get; private set; }
 
     public bool IsMovieCandidate { get; private set; }

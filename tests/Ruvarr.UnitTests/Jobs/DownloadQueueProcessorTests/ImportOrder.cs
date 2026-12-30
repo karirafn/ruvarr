@@ -169,6 +169,20 @@ public sealed class ImportOrder : IDisposable
         return DownloadFileStore.CompletedPath(_settings, DownloadKind.Episode, episode.ToFilename(StreamFormat.Unknown));
     }
 
+    // An earlier attempt recorded the file name, then a shutdown returned the item to Pending.
+    private async Task RecordStoredFileNameAsync()
+    {
+        await using AsyncServiceScope scope = _serviceProvider.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        DownloadQueueItem item = await dbContext.Set<DownloadQueueItem>()
+            .Include(x => x.Episode).ThenInclude(x => x.Program)
+            .Include(x => x.Episode).ThenInclude(x => x.TvdbEpisodes)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        item.MarkDownloading();
+        item.MarkInterrupted();
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
     private async Task SeedUnmatchedEpisodeAsync()
     {
         RuvProgram program = new RuvProgramBuilder().WithRuvId(2).Build();
@@ -508,6 +522,7 @@ public sealed class ImportOrder : IDisposable
         string completedPath = await SeedMatchedEpisodeAsync();
         Directory.CreateDirectory(Path.GetDirectoryName(completedPath)!);
         await File.WriteAllTextAsync(completedPath, "whole", TestContext.Current.CancellationToken);
+        await RecordStoredFileNameAsync();
         ArrangeSonarrScan(completedPath);
         int? completedCountDuringImport = null;
         _sonarr.ManualImportFilesAsync(Arg.Any<IEnumerable<ManualImportRequest>>(), Arg.Any<CancellationToken>())
@@ -552,6 +567,7 @@ public sealed class ImportOrder : IDisposable
         string completedPath = await SeedMatchedEpisodeAsync();
         Directory.CreateDirectory(Path.GetDirectoryName(completedPath)!);
         await File.WriteAllTextAsync(completedPath, "whole", TestContext.Current.CancellationToken);
+        await RecordStoredFileNameAsync();
         ArrangeSonarrScan(completedPath);
         bool? finishingDuringImport = null;
         _sonarr.ManualImportFilesAsync(Arg.Any<IEnumerable<ManualImportRequest>>(), Arg.Any<CancellationToken>())

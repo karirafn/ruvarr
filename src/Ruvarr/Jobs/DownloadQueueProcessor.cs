@@ -71,16 +71,33 @@ internal sealed class DownloadQueueProcessor(
             return;
         }
 
+        // A repair puts back a file Sonarr had, so it downloads the version it was queued for.
+        if (!item.IsRepair && await SwapForPlainVersionAsync(item, cancellationToken))
+        {
+            return;
+        }
+
         int itemId = dbContext.Entry(item).Property<int>("id").CurrentValue;
         EpisodeMatch startMatch = EpisodeMatch.Of(item.Episode);
 
         bool recordedFileExists = item.FileName is { } recorded
-            && DownloadFileStore.CompletedFileExists(settings, item.Kind, recorded);
+            && DownloadFileStore.CompletedFileExists(settings, item.Kind, recorded)
+            && await MayReuseAsync(item, recorded, cancellationToken);
 
         // Read while the item is still Pending, so a cancelled job leaves it Pending. A kept name needs no format.
         StreamFormat? format = recordedFileExists
             ? null
             : await streamInspector.ReadStreamFormatAsync(item.Episode.Uri, cancellationToken);
+
+        if (!recordedFileExists
+            && !await TryClearForeignFileAsync(item, item.Episode.ToFilename(format ?? StreamFormat.Unknown), settings, cancellationToken))
+        {
+            item.ClearFileName();
+            item.MarkFailed(DownloadFailureReason.ExistingFileNotDeleted);
+            await dbContext.SaveChangesAsync(outcomeWrite);
+            return;
+        }
+
         item.MarkDownloading(recordedFileExists, format);
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -222,6 +239,8 @@ internal sealed class DownloadQueueProcessor(
                 return;
             }
 
+            await ForgetReplacedFileAsync(item, kind, fileName, outcomeWrite);
+
             // A failed item stays visible, and its retry reuses the file with whatever match exists then.
             if (matchRemoved)
             {
@@ -257,6 +276,96 @@ internal sealed class DownloadQueueProcessor(
 
         item.MarkDownloaded();
         await dbContext.SaveChangesAsync(outcomeWrite);
+    }
+
+    // Dismisses a waiting item of an English-subtitled version while a plain version is available, and queues the plain
+    // version unless one is already underway.
+    private async Task<bool> SwapForPlainVersionAsync(DownloadQueueItem item, CancellationToken cancellationToken)
+    {
+        if (!item.Episode.Program.IsEnglishSubtitled)
+        {
+            return false;
+        }
+
+        List<RuvEpisode> versions = await dbContext.LoadVersionsAsync(item.Episode, cancellationToken);
+        if (VersionPreference.PlainVersionFor(item.Episode, versions) is not { } plainVersion)
+        {
+            return false;
+        }
+
+        logger.LogInformation(
+            "Not downloading {Episode}: {PlainVersion} is the same without English subtitles",
+            item.Episode.ToString(),
+            plainVersion.ToString());
+
+        item.DismissForPlainVersion();
+        dbContext.Remove(item);
+
+        if (!VersionPreference.IsPlainVersionUnderway(item.Episode, versions))
+        {
+            dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(plainVersion));
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    // Both versions of a program can get the same file name, so a file under a plain episode's name may hold the
+    // English-subtitled version. It is the plain one only when a download of the episode recorded it and none of an
+    // English-subtitled version did.
+    private async Task<bool> MayReuseAsync(DownloadQueueItem item, string fileName, CancellationToken cancellationToken)
+    {
+        if (item.Episode.Program.IsEnglishSubtitled)
+        {
+            return true;
+        }
+
+        var records = await dbContext.Set<DownloadQueueItem>()
+            .ThatRecorded(item.Kind, fileName)
+            .Select(x => new { EpisodeRuvId = x.Episode.RuvId, ProgramName = x.Episode.Program.Name })
+            .ToListAsync(cancellationToken);
+
+        return records.Any(x => x.EpisodeRuvId == item.Episode.RuvId)
+            && !records.Any(x => RuvProgram.IsEnglishSubtitledName(x.ProgramName));
+    }
+
+    // Deletes a completed file the item may not reuse, before the item records the file's name as its own.
+    // Returns false when that file is still there.
+    private async Task<bool> TryClearForeignFileAsync(
+        DownloadQueueItem item,
+        string fileName,
+        RuvarrSettings settings,
+        CancellationToken cancellationToken)
+    {
+        if (!DownloadFileStore.CompletedFileExists(settings, item.Kind, fileName)
+            || await MayReuseAsync(item, fileName, cancellationToken))
+        {
+            return true;
+        }
+
+        logger.LogInformation("Deleting {FileName}: it is not a download of {Episode}", fileName, item.Episode.ToString());
+        fileStore.DeleteCompleted(settings, item.Kind, fileName);
+        return !DownloadFileStore.CompletedFileExists(settings, item.Kind, fileName);
+    }
+
+    // The new file replaced any other episode's file of the same name, so only its own episode keeps the name.
+    private async Task ForgetReplacedFileAsync(
+        DownloadQueueItem item,
+        DownloadKind kind,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        List<DownloadQueueItem> replaced = await dbContext.Set<DownloadQueueItem>()
+            .ThatRecorded(kind, fileName)
+            .Where(x => x.Episode.RuvId != item.Episode.RuvId)
+            .ToListAsync(cancellationToken);
+
+        foreach (DownloadQueueItem other in replaced)
+        {
+            other.ClearFileName();
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private IQueryable<DownloadQueueItem> ItemsWithEpisode() => dbContext.Set<DownloadQueueItem>()

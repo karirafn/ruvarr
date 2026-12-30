@@ -13,6 +13,7 @@ namespace Ruvarr.Downloads.MisplacedFiles;
 /// A file is misplaced when Sonarr holds a <c>RUV</c> file at a slot (season and number), the newest
 /// Complete item recording that slot was for TVDB id T, and Sonarr now lists the slot under another id.
 /// The mover is the RÚV episode linked to T; the taker is the one linked to the id now at the old slot.
+/// An English-subtitled mover or taker gives way to its available plain version.
 /// Slots are Sonarr's numbering, never TVDB's.
 /// </remarks>
 internal static class MisplacedFileOrder
@@ -198,6 +199,7 @@ internal static class MisplacedFileOrder
 
     private sealed class Series
     {
+        private readonly IReadOnlyCollection<RuvEpisode> _episodes;
         private readonly IReadOnlyCollection<DownloadQueueItem> _items;
         private readonly Dictionary<int, SonarrEpisode> _sonarrByTvdbId = [];
         private readonly Dictionary<Slot, SonarrEpisode> _sonarrBySlot = [];
@@ -209,6 +211,7 @@ internal static class MisplacedFileOrder
             IReadOnlyCollection<DownloadQueueItem> items,
             IReadOnlyCollection<SonarrEpisode> sonarrEpisodes)
         {
+            _episodes = episodes;
             _items = items;
 
             foreach (SonarrEpisode sonarrEpisode in sonarrEpisodes.Where(e => e.TvdbId != 0))
@@ -282,15 +285,17 @@ internal static class MisplacedFileOrder
             RuvEpisode? mover = item.Episode.TvdbEpisodes.Any(l => recordedIds.Contains(l.TvdbId))
                 ? item.Episode
                 : item.ImportedEpisodes
-                    .Select(e => _episodeByTvdbId.GetValueOrDefault(e.TvdbId))
+                    .Select(e => EpisodeFor(e.TvdbId))
                     .FirstOrDefault(e => e is not null);
             if (mover is null)
             {
                 return null;
             }
 
+            mover = Preferred(mover);
+
             List<RuvEpisode> takers = [.. takenSlots
-                .Select(slot => _episodeByTvdbId.GetValueOrDefault(_sonarrBySlot[slot].TvdbId))
+                .Select(slot => EpisodeFor(_sonarrBySlot[slot].TvdbId))
                 .OfType<RuvEpisode>()
                 .Where(e => e != mover)
                 .Distinct()];
@@ -298,9 +303,22 @@ internal static class MisplacedFileOrder
             return new MisplacedFile(item, mover, takers, takenSlots);
         }
 
+        private RuvEpisode? EpisodeFor(int tvdbId) =>
+            _episodeByTvdbId.TryGetValue(tvdbId, out RuvEpisode? episode) ? Preferred(episode) : null;
+
+        private RuvEpisode Preferred(RuvEpisode episode) =>
+            VersionPreference.PlainVersionFor(episode, _episodes) ?? episode;
+
+        // Either version's import puts the episode at its number, so a preference that changes between two runs
+        // never leaves a taker waiting for the other version.
+        public bool IsConfirmedAfter(RuvEpisode episode, DownloadQueueItem misplacedItem) =>
+            _episodes
+                .Where(x => x == episode || x.IsPlainVersionOf(episode) || episode.IsPlainVersionOf(x))
+                .Any(x => IsVersionConfirmedAfter(x, misplacedItem));
+
         // Confirmed at its current number: an import after the misplaced file's, finished and recording every
         // slot Sonarr now lists the episode under.
-        public bool IsConfirmedAfter(RuvEpisode episode, DownloadQueueItem misplacedItem)
+        private bool IsVersionConfirmedAfter(RuvEpisode episode, DownloadQueueItem misplacedItem)
         {
             if (CurrentSlots(episode) is not { } slots)
             {

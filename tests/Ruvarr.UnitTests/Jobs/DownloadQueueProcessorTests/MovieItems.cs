@@ -274,6 +274,9 @@ public sealed class MovieItems : IDisposable
         // Arrange
         using RuvarrDbContext dbContext = CreateDbContext();
         DownloadQueueItem item = await SeedMovieItemAsync(dbContext);
+        item.MarkDownloading(format: StreamFormat.FromVariant((1920, 1080), "avc1.640028,mp4a.40.2"));
+        item.MarkInterrupted();
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         Directory.CreateDirectory(_settings.ResolvedMovieDownloadDirectory);
         await File.WriteAllTextAsync(Path.Join(_settings.ResolvedMovieDownloadDirectory, MovieFileName), "whole", TestContext.Current.CancellationToken);
         ArrangeRadarrHoldsTheMovieAndScansFile(MovieFileName);
@@ -285,5 +288,33 @@ public sealed class MovieItems : IDisposable
         _ffmpeg.ReceivedCalls().ShouldBeEmpty();
         item.Status.ShouldBe(DownloadQueueStatus.Complete);
         await _radarr.Received(1).ManualImportFilesAsync(Arg.Any<IEnumerable<RadarrManualImportRequest>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PlainMovie_IsDownloadedAgain_WhenTheFileOfItsNameCameFromTheEnglishSubtitledVersion()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem plain = await SeedMovieItemAsync(dbContext);
+        RuvProgram englishProgram = new RuvProgramBuilder().WithRuvId(2).WithName("Aleinn heima (with English subtitles)").WithMovieCandidate().Build();
+        englishProgram.TryAddEpisode("mov0002", new Uri("http://test.com/en"), "Aleinn heima", "", DateTime.UtcNow, TimeSpan.FromMinutes(98));
+        englishProgram.MatchTmdb(plain.Episode.Program.Movie!);
+        DownloadQueueItem english = DownloadQueueItem.Create(englishProgram.Episodes[0]);
+        english.MarkDownloading(format: StreamFormat.FromVariant((1920, 1080), "avc1.640028,mp4a.40.2"));
+        english.MarkDownloaded();
+        dbContext.Set<DownloadQueueItem>().Add(english);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        string path = Path.Join(_settings.ResolvedMovieDownloadDirectory, MovieFileName);
+        Directory.CreateDirectory(_settings.ResolvedMovieDownloadDirectory);
+        await File.WriteAllTextAsync(path, "english movie", TestContext.Current.CancellationToken);
+        ArrangeRadarrHoldsTheMovieAndScansFile(MovieFileName);
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        plain.Status.ShouldBe(DownloadQueueStatus.Complete);
+        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ShouldBe("movie data");
+        english.FileName.ShouldBeNull();
     }
 }
