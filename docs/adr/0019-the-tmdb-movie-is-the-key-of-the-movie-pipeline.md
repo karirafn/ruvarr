@@ -19,8 +19,9 @@ candidacy.
 - The Radarr movie status (Downloaded / Missing / Not tracked) is stored on `TmdbMovie`, once per
   movie.
 - A transition into Missing raises one `MovieMissingEvent` for the movie. Its handler queues the RÚV
-  episode with the newest first-run date among the movie's programs, and queues nothing while any of
-  those episodes has an unfinished download. At most one unfinished download exists per movie.
+  episode with the newest first-run date among the movie's programs, leaving out versions with burned-in
+  English subtitles while a plain version is available, and queues nothing while any of those episodes
+  has an unfinished download. At most one unfinished download exists per movie.
 - Candidacy decides only which programs get an automatic TMDB lookup. A program that holds a TMDB
   match stays in the movie pipeline and on the Movies page when RÚV re-tags it.
 
@@ -31,3 +32,6 @@ candidacy.
   `RuvEpisode`, breaks the one-download invariant. The unique unfinished index on `episode_id` does
   not enforce it across programs.
 - A manual match survives upstream re-tagging.
+
+## Revisions
+- 2026-12-30 — A movie's plain version is preferred over its English-subtitled one (#750)

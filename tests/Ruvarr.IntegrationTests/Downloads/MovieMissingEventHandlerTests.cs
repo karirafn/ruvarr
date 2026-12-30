@@ -25,9 +25,9 @@ public sealed class MovieMissingEventHandlerTests(IntegrationTestFactory factory
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private static RuvProgram AddMatchedProgram(RuvarrDbContext dbContext, TmdbMovie movie, int ruvId, DateTime firstRun)
+    private static RuvProgram AddMatchedProgram(RuvarrDbContext dbContext, TmdbMovie movie, int ruvId, DateTime firstRun, string name = "Aleinn heima")
     {
-        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithMovieCandidate().Build();
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithName(name).WithMovieCandidate().Build();
         program.TryAddEpisode($"{ruvId}-1", new Uri($"https://example.com/{ruvId}.m3u8"), "Aleinn heima", "", firstRun, TimeSpan.FromMinutes(98));
         program.MatchTmdb(movie);
         dbContext.Set<RuvProgram>().Add(program);
@@ -60,6 +60,46 @@ public sealed class MovieMissingEventHandlerTests(IntegrationTestFactory factory
         // Assert
         DownloadQueueItem item = (await StoredItemsAsync(cancellationToken)).ShouldHaveSingleItem();
         item.Episode.RuvId.ShouldBe("200-1");
+    }
+
+    [Fact]
+    public async Task NewerEnglishSubtitledVersion_QueuesTheNewestPlainBroadcast()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        TmdbMovie movie = new TmdbMovieBuilder().WithId(775).Build();
+        AddMatchedProgram(dbContext, movie, 600, FirstBroadcast);
+        AddMatchedProgram(dbContext, movie, 700, ReBroadcast);
+        AddMatchedProgram(dbContext, movie, 800, ReBroadcast.AddDays(1), "Aleinn heima (with English subtitles)");
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Assert
+        (await StoredItemsAsync(cancellationToken)).ShouldHaveSingleItem().Episode.RuvId.ShouldBe("700-1");
+    }
+
+    [Fact]
+    public async Task OnlyAnEnglishSubtitledVersion_QueuesIt()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+        TmdbMovie movie = new TmdbMovieBuilder().WithId(776).Build();
+        AddMatchedProgram(dbContext, movie, 900, FirstBroadcast, "Aleinn heima (with English subtitles)");
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Act
+        movie.UpdateRadarrStatus(RadarrMovieLookup.Held(RadarrMovieStatus.Missing));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Assert
+        (await StoredItemsAsync(cancellationToken)).ShouldHaveSingleItem().Episode.RuvId.ShouldBe("900-1");
     }
 
     [Theory]

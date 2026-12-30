@@ -8,7 +8,7 @@ namespace Ruvarr.Downloads;
 
 /// <summary>
 /// Queues one download per movie, across every RÚV program matched to it (ADR 0019): the newest broadcast,
-/// unless any of the movie's episodes already has an unfinished download.
+/// plain while a plain version is available, unless any of the movie's episodes already has an unfinished download.
 /// </summary>
 internal sealed class MovieMissingEventHandler(RuvarrDbContext dbContext) : IDomainEventHandler<MovieMissingEvent>
 {
@@ -20,11 +20,11 @@ internal sealed class MovieMissingEventHandler(RuvarrDbContext dbContext) : IDom
             .SelectMany(x => x.DownloadQueueItems)
             .Any(x => x.Status != DownloadQueueStatus.Complete);
 
-        if (hasUnfinishedItem || episodes.MaxBy(x => x.FirstRun) is not RuvEpisode newest)
+        if (hasUnfinishedItem || VersionPreference.ForMovie(episodes) is not RuvEpisode preferred)
         {
             return;
         }
 
-        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(newest));
+        dbContext.Set<DownloadQueueItem>().Add(DownloadQueueItem.Create(preferred));
     }
 }

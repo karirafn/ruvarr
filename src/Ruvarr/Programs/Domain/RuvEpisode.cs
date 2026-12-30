@@ -73,6 +73,28 @@ internal sealed partial class RuvEpisode
     private readonly List<DownloadQueueItem> _downloadQueueItems = [];
     public IReadOnlyList<DownloadQueueItem> DownloadQueueItems => _downloadQueueItems.AsReadOnly();
 
+    /// <summary>
+    /// Whether this is a plain version of <paramref name="other"/>, an episode with burned-in English subtitles:
+    /// matched to the same TMDB movie, or linked to every TVDB episode <paramref name="other"/> is linked to.
+    /// </summary>
+    public bool IsPlainVersionOf(RuvEpisode other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        if (Program.IsEnglishSubtitled || !other.Program.IsEnglishSubtitled)
+        {
+            return false;
+        }
+
+        if (other.Program.Movie is { } movie)
+        {
+            return Program.Movie?.TmdbId == movie.TmdbId;
+        }
+
+        return other._tvdbEpisodes.Count > 0
+            && other._tvdbEpisodes.All(link => _tvdbEpisodes.Any(own => own.TvdbId == link.TvdbId));
+    }
+
     public Uri? RuvUrl =>
         string.IsNullOrEmpty(Program.Slug)
             ? null

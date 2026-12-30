@@ -309,6 +309,30 @@ public sealed class RadarrMovieStatusSync
     }
 
     [Fact]
+    public async Task MissingMovieWithAnOlderPlainVersion_QueuesThePlainOne()
+    {
+        // Arrange
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        TmdbMovie movie = MovieWithStatus(RadarrMovieStatus.Missing);
+        using (RuvarrDbContext seedContext = CreateDbContext())
+        {
+            RuvProgram english = new RuvProgramBuilder().WithRuvId(RuvProgramId).WithName("Aleinn heima (with English subtitles)").WithMovieCandidate().Build();
+            english.MatchTmdb(movie);
+            RuvProgram plain = new RuvProgramBuilder().WithRuvId(SiblingProgramId).WithName("Aleinn heima").WithMovieCandidate().Build();
+            plain.TryAddEpisode("41000-1", new Uri("https://example.test/old"), "Aleinn heima", "", new DateTime(2022, 12, 24, 21, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(98));
+            plain.MatchTmdb(movie);
+            seedContext.Set<RuvProgram>().AddRange(english, plain);
+            await seedContext.SaveChangesAsync(cancellationToken);
+        }
+
+        // Act
+        await RunSyncAsync(cancellationToken);
+
+        // Assert
+        (await StoredItemsAsync(cancellationToken)).ShouldHaveSingleItem().Episode.RuvId.ShouldBe("41000-1");
+    }
+
+    [Fact]
     public async Task MovieNotMissing_QueuesNothing()
     {
         // Arrange

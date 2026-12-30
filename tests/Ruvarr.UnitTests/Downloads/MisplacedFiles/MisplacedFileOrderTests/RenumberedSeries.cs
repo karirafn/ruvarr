@@ -12,6 +12,8 @@ internal sealed class RenumberedSeries
     public const string Ruv = "RUV";
 
     private readonly RuvProgram _program = new RuvProgramBuilder().WithRuvId(1).WithMultipleEpisodes().Build();
+    private readonly RuvProgram _englishProgram = new RuvProgramBuilder()
+        .WithRuvId(2).WithName("name (with English subtitles)").WithMultipleEpisodes().Build();
     private readonly List<RuvEpisode> _episodes = [];
     private readonly List<DownloadQueueItem> _items = [];
     private readonly Dictionary<int, SonarrEpisode> _sonarr = [];
@@ -24,10 +26,14 @@ internal sealed class RenumberedSeries
 
     public RuvEpisode Episode(int tvdbId, DateTime? firstRun = null) => Episode([tvdbId], firstRun);
 
-    public RuvEpisode Episode(int[] tvdbIds, DateTime? firstRun = null)
+    public RuvEpisode Episode(int[] tvdbIds, DateTime? firstRun = null) => Add(_program, tvdbIds, firstRun);
+
+    public RuvEpisode EnglishEpisode(int[] tvdbIds, DateTime? firstRun = null) => Add(_englishProgram, tvdbIds, firstRun);
+
+    private RuvEpisode Add(RuvProgram program, int[] tvdbIds, DateTime? firstRun)
     {
         RuvEpisode episode = RuvEpisode.Create(
-            _program, $"ep{tvdbIds[0]}", new Uri("http://test.com"), $"Episode {tvdbIds[0]}", "",
+            program, $"ep{tvdbIds[0]}", new Uri("http://test.com"), $"Episode {tvdbIds[0]}", "",
             firstRun ?? new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), TimeSpan.FromMinutes(30));
         episode.MatchMultiple(
             [.. tvdbIds.Select((id, i) => TvdbEpisode.Create(id, 1, i + 1))],

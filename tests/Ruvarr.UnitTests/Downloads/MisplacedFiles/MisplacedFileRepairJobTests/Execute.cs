@@ -63,16 +63,16 @@ public sealed class Execute
             .ToListAsync(TestContext.Current.CancellationToken);
     }
 
-    private static RuvProgram Program(int ruvId = 1, int tvdbSeriesId = TvdbSeriesId)
+    private static RuvProgram Program(int ruvId = 1, int tvdbSeriesId = TvdbSeriesId, string name = "name", TvdbSeries? series = null)
     {
-        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithMultipleEpisodes().Build();
-        program.MatchTvdb(new TvdbSeriesBuilder().WithId(tvdbSeriesId).Build());
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(ruvId).WithName(name).WithMultipleEpisodes().Build();
+        program.MatchTvdb(series ?? new TvdbSeriesBuilder().WithId(tvdbSeriesId).Build());
         return program;
     }
 
     private static RuvEpisode Episode(RuvProgram program, int tvdbId)
     {
-        program.TryAddEpisode($"ep{tvdbId}", new Uri("http://test.com"), $"Episode {tvdbId}", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        program.TryAddEpisode($"ep{program.RuvId}-{tvdbId}", new Uri("http://test.com"), $"Episode {tvdbId}", "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
         RuvEpisode episode = program.Episodes[^1];
         episode.Match(tvdbId: tvdbId, season: 1, episode: 1, sonarrStatuses: SonarrStatuses.NotTracked, origin: MatchOrigin.Automatic);
         episode.ClearDomainEvents();
@@ -160,6 +160,64 @@ public sealed class Execute
             () => items.Count.ShouldBe(2),
             () => items.ShouldAllBe(x => !x.IsRepair),
             () => items.ShouldAllBe(x => x.MoverRedownloadQueuedAt == null));
+    }
+
+    // Episode 101's misplaced file came from the English-subtitled version; its plain version was never downloaded.
+    private async Task GivenAMisplacedEnglishFileAsync(Func<RuvEpisode, RuvEpisode, DownloadQueueItem[]>? otherItems = null)
+    {
+        TvdbSeries series = new TvdbSeriesBuilder().WithId(TvdbSeriesId).Build();
+        RuvProgram englishProgram = Program(ruvId: 1, name: "name (with English subtitles)", series: series);
+        RuvEpisode english = Episode(englishProgram, 101);
+        Episode(englishProgram, 102);
+        RuvProgram plainProgram = Program(ruvId: 2, series: series);
+        RuvEpisode plain = Episode(plainProgram, 101);
+
+        using RuvarrDbContext dbContext = CreateDbContext();
+        dbContext.Set<RuvProgram>().AddRange(englishProgram, plainProgram);
+        dbContext.Set<DownloadQueueItem>().Add(Imported(english, 101, 1));
+        dbContext.Set<DownloadQueueItem>().AddRange(otherItems?.Invoke(english, plain) ?? []);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        GivenSonarrEpisodes(InSonarr(101, 2), InSonarr(102, 1, "RUV"));
+    }
+
+    [Fact]
+    public async Task WhenThePlainProgramHasNoCompletedDownload_QueuesARepairOfThePlainVersion()
+    {
+        // Arrange
+        await GivenAMisplacedEnglishFileAsync();
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        (await ReadItemsAsync()).Single(x => x.IsRepair).Episode.RuvId.ShouldBe("ep2-101");
+    }
+
+    [Fact]
+    public async Task WhenThePlainVersionIsExhausted_QueuesARepairOfTheEnglishOne()
+    {
+        // Arrange
+        await GivenAMisplacedEnglishFileAsync((_, plain) => [new DownloadQueueItemBuilder().WithEpisode(plain).Exhausted().Build()]);
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        (await ReadItemsAsync()).Single(x => x.IsRepair).Episode.RuvId.ShouldBe("ep1-101");
+    }
+
+    [Fact]
+    public async Task WhileADownloadOfTheEnglishVersionIsUnderway_QueuesNothing_AndRecordsNothing()
+    {
+        // Arrange
+        await GivenAMisplacedEnglishFileAsync((english, _) => [DownloadQueueItem.Create(english)]);
+
+        // Act
+        await RunJobAsync();
+
+        // Assert
+        List<DownloadQueueItem> items = await ReadItemsAsync();
+        items.ShouldAllBe(x => !x.IsRepair && x.MoverRedownloadQueuedAt == null);
     }
 
     [Fact]

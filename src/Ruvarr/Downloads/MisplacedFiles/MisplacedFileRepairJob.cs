@@ -33,8 +33,9 @@ internal sealed class MisplacedFileRepairJob(
 
         List<RuvProgram> programs = await dbContext.Set<RuvProgram>()
             .Where(p => p.Series != null)
-            .Where(p => p.Episodes.Any(e => e.DownloadQueueItems.Any(i =>
-                i.Status == DownloadQueueStatus.Complete && i.ImportedEpisodes.Count > 0)))
+            // Every program of the series, because a plain version may not have been downloaded yet.
+            .Where(p => p.Series!.Programs.Any(s => s.Episodes.Any(e => e.DownloadQueueItems.Any(i =>
+                i.Status == DownloadQueueStatus.Complete && i.ImportedEpisodes.Count > 0))))
             .Include(p => p.Episodes)
                 .ThenInclude(e => e.TvdbEpisodes)
             .Include(p => p.Episodes)
@@ -96,6 +97,12 @@ internal sealed class MisplacedFileRepairJob(
         {
             // An unfinished item downloads the episode anyway; its import is judged like any other.
             if (redownload.Episode.DownloadQueueItems.Any(x => x.Status != DownloadQueueStatus.Complete))
+            {
+                continue;
+            }
+
+            // The English-subtitled version's import could land after the plain one's and replace it.
+            if (episodes.Where(redownload.Episode.IsPlainVersionOf).Any(x => x.DownloadQueueItems.Any(i => i.IsUnderway)))
             {
                 continue;
             }

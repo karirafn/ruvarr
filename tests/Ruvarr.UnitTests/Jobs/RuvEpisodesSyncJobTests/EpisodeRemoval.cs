@@ -50,9 +50,9 @@ public sealed class EpisodeRemoval : IDisposable
         };
         _serviceProvider.GetService(Arg.Any<Type>()).Returns(Array.Empty<object>());
         _serviceProvider.GetService(typeof(IEnumerable<IDomainEventHandler<DownloadDismissedEvent>>))
-            .Returns(new IDomainEventHandler<DownloadDismissedEvent>[]
+            .Returns(_ => new IDomainEventHandler<DownloadDismissedEvent>[]
             {
-                new DeleteDismissedDownloadFilesHandler(new DownloadFileStore(NullLogger<DownloadFileStore>.Instance), _settingsStore),
+                new DeleteDismissedDownloadFilesHandler(CreateDbContext(), new DownloadFileStore(NullLogger<DownloadFileStore>.Instance), _settingsStore),
             });
         _settingsStore.Current.Returns(_settings);
         _sonarr.GetSeriesAsync(Arg.Any<CancellationToken>())
