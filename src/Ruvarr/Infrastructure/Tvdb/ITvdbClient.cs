@@ -1,4 +1,5 @@
-﻿using Ruvarr.Infrastructure.Tvdb.Models;
+﻿using Ruvarr.Abstractions;
+using Ruvarr.Infrastructure.Tvdb.Models;
 
 namespace Ruvarr.Infrastructure.Tvdb;
 
@@ -7,6 +8,11 @@ internal interface ITvdbClient
     Task<SeriesData?> GetSeriesAsync(
         int id,
         CancellationToken cancellationToken = default);
+
+    Task<Result<SeriesNetworks>> GetSeriesNetworksAsync(
+        int id,
+        CancellationToken cancellationToken = default);
+
     Task<Episode?> GetEpisodeAsync(
         int id,
         CancellationToken cancellationToken = default);

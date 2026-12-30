@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Ruvarr.Abstractions;
 using Ruvarr.Infrastructure.Tvdb.Models;
 
@@ -98,6 +100,26 @@ internal sealed class TvdbClient(ILogger<TvdbClient> logger, HttpClient client) 
         }
 
         return firstPage.Data with { Episodes = allEpisodes };
+    }
+
+    public async Task<Result<SeriesNetworks>> GetSeriesNetworksAsync(int id, CancellationToken cancellationToken = default)
+    {
+        string path = $"v4/series/{id}/extended?short=true";
+
+        try
+        {
+            Result<TvdbResponse<SeriesNetworks?>> result = await GetAsync<TvdbResponse<SeriesNetworks?>>(path, cancellationToken);
+
+            return result.Match<Result<SeriesNetworks>>(
+                v => v.Data is null ? ApiClientErrors.RequestFailed : v.Data,
+                error => error);
+        }
+        // GetAsync lets both through: JsonException from an unreadable body, InvalidOperationException from a refused TVDB login.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            logger.LogError(ex, "GET {Path} failed.", path);
+            return ApiClientErrors.RequestFailed;
+        }
     }
 
     public async Task<Episode?> GetEpisodeAsync(int id, CancellationToken cancellationToken = default)

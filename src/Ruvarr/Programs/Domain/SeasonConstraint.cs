@@ -82,11 +82,29 @@ internal sealed record SeasonConstraint
             return selected;
         }
 
-        IReadOnlyCollection<Episode> inPlay = TryNarrowToDeclaredSeasons(candidates, out List<Episode> inDeclaredSeasons)
-            ? inDeclaredSeasons
-            : candidates;
+        return SingleOrNone([.. InPlay(candidates).Where(x => x.AiredDate() == firstRunDate)]);
+    }
 
-        return SingleOrNone([.. inPlay.Where(x => x.AiredDate() == firstRunDate)]);
+    /// <summary>Whether an episode in this season can be linked at all: a strict constraint allows only the declared seasons.</summary>
+    public bool Allows(Episode episode)
+    {
+        ArgumentNullException.ThrowIfNull(episode);
+
+        return !IsStrict || _declaredSeasons.Contains(episode.SeasonNumber);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="episode"/>, chosen by its air date, is among the title candidates
+    /// <see cref="SelectByAirDate"/> chooses from. Without title candidates, only <see cref="Allows"/> decides.
+    /// </summary>
+    public bool AllowsAmong(IReadOnlyCollection<Episode> titleCandidates, Episode episode)
+    {
+        ArgumentNullException.ThrowIfNull(titleCandidates);
+        ArgumentNullException.ThrowIfNull(episode);
+
+        return titleCandidates.Count == 0
+            ? Allows(episode)
+            : InPlay(titleCandidates).Any(x => x.Id == episode.Id);
     }
 
     /// <summary>
@@ -137,6 +155,9 @@ internal sealed record SeasonConstraint
 
         return hash.ToHashCode();
     }
+
+    private IReadOnlyCollection<Episode> InPlay(IReadOnlyCollection<Episode> candidates) =>
+        TryNarrowToDeclaredSeasons(candidates, out List<Episode> inDeclaredSeasons) ? inDeclaredSeasons : candidates;
 
     private bool TryNarrowToDeclaredSeasons(IReadOnlyCollection<Episode> candidates, out List<Episode> inDeclaredSeasons)
     {

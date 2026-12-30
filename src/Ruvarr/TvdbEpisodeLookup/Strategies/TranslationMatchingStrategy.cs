@@ -32,7 +32,7 @@ internal sealed class TranslationMatchingStrategy(
         {
             Episode? selected = constraint.SelectByAirDate(
                 IslTitleLookup.CandidatesFor(episode, titles),
-                DateOnly.FromDateTime(episode.FirstRun));
+                episode.FirstRunDate);
 
             if (selected is not null)
             {

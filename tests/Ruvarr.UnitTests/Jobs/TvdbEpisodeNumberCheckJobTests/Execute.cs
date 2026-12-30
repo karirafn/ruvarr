@@ -345,4 +345,18 @@ public sealed class Execute
         logger.Entries.ShouldContain(e =>
             e.Level == LogLevel.Warning && e.Message.Contains("download status: None"));
     }
+
+    [Fact]
+    public async Task KeepsLinkInTooShortSeasonWhenItsEpisodeAiredOnTheFirstRunDate()
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        RuvProgram program = await AddProgramAsync(dbContext, 1, 42, 100, 1, 3, MatchOrigin.Automatic, StatedTitle);
+        string firstRunDate = program.Episodes[0].FirstRun.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        _tvdb.GetSeriesAsync(42, Arg.Any<CancellationToken>())
+            .Returns(SeriesWith(42, TvdbEpisode(100, 1, 3) with { Aired = firstRunDate }));
+
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        (await ReloadEpisodeAsync(dbContext)).TvdbEpisodes.Count.ShouldBe(1);
+    }
 }
