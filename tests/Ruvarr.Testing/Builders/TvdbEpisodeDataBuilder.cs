@@ -10,6 +10,7 @@ internal sealed class TvdbEpisodeDataBuilder
     private IReadOnlyList<string> _nameTranslations = [];
     private int _number = 1;
     private int _seasonNumber = 1;
+    private string? _aired = "2024-01-01";
 
     public TvdbEpisodeDataBuilder WithId(int id) { _id = id; return this; }
 
@@ -25,12 +26,14 @@ internal sealed class TvdbEpisodeDataBuilder
 
     public TvdbEpisodeDataBuilder WithSeasonNumber(int season) { _seasonNumber = season; return this; }
 
+    public TvdbEpisodeDataBuilder WithAired(string? aired) { _aired = aired; return this; }
+
     public Episode Build() => new(
         Id: _id,
         SeriesId: _seriesId,
         Name: _name,
         Overview: "",
-        Aired: "2024-01-01",
+        Aired: _aired,
         Runtime: null,
         NameTranslations: _nameTranslations,
         OverviewTranslations: [],

@@ -76,6 +76,20 @@ public sealed class Judge
         sut.Judge(Link(2026, 2026), [Candidate(1990, 1990), Candidate(2026, 2026)]).ShouldBe(MatchVerdict.Kept);
     }
 
+    [Theory]
+    [InlineData("2020-11-10", "2023-01-26")]
+    [InlineData("2023-01-26", "2020-11-10")]
+    public void Preferred_AirDatesDoNotChangeTheVerdictOnAmbiguousCandidates(string linkedAired, string otherAired)
+    {
+        // Arrange
+        SeasonConstraint sut = SeasonConstraint.Resolve(0, RegularSeasons);
+        Episode linked = new TvdbEpisodeDataBuilder().WithId(122).WithSeasonNumber(1).WithAired(linkedAired).Build();
+        Episode other = new TvdbEpisodeDataBuilder().WithId(311).WithSeasonNumber(3).WithAired(otherAired).Build();
+
+        // Act & Assert
+        sut.Judge(Link(122, 1), [linked, other]).ShouldBe(MatchVerdict.Kept);
+    }
+
     [Fact]
     public void YearDeclaredSeasonInASeriesWithoutYearSeasons_KeepsTheOffSeasonLink()
     {

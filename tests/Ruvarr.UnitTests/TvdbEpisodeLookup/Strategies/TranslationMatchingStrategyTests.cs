@@ -244,20 +244,20 @@ public sealed class TranslationMatchingStrategyTests
         program.Episodes[1].TvdbEpisodes[0].TvdbId.ShouldBe(102);
     }
 
-    private static RuvProgram ProgramWithEpisode(string programName, string title)
+    private static RuvProgram ProgramWithEpisode(string programName, string title, DateTime? firstRun = null)
     {
         RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithName(programName).WithMultipleEpisodes().Build();
-        program.TryAddEpisode("ep0001", new Uri("http://test.com"), title, "", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        program.TryAddEpisode("ep0001", new Uri("http://test.com"), title, "", firstRun ?? DateTime.UtcNow, TimeSpan.FromMinutes(30));
         program.MatchTvdb(new TvdbSeriesBuilder().WithId(1000).Build());
         return program;
     }
 
-    private Episode TranslatedEpisode(int id, int season, int number, string islName)
+    private Episode TranslatedEpisode(int id, int season, int number, string islName, string? aired = "2024-01-01")
     {
         _tvdb.GetEpisodeTranslationAsync(id, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new EpisodeTranslation(islName, "", "isl", true));
         return new TvdbEpisodeDataBuilder()
-            .WithId(id).WithSeasonNumber(season).WithNumber(number).WithNameTranslations("isl").Build();
+            .WithId(id).WithSeasonNumber(season).WithNumber(number).WithNameTranslations("isl").WithAired(aired).Build();
     }
 
     private async Task MatchAsync(RuvProgram program, params Episode[] tvdbEpisodes)
@@ -394,6 +394,57 @@ public sealed class TranslationMatchingStrategyTests
 
         // Assert
         program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(401);
+    }
+
+    [Fact]
+    public async Task LinksTheSameTitleEpisodeThatAiredOnTheFirstRunDate()
+    {
+        // Arrange
+        RuvProgram program = ProgramWithEpisode("Okkar á milli", "Einar Þór Jónsson", new DateTime(2023, 1, 26, 20, 5, 0, DateTimeKind.Utc));
+
+        // Act
+        await MatchAsync(
+            program,
+            TranslatedEpisode(122, 1, 22, "Einar Þór Jónsson", "2020-11-10"),
+            TranslatedEpisode(311, 3, 11, "Einar Þór Jónsson", "2023-01-26"));
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(311);
+    }
+
+    [Fact]
+    public async Task DoesNotLinkOnAirDateAnEpisodeWhoseTitleDoesNotMatch()
+    {
+        // Arrange
+        RuvProgram program = ProgramWithEpisode("Show", "Karl Ágúst Úlfsson", new DateTime(2023, 11, 30, 20, 5, 0, DateTimeKind.Utc));
+
+        // Act
+        await MatchAsync(
+            program,
+            TranslatedEpisode(118, 1, 18, "Karl Ágúst Úlfsson", "2020-10-06"),
+            TranslatedEpisode(310, 3, 10, "Karl Ágúst Úlfsson", "2022-12-01"),
+            TranslatedEpisode(407, 4, 7, "Annar gestur", "2023-11-30"));
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DoesNotLinkOneTvdbEpisodeChosenByAirDateForTwoRuvEpisodes()
+    {
+        // Arrange
+        DateTime firstRun = new(2023, 1, 26, 20, 5, 0, DateTimeKind.Utc);
+        RuvProgram program = ProgramWithEpisode("Show", "Gestur", firstRun);
+        program.TryAddEpisode("ep0002", new Uri("http://test.com"), "Gestur", "", firstRun, TimeSpan.FromMinutes(30));
+
+        // Act
+        await MatchAsync(
+            program,
+            TranslatedEpisode(122, 1, 22, "Gestur", "2020-11-10"),
+            TranslatedEpisode(311, 3, 11, "Gestur", "2023-01-26"));
+
+        // Assert
+        program.Episodes.ShouldAllBe(x => x.TvdbEpisodes.Count == 0);
     }
 
     [Fact]
