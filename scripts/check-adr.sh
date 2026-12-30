@@ -2,7 +2,7 @@
 # Checks the ADRs under docs/adr/ (or the directory given as $1) and names every offending file.
 set -euo pipefail
 
-# Source: the gate under "## Decision records" in CLAUDE.md. Change both together.
+# Source: the gate under "## The ADR gate" in docs/decision-records.md. Change both together.
 readonly ALLOWED_REACHES=(structure module-contract external-contract non-functional dependency hidden-invariant)
 
 readonly NAME_PATTERN='^[0-9]{4}-[a-z0-9]+(-[a-z0-9]+)*\.md$'
