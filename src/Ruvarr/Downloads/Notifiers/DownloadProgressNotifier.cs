@@ -20,6 +20,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
     private string? _seasonEpisodeLabel;
     private string? _downloadName;
     private long _bytesDownloaded;
+    private double? _streamSeconds;
     private long? _totalSize;
     private DateTimeOffset? _lastDownloadedAt;
     private int _completedLast7Days;
@@ -122,7 +123,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
 
     public void StartDownload(
         string programName, string episodeTitle, string? seasonEpisodeLabel,
-        string downloadName, long? totalSize)
+        string downloadName, double? streamSeconds)
     {
         lock (_lock)
         {
@@ -132,7 +133,8 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
             _episodeTitle = episodeTitle;
             _seasonEpisodeLabel = seasonEpisodeLabel;
             _downloadName = downloadName;
-            _totalSize = totalSize;
+            _streamSeconds = streamSeconds;
+            _totalSize = null;
             _bytesDownloaded = 0;
             _bufferIndex = 0;
             _bufferCount = 0;
@@ -146,6 +148,11 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
         lock (_lock)
         {
             _bytesDownloaded = data.BytesDownloaded;
+            _totalSize = EstimateTotalSize(data) ?? _totalSize;
+            if (_totalSize < data.BytesDownloaded)
+            {
+                _totalSize = data.BytesDownloaded;
+            }
 
             _buffer[_bufferIndex] = (data.BytesDownloaded, timeProvider.GetUtcNow());
             _bufferIndex = (_bufferIndex + 1) % BufferSize;
@@ -180,6 +187,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
             _seasonEpisodeLabel = null;
             _downloadName = null;
             _bytesDownloaded = 0;
+            _streamSeconds = null;
             _totalSize = null;
             _bufferIndex = 0;
             _bufferCount = 0;
@@ -200,6 +208,7 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
             _seasonEpisodeLabel = null;
             _downloadName = null;
             _bytesDownloaded = 0;
+            _streamSeconds = null;
             _totalSize = null;
             _bufferIndex = 0;
             _bufferCount = 0;
@@ -217,6 +226,12 @@ internal sealed class DownloadProgressNotifier(IDomainEventBroadcaster broadcast
             _failedCount = failedCount;
         }
     }
+
+    // RÚV segments vary in size, but the share of running time written stays close to the share of bytes.
+    private long? EstimateTotalSize(FfmpegProgressData data) =>
+        _streamSeconds > 0 && data.Time > TimeSpan.Zero && data.BytesDownloaded > 0
+            ? (long)Math.Floor(data.BytesDownloaded * _streamSeconds.Value / data.Time.TotalSeconds)
+            : null;
 
     private double? CalculateRate()
     {

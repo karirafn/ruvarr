@@ -276,7 +276,7 @@ public sealed class FileReuse : IDisposable
             Arg.Any<string>(),
             Arg.Any<IProgress<FfmpegProgressData>>(),
             Arg.Any<CancellationToken>());
-        await _streamInspector.DidNotReceive().EstimateStreamSizeAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
+        await _streamInspector.DidNotReceive().ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
         await _streamInspector.DidNotReceive().ReadStreamFormatAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>());
     }
 
@@ -294,6 +294,40 @@ public sealed class FileReuse : IDisposable
                 Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
                 await File.WriteAllTextAsync(targetPath, "downloaded-content", CancellationToken.None);
             });
+
+    [Fact]
+    public async Task WhileDownloading_TheTotalSizeComesFromTheStreamDuration()
+    {
+        // Arrange
+        using RuvarrDbContext dbContext = CreateDbContext();
+        DownloadQueueItem item = await SeedPendingItemAsync(dbContext);
+        _streamInspector.ReadStreamDurationAsync(item.Episode.Uri, Arg.Any<CancellationToken>()).Returns(100.0);
+        long? totalSize = null;
+        _ffmpeg
+            .DownloadAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IProgress<FfmpegProgressData>>(), Arg.Any<CancellationToken>())
+            .Returns(async callInfo =>
+            {
+                string targetPath = callInfo.ArgAt<string>(1);
+                Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                await File.WriteAllTextAsync(targetPath, "downloaded-content", CancellationToken.None);
+                callInfo.ArgAt<IProgress<FfmpegProgressData>>(3).Report(new FfmpegProgressData(50_000_000, TimeSpan.FromSeconds(25)));
+
+                // Progress<T> delivers on another thread, so the download stays open until the report has landed.
+                using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+                while (_progressNotifier.BytesDownloaded == 0)
+                {
+                    await Task.Delay(10, timeout.Token);
+                }
+
+                totalSize = _progressNotifier.TotalSize;
+            });
+
+        // Act
+        await CreateJob(dbContext).Execute(_context, TestContext.Current.CancellationToken);
+
+        // Assert
+        totalSize.ShouldBe(200_000_000L);
+    }
 
     [Fact]
     public async Task WhenANewNameIsBuilt_TagsItWithTheStreamFormat_AndDownloadsToIt()

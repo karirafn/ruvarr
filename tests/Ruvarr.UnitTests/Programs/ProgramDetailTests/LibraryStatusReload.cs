@@ -85,8 +85,8 @@ public sealed class LibraryStatusReload : BunitContext
     {
         // Arrange
         DownloadQueueItem item = ItemOf(ProgramRuvId);
-        _h.StartDownload(item, totalSize: 1000);
-        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.Zero));
+        _h.StartDownload(item, streamSeconds: 100);
+        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.FromSeconds(42)));
         _h.Monitor.OnDownloadProgress();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
         await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadRunning);
@@ -104,7 +104,7 @@ public sealed class LibraryStatusReload : BunitContext
     public async Task ShowsFinishingUp_FromActivityMonitor_OnceTheFileHasArrived()
     {
         // Arrange
-        _h.StartDownload(ItemOf(ProgramRuvId), totalSize: 1000);
+        _h.StartDownload(ItemOf(ProgramRuvId), streamSeconds: 100);
         _h.FinishDownload();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
         await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadFinishing);

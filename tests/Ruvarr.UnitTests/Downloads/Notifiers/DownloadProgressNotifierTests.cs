@@ -145,11 +145,11 @@ public sealed class DownloadProgressNotifierTests
     }
 
     [Fact]
-    public void EstimatedRemaining_IsNull_WhenTotalSizeIsNull()
+    public void EstimatedRemaining_IsNull_WhenTheStreamDurationIsUnknown()
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, "Show A", totalSize: null);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: null);
         sut.ReportProgress(new FfmpegProgressData(0, TimeSpan.FromSeconds(0)));
         AdvanceTime(TimeSpan.FromSeconds(1));
         sut.ReportProgress(new FfmpegProgressData(1024, TimeSpan.FromSeconds(1)));
@@ -162,9 +162,8 @@ public sealed class DownloadProgressNotifierTests
     public void EstimatedRemaining_CalculatesWhenTotalSizeIsKnown()
     {
         // Arrange
-        long totalSize = 10 * 1024 * 1024;
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, "Show A", totalSize: totalSize);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 10);
 
         sut.ReportProgress(new FfmpegProgressData(0, TimeSpan.FromSeconds(0)));
         AdvanceTime(TimeSpan.FromSeconds(1));
@@ -210,19 +209,151 @@ public sealed class DownloadProgressNotifierTests
     }
 
     [Fact]
-    public void ReportProgress_DoesNotChangeTotalSize_AfterStartDownload()
+    public void ReportProgress_DividesTheBytesByTheShareOfTheStreamWritten()
     {
         // Arrange
         DownloadProgressNotifier sut = CreateSut();
-        sut.StartDownload("Show A", "Episode 1", null, "Show A", totalSize: 10_000_000);
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 100);
 
         // Act
-        sut.ReportProgress(new FfmpegProgressData(1_000_000, TimeSpan.FromSeconds(5), EstimatedTotalBytes: 6_000_000));
-        sut.ReportProgress(new FfmpegProgressData(3_000_000, TimeSpan.FromSeconds(15)));
-        sut.ReportProgress(new FfmpegProgressData(5_000_000, TimeSpan.FromSeconds(25), EstimatedTotalBytes: 8_000_000));
+        sut.ReportProgress(new FfmpegProgressData(50_000_000, TimeSpan.FromSeconds(25)));
 
         // Assert
-        sut.TotalSize.ShouldBe(10_000_000L);
+        sut.TotalSize.ShouldBe(200_000_000L);
+    }
+
+    [Fact]
+    public void ReportProgress_UpdatesTheTotalWithEveryReport()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 100);
+        sut.ReportProgress(new FfmpegProgressData(1_000_000, TimeSpan.FromSeconds(10)));
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(6_000_000, TimeSpan.FromSeconds(20)));
+
+        // Assert
+        sut.TotalSize.ShouldBe(30_000_000L);
+    }
+
+    [Fact]
+    public void ReportProgress_RoundsTheTotalDown()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 10);
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(1000, TimeSpan.FromSeconds(3)));
+
+        // Assert
+        sut.TotalSize.ShouldBe(3333L);
+    }
+
+    [Fact]
+    public void TotalSize_IsNotBelowTheBytes_WhenTheTimePassesTheStreamDuration()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 10);
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(3000, TimeSpan.FromSeconds(12)));
+
+        // Assert
+        sut.TotalSize.ShouldBe(3000L);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.0)]
+    [InlineData(-1.0)]
+    public void TotalSize_IsNull_WhenTheStreamDurationIsUnusable(double? streamSeconds)
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds);
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(1000, TimeSpan.FromSeconds(5)));
+
+        // Assert
+        sut.TotalSize.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(1000, 0)]
+    [InlineData(0, 5)]
+    public void TotalSize_IsNull_UntilAReportHasBothTimeAndBytes(long bytes, int seconds)
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 100);
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.FromSeconds(seconds)));
+
+        // Assert
+        sut.TotalSize.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(2000, 10_000)]
+    [InlineData(20_000, 20_000)]
+    public void TotalSize_IsKeptAndNotBelowTheBytes_WhenAReportHasNoTime(long bytes, long expected)
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 100);
+        sut.ReportProgress(new FfmpegProgressData(1000, TimeSpan.FromSeconds(10)));
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.Zero));
+
+        // Assert
+        sut.TotalSize.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void EstimatedRemaining_UsesTheUpdatedTotal()
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 100);
+        sut.ReportProgress(new FfmpegProgressData(1000, TimeSpan.FromSeconds(10)));
+        AdvanceTime(TimeSpan.FromSeconds(1));
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(3000, TimeSpan.FromSeconds(20)));
+
+        // Assert: 15000 estimated - 3000 downloaded, at 2000 bytes per second
+        sut.EstimatedRemaining.ShouldBe(TimeSpan.FromSeconds(6));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TotalSize_IsNull_ForAReportArrivingAfterTheDownloadEnded(bool completed)
+    {
+        // Arrange
+        DownloadProgressNotifier sut = CreateSut();
+        sut.StartDownload("Show A", "Episode 1", null, "Show A", streamSeconds: 100);
+        sut.ReportProgress(new FfmpegProgressData(1000, TimeSpan.FromSeconds(10)));
+        if (completed)
+        {
+            sut.CompleteDownload();
+        }
+        else
+        {
+            sut.FailDownload();
+        }
+
+        // Act
+        sut.ReportProgress(new FfmpegProgressData(2000, TimeSpan.FromSeconds(20)));
+
+        // Assert
+        sut.TotalSize.ShouldBeNull();
     }
 
     [Fact]

@@ -754,7 +754,7 @@ public sealed class DownloadsTests : BunitContext
     public async Task Panel_ShowsTheRunningDownload_WithItsPercent_WhenTheTotalSizeIsKnown()
     {
         // Arrange
-        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+        await StartRunningDownloadAsync(streamSeconds: 100, bytes: 420);
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Valentínusardagur") with { SeasonEpisodeLabel = "S03E09" });
 
         // Act
@@ -779,7 +779,7 @@ public sealed class DownloadsTests : BunitContext
     public async Task Panel_MovesWithoutAValue_WhenTheTotalSizeIsUnknown()
     {
         // Arrange
-        await StartRunningDownloadAsync(totalSize: null, bytes: 420);
+        await StartRunningDownloadAsync(streamSeconds: null, bytes: 420);
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
 
         // Act
@@ -823,7 +823,7 @@ public sealed class DownloadsTests : BunitContext
         await cut.WaitForAssertionAsync(() => cut.Find(".panel__state").TextContent.ShouldBe("Downloading"));
 
         // Act
-        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+        await StartRunningDownloadAsync(streamSeconds: 100, bytes: 420);
 
         // Assert
         await cut.WaitForAssertionAsync(() => cut.Find(".panel__state").TextContent.ShouldBe("42%"));
@@ -835,7 +835,7 @@ public sealed class DownloadsTests : BunitContext
         // Arrange
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Downloading, "Episode one"));
         IRenderedComponent<Ruvarr.Downloads.Downloads> cut = Render<Ruvarr.Downloads.Downloads>();
-        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+        await StartRunningDownloadAsync(streamSeconds: 100, bytes: 420);
         await cut.WaitForAssertionAsync(() => cut.Find(".panel__state").TextContent.ShouldBe("42%"));
 
         // Act
@@ -857,7 +857,7 @@ public sealed class DownloadsTests : BunitContext
     public async Task UpNextRows_NeverShowAPercent()
     {
         // Arrange
-        await StartRunningDownloadAsync(totalSize: 1000, bytes: 420);
+        await StartRunningDownloadAsync(streamSeconds: 100, bytes: 420);
         ReturnsQueue(Item("EP1", DownloadQueueStatus.Pending, "Episode one"));
 
         // Act
@@ -871,11 +871,11 @@ public sealed class DownloadsTests : BunitContext
         });
     }
 
-    private async Task StartRunningDownloadAsync(long? totalSize, long bytes)
+    private async Task StartRunningDownloadAsync(double? streamSeconds, long bytes)
     {
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize);
-        _h.Downloads.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.Zero));
+        _h.StartDownload(item, streamSeconds);
+        _h.Downloads.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.FromSeconds(42)));
         _h.Monitor.OnDownloadProgress();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
         await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadRunning);

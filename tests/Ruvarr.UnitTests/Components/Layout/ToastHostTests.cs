@@ -62,7 +62,7 @@ public sealed class ToastHostTests : BunitContext
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
 
         // Act
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: null);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(1));
 
         // Assert
@@ -74,7 +74,7 @@ public sealed class ToastHostTests : BunitContext
     {
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
-        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), streamSeconds: 100);
 
         // Act
         Report(40_000_000);
@@ -100,7 +100,7 @@ public sealed class ToastHostTests : BunitContext
     {
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
-        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), streamSeconds: 100);
 
         // Act
         Report(120_000_000);
@@ -120,7 +120,7 @@ public sealed class ToastHostTests : BunitContext
     {
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
-        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), streamSeconds: 100);
         Report(60_000_000);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
 
@@ -158,7 +158,7 @@ public sealed class ToastHostTests : BunitContext
     {
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
-        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), streamSeconds: null);
 
         // Act
         Report(118 * 1024 * 1024);
@@ -244,7 +244,7 @@ public sealed class ToastHostTests : BunitContext
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         Report(612L * 1024 * 1024);
         _h.Time.Advance(TimeSpan.FromSeconds(151));
 
@@ -268,7 +268,7 @@ public sealed class ToastHostTests : BunitContext
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(5));
         _h.CompleteDownload(item);
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--done"));
@@ -290,7 +290,7 @@ public sealed class ToastHostTests : BunitContext
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(5));
         _h.CompleteDownload(item);
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--done"));
@@ -381,7 +381,7 @@ public sealed class ToastHostTests : BunitContext
         cut.WaitForAssertion(timeout: Wait, assertion: () => cut.Find(".toast--failed"));
 
         // Act
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
 
         // Assert
@@ -458,7 +458,7 @@ public sealed class ToastHostTests : BunitContext
         NavigateTo("/downloads");
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem item = Item("Kraftaflan", "S01E16");
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--running"));
 
@@ -476,7 +476,7 @@ public sealed class ToastHostTests : BunitContext
     {
         // Arrange
         IRenderedComponent<ToastHost> first = Render<ToastHost>();
-        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
         await first.WaitForAssertionAsync(timeout: Wait, assertion: () => first.Find(".toast--running"));
         await first.InvokeAsync(() => first.Find(".toast__x").ClickAsync(new()));
@@ -494,7 +494,7 @@ public sealed class ToastHostTests : BunitContext
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
         DownloadQueueItem first = Item("Kraftaflan", "S01E16");
-        _h.StartDownload(first, totalSize: null);
+        _h.StartDownload(first, streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find(".toast--running"));
         await cut.InvokeAsync(() => cut.Find(".toast__x").ClickAsync(new()));
@@ -502,7 +502,7 @@ public sealed class ToastHostTests : BunitContext
         _h.Time.Advance(TimeSpan.FromSeconds(10));
 
         // Act
-        _h.StartDownload(Item("Kraftaflan", "S01E17"), totalSize: null);
+        _h.StartDownload(Item("Kraftaflan", "S01E17"), streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
 
         // Assert
@@ -514,7 +514,7 @@ public sealed class ToastHostTests : BunitContext
     {
         // Arrange
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
-        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: 100_000_000);
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), streamSeconds: 100);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
         await cut.WaitForAssertionAsync(timeout: Wait, assertion: () => cut.Find("[role=status]").TextContent.ShouldBe("Downloading Kraftaflan S01E16"));
         int renders = cut.RenderCount;
@@ -611,7 +611,7 @@ public sealed class ToastHostTests : BunitContext
         IRenderedComponent<ToastHost> cut = Render<ToastHost>();
 
         // Act
-        _h.StartDownload(Item("Kraftaflan", "S01E16"), totalSize: null);
+        _h.StartDownload(Item("Kraftaflan", "S01E16"), streamSeconds: null);
         _h.Time.Advance(TimeSpan.FromSeconds(3));
 
         // Assert
@@ -659,9 +659,10 @@ public sealed class ToastHostTests : BunitContext
         cut.FindAll(".toast").ShouldBeEmpty();
     });
 
+    // One second of the stream is written per megabyte, so a 100 s stream totals 100 MB.
     private void Report(long bytes)
     {
-        _h.Downloads.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.Zero));
+        _h.Downloads.ReportProgress(new FfmpegProgressData(bytes, TimeSpan.FromSeconds(bytes / 1_000_000.0)));
         _h.Monitor.OnDownloadProgress();
     }
 

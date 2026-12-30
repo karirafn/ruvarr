@@ -27,7 +27,6 @@ internal sealed partial class FfmpegService(IConfiguration configuration, TimePr
             .WithMetadata("title", title)
             .Build();
 
-        long? estimatedTotalBytes = null;
         int segmentLossLineCount = 0;
 
         void ReportProgress(string line)
@@ -42,12 +41,10 @@ internal sealed partial class FfmpegService(IConfiguration configuration, TimePr
                 return;
             }
 
-            estimatedTotalBytes ??= FfmpegStderrParser.TryParseDuration(line);
-
             FfmpegProgressData? data = FfmpegStderrParser.TryParse(line);
             if (data is not null)
             {
-                progress.Report(data with { EstimatedTotalBytes = estimatedTotalBytes });
+                progress.Report(data);
             }
         }
 

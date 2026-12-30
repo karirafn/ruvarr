@@ -40,7 +40,6 @@ public sealed class DownloadAsync
     {
         // Arrange
         using StubFfmpeg stub = new("""
-            echo "  Duration: 00:00:10.00, start: 0.000000, bitrate: 800 kb/s" >&2
             echo "frame=  100 fps=0.0 q=-1.0 size=     512kB time=00:00:05.00 bitrate= 838.9kbits/s speed=10x" >&2
             exit 0
             """);
@@ -54,7 +53,6 @@ public sealed class DownloadAsync
         FfmpegProgressData reported = progress.Reports.ShouldHaveSingleItem();
         reported.BytesDownloaded.ShouldBe(512 * 1024);
         reported.Time.ShouldBe(TimeSpan.FromSeconds(5));
-        reported.EstimatedTotalBytes.ShouldBe(1_000_000);
     }
 
     [Fact]

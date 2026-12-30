@@ -48,7 +48,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     public void BurstOfProgressReports_PublishesAtMostOncePerSecond()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 100_000_000);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(3));
         int before = _broadcaster.Changes.Count;
 
@@ -73,7 +73,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     public void DownloadRunningUnderTwoSeconds_IsNotInSnapshot()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: null);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: null);
 
         // Act
         _time.Advance(TimeSpan.FromMilliseconds(1999));
@@ -90,7 +90,9 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
             .WithProgram(new RuvProgramBuilder().WithName("Kraftaflan").Build())
             .WithTitle("Þáttur 16")
             .Build();
-        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), streamSeconds: 100);
+        _downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.FromSeconds(42)));
+        _sut.OnDownloadProgress();
 
         // Act
         _time.Advance(TimeSpan.FromSeconds(2));
@@ -106,7 +108,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _time.Advance(TimeSpan.FromSeconds(1));
 
         // Act
@@ -122,7 +124,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _downloads.ReportProgress(new FfmpegProgressData(612_000_000, TimeSpan.FromMinutes(1)));
         _sut.OnDownloadProgress();
         _time.Advance(TimeSpan.FromSeconds(151));
@@ -145,14 +147,14 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem first = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(first, totalSize: null);
+        _h.StartDownload(first, streamSeconds: null);
         _time.Advance(TimeSpan.FromSeconds(2));
         ActivityRunId firstRun = _sut.Current.Download!.RunId;
         _h.CompleteDownload(first);
         _time.Advance(TimeSpan.FromSeconds(5));
 
         // Act
-        _h.StartDownload(first, totalSize: null);
+        _h.StartDownload(first, streamSeconds: null);
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
@@ -196,7 +198,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _time.Advance(TimeSpan.FromSeconds(3));
         ActivityRunId run = _sut.Current.Download!.RunId;
         _h.CompleteDownload(item);
@@ -215,7 +217,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _time.Advance(TimeSpan.FromSeconds(3));
         ActivityRunId run = _sut.Current.Download!.RunId;
         _h.FailDownload(item, "move to completed failed");
@@ -238,7 +240,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
         ActivityRunId failedRun = _sut.Current.Download!.RunId;
 
         // Act
-        _h.StartDownload(item, totalSize: null);
+        _h.StartDownload(item, streamSeconds: null);
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
@@ -247,11 +249,11 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     }
 
     [Fact]
-    public void DownloadWithMoreBytesThanItsEstimate_StopsAtNinetyNinePercent()
+    public void DownloadThatRunsPastItsStreamDuration_StopsAtNinetyNinePercent()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
-        _downloads.ReportProgress(new FfmpegProgressData(1500, TimeSpan.FromSeconds(10)));
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: 10);
+        _downloads.ReportProgress(new FfmpegProgressData(1500, TimeSpan.FromSeconds(15)));
         _sut.OnDownloadProgress();
 
         // Act
@@ -266,7 +268,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     public void DownloadOfUnknownSize_HasNoProgress()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: null);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: null);
 
         // Act
         _time.Advance(TimeSpan.FromSeconds(2));
@@ -283,7 +285,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
             .WithProgram(new RuvProgramBuilder().WithName("Kraftaflan").Build())
             .WithTitle("Þáttur 16")
             .Build();
-        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(2));
         ActivityRunId run = _sut.Current.Download!.RunId;
 
@@ -302,7 +304,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     public void FinishingDownload_StaysFinishing_AfterItsProgressIsCompletedBeforeTheImport()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(2));
         _h.FinishDownload();
 
@@ -318,7 +320,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     public void FinishingDownloadUnderTwoSeconds_IsNotInSnapshot()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: 100);
         _h.FinishDownload();
 
         // Act
@@ -346,8 +348,8 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: 1000);
-        _downloads.ReportProgress(new FfmpegProgressData(900, TimeSpan.FromSeconds(10)));
+        _h.StartDownload(item, streamSeconds: 100);
+        _downloads.ReportProgress(new FfmpegProgressData(900, TimeSpan.FromSeconds(90)));
         _sut.OnDownloadProgress();
         _time.Advance(TimeSpan.FromSeconds(3));
         _h.FinishDownload();
@@ -364,7 +366,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: 1000);
+        _h.StartDownload(item, streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(3));
         _h.FinishDownload();
         _h.CompleteDownload(item);
@@ -381,7 +383,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: 1000);
+        _h.StartDownload(item, streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(3));
         ActivityRunId run = _sut.Current.Download!.RunId;
         _h.FinishDownload();
@@ -400,7 +402,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange: the importer fails the item without telling the notifier, so its finishing flag stays set.
         DownloadQueueItem failed = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(failed, totalSize: 1000);
+        _h.StartDownload(failed, streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(3));
         _h.FinishDownload();
         _downloads.CompleteDownload();
@@ -408,7 +410,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
         _h.FailDownload(failed, "Sonarr import failed");
 
         // Act
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
@@ -420,7 +422,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange: the previous download's last progress event trails the next item's start.
         DownloadQueueItem previous = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(previous, totalSize: 1000);
+        _h.StartDownload(previous, streamSeconds: 100);
         _h.FinishDownload();
         _h.CompleteDownload(previous);
         DownloadQueueItem next = new DownloadQueueItemBuilder().Build();
@@ -428,7 +430,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
         _sut.OnDownloadProgress();
 
         // Act
-        _downloads.StartDownload("Show", "Episode", null, "Show Episode", 1000);
+        _downloads.StartDownload("Show", "Episode", null, "Show Episode", 100);
         _sut.OnDownloadProgress();
         _time.Advance(TimeSpan.FromSeconds(2));
 
@@ -586,7 +588,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
         RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).WithTitle("Aleinn heima").Build();
 
         // Act
-        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), totalSize: null);
+        _h.StartDownload(new DownloadQueueItemBuilder().WithEpisode(episode).Build(), streamSeconds: null);
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
@@ -602,7 +604,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
         RuvEpisode episode = new RuvEpisodeBuilder().WithProgram(program).WithTitle("Aleinn heima").Build();
 
         // Act
-        _h.Downloads.StartDownload(program.Name, episode.Title, null, episode.DownloadName, totalSize: null);
+        _h.Downloads.StartDownload(program.Name, episode.Title, null, episode.DownloadName, streamSeconds: null);
         _h.Monitor.OnDownloadProgress();
         _time.Advance(TimeSpan.FromSeconds(2));
 
@@ -693,7 +695,7 @@ public sealed class ActivityMonitorTests : IAsyncDisposable
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: 1000);
+        _h.StartDownload(item, streamSeconds: 100);
         _time.Advance(TimeSpan.FromSeconds(2));
 
         // Act
