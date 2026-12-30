@@ -121,7 +121,8 @@ internal sealed partial class RuvProgram
     /// <summary>
     /// Whether an Automatic episode-number link should be unmatched: the program declares no season, the link's TVDB
     /// episode number equals the title's number N, and its TVDB season has fewer than the stated season length episodes.
-    /// A link whose Icelandic TVDB title matches the RÚV title is kept.
+    /// A link whose Icelandic TVDB title matches the RÚV title is kept, and so is one whose TVDB episode aired on the RÚV
+    /// episode's first-run date: air-date matching would make it again.
     /// </summary>
     public bool RejectsEpisodeNumberLink(RuvEpisode episode, IReadOnlyList<Episode> tvdbEpisodes, IEnumerable<string> linkedIslTitles)
     {
@@ -141,7 +142,7 @@ internal sealed partial class RuvProgram
         int linkedId = episode.TvdbEpisodes[0].TvdbId;
         Episode? linked = tvdbEpisodes.FirstOrDefault(x => x.Id == linkedId);
 
-        if (linked is null || linked.SeasonNumber <= 0 || linked.Number != number)
+        if (linked is null || linked.SeasonNumber <= 0 || linked.Number != number || linked.AiredDate() == episode.FirstRunDate)
         {
             return false;
         }

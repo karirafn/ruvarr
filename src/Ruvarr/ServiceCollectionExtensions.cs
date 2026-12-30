@@ -58,10 +58,11 @@ public static class ServiceCollectionExtensions
         services.AddSonarr();
         services.AddRadarr();
         services.AddRuv();
-        // Episode matching strategies — ORDER MATTERS: translation first, then episode number, then part-one sibling
+        // Episode matching strategies — ORDER MATTERS: translation first, then episode number, then part-one sibling, then air date
         services.AddScoped<IEpisodeMatchingStrategy, TranslationMatchingStrategy>();
         services.AddScoped<IEpisodeMatchingStrategy, EpisodeNumberMatchingStrategy>();
         services.AddScoped<IEpisodeMatchingStrategy, PartOneSiblingMatchingStrategy>();
+        services.AddScoped<IEpisodeMatchingStrategy, AirDateMatchingStrategy>();
         services.AddScoped<ITvdbEpisodeMatcher, TvdbEpisodeMatcher>();
 
         services.AddDashboard();

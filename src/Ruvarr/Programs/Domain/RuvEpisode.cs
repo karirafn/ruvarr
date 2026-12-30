@@ -40,6 +40,8 @@ internal sealed partial class RuvEpisode
 
     public required DateTime FirstRun { get; init; }
 
+    public DateOnly FirstRunDate => DateOnly.FromDateTime(FirstRun);
+
     public required DateTime Created { get; init; }
 
     public IReadOnlyList<TvdbEpisode> TvdbEpisodes => _tvdbEpisodes.AsReadOnly();

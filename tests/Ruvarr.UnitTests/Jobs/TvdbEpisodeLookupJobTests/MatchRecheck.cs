@@ -71,13 +71,14 @@ public sealed class MatchRecheck : IDisposable
                 new TranslationMatchingStrategy(_tvdb, NullLogger<TranslationMatchingStrategy>.Instance),
                 new EpisodeNumberMatchingStrategy(NullLogger<EpisodeNumberMatchingStrategy>.Instance),
                 new PartOneSiblingMatchingStrategy(NullLogger<PartOneSiblingMatchingStrategy>.Instance),
+                new AirDateMatchingStrategy(_tvdb, NullLogger<AirDateMatchingStrategy>.Instance),
             ],
             NullLogger<TvdbEpisodeMatcher>.Instance),
         new ProgramRefreshFailures());
 
-    private void TvdbEpisode(int id, int season, int number, string? islName = null)
+    private void TvdbEpisode(int id, int season, int number, string? islName = null, string? aired = "2024-01-01")
     {
-        TvdbEpisodeDataBuilder builder = new TvdbEpisodeDataBuilder().WithId(id).WithSeasonNumber(season).WithNumber(number);
+        TvdbEpisodeDataBuilder builder = new TvdbEpisodeDataBuilder().WithId(id).WithSeasonNumber(season).WithNumber(number).WithAired(aired);
         if (islName is not null)
         {
             builder.WithNameTranslations("isl");
@@ -709,5 +710,61 @@ public sealed class MatchRecheck : IDisposable
 
         // Assert
         program.Episodes[0].TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(102);
+    }
+
+    private static RuvProgram ProgramFirstRunOn(DateTime firstRun, params string[] titles)
+    {
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(1).WithName("Þættir").WithMultipleEpisodes().Build();
+        for (int i = 0; i < titles.Length; i++)
+        {
+            program.TryAddEpisode($"ep{i:D4}", new Uri("http://test.com"), titles[i], "", firstRun.AddDays(7 * i), TimeSpan.FromMinutes(30));
+        }
+
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(SeriesId).Build());
+        return program;
+    }
+
+    [Theory]
+    [InlineData("2021-01-15", true)]
+    [InlineData("2021-01-16", false)]
+    [InlineData(null, false)]
+    public async Task ShortSeasonLink_IsKeptOnlyWhenItsEpisodeAiredOnTheFirstRunDate(string? aired, bool kept)
+    {
+        // Arrange
+        TvdbEpisode(101, 1, 1);
+        TvdbEpisode(102, 1, 2, aired: aired);
+        RuvProgram program = ProgramFirstRunOn(new DateTime(2021, 1, 15, 21, 45, 0, DateTimeKind.Utc), "Þáttur 2 af 6");
+        Link(program.Episodes[0], 102, 1, 2);
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        program.Episodes[0].TvdbEpisodes.Count.ShouldBe(kept ? 1 : 0);
+        _logger.Entries.Any(x => x.Message.StartsWith("Match re-check unmatched", StringComparison.Ordinal)).ShouldBe(!kept);
+        await _tvdb.DidNotReceive().GetSeriesNetworksAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FailedNetworkRequest_StillSavesTheLinksOfTheOtherStrategies()
+    {
+        // Arrange
+        TvdbEpisode(101, 1, 1, "Gestur");
+        TvdbEpisode(102, 1, 2, aired: "2021-01-22");
+        _tvdb.GetSeriesNetworksAsync(SeriesId, Arg.Any<CancellationToken>())
+            .Returns(new Result<SeriesNetworks>(ApiClientErrors.RequestFailed));
+        RuvProgram program = ProgramFirstRunOn(new DateTime(2021, 1, 15, 21, 45, 0, DateTimeKind.Utc), "Gestur", "22.01.2021");
+
+        // Act
+        await RefreshAsync(program);
+
+        // Assert
+        _dbContext.ChangeTracker.Clear();
+        RuvProgram saved = await _dbContext.Set<RuvProgram>()
+            .Include(x => x.Episodes).ThenInclude(x => x.TvdbEpisodes)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        saved.Episodes.Single(x => x.Title == "Gestur").TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(101);
+        saved.Episodes.Single(x => x.Title == "22.01.2021").TvdbEpisodes.ShouldBeEmpty();
+        await _tvdb.Received(1).GetSeriesNetworksAsync(SeriesId, Arg.Any<CancellationToken>());
     }
 }
