@@ -20,7 +20,7 @@
 @switch (_state)
 {
     case LibraryCheckState.Idle:
-        <p class="library-check__intro">Compare the episodes in Sonarr with RÚV's streams to find files with extra seconds from the program before or after, or with picture missing after earlier trimming. Nothing is replaced until you confirm.</p>
+        <p class="library-check__intro">Compare the episodes in Sonarr with RÚV's streams to find files with extra seconds from the program before or after, with picture missing after earlier trimming, or with English subtitles burned into the picture. Nothing is replaced until you confirm.</p>
         <button type="button" class="dialog-button dialog-button--primary library-check__start" @onclick="Start">Check library</button>
         break;
 
@@ -89,7 +89,7 @@
                                 <input type="checkbox" checked="@ticked" aria-label="@($"Replace {row.Label}")" @onchange="e => Tick(row, IsTicked(e))" />
                                 <div class="library-check__text">
                                     <b>@row.Label</b> @row.Title
-                                    <p>@ExpiryText(row)@if (row.RepairsMissingPicture){<text>. </text><em>Repairs missing picture</em>}</p>
+                                    <p>@ExpiryText(row)@if (NoteText(row.Reason) is { } note){<text>. </text><em>@note</em>}</p>
                                 </div>
                                 <div class="library-check__cuts">
                                     @if (row.StartCut is { } startCut and > 0)
@@ -253,7 +253,7 @@
         string.Create(CultureInfo.InvariantCulture, $"Checking {running.CheckedCount} of {running.TotalCount} episodes");
 
     internal static string NothingFoundText(int total) =>
-        string.Create(CultureInfo.InvariantCulture, $"No extra seconds or missing picture found in the {Count(total, "episode", "episodes")} RÚV still has.");
+        string.Create(CultureInfo.InvariantCulture, $"No extra seconds, missing picture or replaceable English subtitles found in the {Count(total, "episode", "episodes")} RÚV still has.");
 
     internal static string OutcomeText(LibraryReplaceOutcome outcome)
     {
@@ -274,6 +274,13 @@
     internal static string ExpiryText(LibraryCheckRow row) => row.ExpiryDate is { } date
         ? $"Leaves RÚV {date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}"
         : "No end date on RÚV";
+
+    private static string? NoteText(LibraryCheckReason reason) => reason switch
+    {
+        LibraryCheckReason.EnglishSubtitles => "Replaces English subtitles",
+        LibraryCheckReason.MissingPicture => "Repairs missing picture",
+        _ => null,
+    };
 
     internal static string RemovedText(double seconds) =>
         string.Create(CultureInfo.InvariantCulture, $"{seconds:0.0} s removed");
