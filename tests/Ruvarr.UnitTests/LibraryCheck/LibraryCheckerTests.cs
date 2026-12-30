@@ -138,7 +138,7 @@ public sealed class LibraryCheckerTests : IDisposable
             () => row.Label.ShouldBe("S01E01"),
             () => row.StartCut.ShouldBe(2.0),
             () => row.EndCut.ShouldBe(3.0),
-            () => row.RepairsMissingPicture.ShouldBeFalse(),
+            () => row.Reason.ShouldBe(LibraryCheckReason.Leftovers),
             () => row.EpisodeFileId.ShouldBe(1001),
             () => row.LibrarySeconds.ShouldBe(1425),
             () => row.SonarrEpisodeIds.ShouldBe([301]));
@@ -298,7 +298,7 @@ public sealed class LibraryCheckerTests : IDisposable
         // Assert
         LibraryCheckRow row = rows.ShouldHaveSingleItem();
         row.ShouldSatisfyAllConditions(
-            () => row.RepairsMissingPicture.ShouldBeTrue(),
+            () => row.Reason.ShouldBe(LibraryCheckReason.MissingPicture),
             () => row.StartCut.ShouldBeNull(),
             () => row.EndCut.ShouldBeNull());
     }
@@ -492,6 +492,311 @@ public sealed class LibraryCheckerTests : IDisposable
         Episode(program, "ep1", 101, 102);
         await SeedAsync(program);
         GivenSonarrEpisodes(InSonarr(101, 1001), InSonarr(102, 1002, number: 2));
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldBeEmpty();
+    }
+
+    private static RuvProgram EnglishProgram()
+    {
+        RuvProgram program = new RuvProgramBuilder().WithRuvId(2).WithName("Eplabær (with English subtitles)").WithMultipleEpisodes().Build();
+        program.MatchTvdb(new TvdbSeriesBuilder().WithId(TvdbSeriesId).Build());
+        return program;
+    }
+
+    private static DownloadQueueItem Imported(RuvEpisode episode)
+    {
+        DownloadQueueItem item = DownloadQueueItem.Create(episode);
+        item.MarkDownloading();
+        item.RecordTrim(9, 0, 0);
+        item.MarkDownloaded();
+        return item;
+    }
+
+    private async Task SeedVersionsAsync(RuvProgram plain, RuvProgram english, params DownloadQueueItem[] items)
+    {
+        using RuvarrDbContext dbContext = CreateDbContext();
+        dbContext.Set<RuvProgram>().AddRange(plain, english);
+        dbContext.Set<DownloadQueueItem>().AddRange(items);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    // A library file of 23:39 is as long as the listing, so it has neither leftovers nor missing picture.
+    private const string PlainRunTime = "23:39";
+
+    [Theory]
+    [InlineData("RUV")]
+    [InlineData(null)]
+    public async Task EnglishFileWithAPlainVersion_IsListedForThePlainEpisodeEvenWithoutACut(string? releaseGroup)
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        DownloadQueueItem download = Imported(Episode(english, "english", 101));
+        await SeedVersionsAsync(plain, english, download);
+        GivenSonarrEpisodes(InSonarr(101, 1001, PlainRunTime, releaseGroup: releaseGroup));
+        GivenMeasurements(Leftovers with { StartSilences = [], EndSilences = [] });
+
+        // Act
+        LibraryCheckRow row = (await CheckAllAsync()).ShouldHaveSingleItem();
+
+        // Assert
+        row.ShouldSatisfyAllConditions(
+            () => row.EpisodeRuvId.ShouldBe("plain"),
+            () => row.ProgramName.ShouldBe("Eplabær"),
+            () => row.Reason.ShouldBe(LibraryCheckReason.EnglishSubtitles),
+            () => row.StartCut.ShouldBeNull(),
+            () => row.EndCut.ShouldBeNull());
+    }
+
+    [Theory]
+    [InlineData("23:45")]
+    [InlineData("23:35")]
+    public async Task EnglishFileWithLeftoversOrMissingPicture_IsListedForEnglishSubtitlesWithThePlainStreamsCuts(string runTime)
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        RuvEpisode englishEpisode = Episode(english, "english", 101);
+        await SeedVersionsAsync(plain, english, new DownloadQueueItemBuilder().WithEpisode(englishEpisode).Downloaded().Build());
+        GivenSonarrEpisodes(InSonarr(101, 1001, runTime));
+
+        // Act
+        LibraryCheckRow row = (await CheckAllAsync()).ShouldHaveSingleItem();
+
+        // Assert
+        row.ShouldSatisfyAllConditions(
+            () => row.EpisodeRuvId.ShouldBe("plain"),
+            () => row.Reason.ShouldBe(LibraryCheckReason.EnglishSubtitles),
+            () => row.StartCut.ShouldBe(2.0),
+            () => row.EndCut.ShouldBe(3.0),
+            () => FrameText(row.StartFrames!.Kept).ShouldBe("start 27"));
+        await _ffmpeg.Received(1).MeasureEdgesWithFramesAsync(new Uri("http://ruv.test/plain.m3u8"), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EnglishFileWhosePlainStreamTheTrimmingRuleSkips_IsListedWithoutMeasuring()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)));
+        GivenSonarrEpisodes(InSonarr(101, 1001, PlainRunTime));
+        _streamInspector.ReadStreamDurationAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(1500);
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldHaveSingleItem().Reason.ShouldBe(LibraryCheckReason.EnglishSubtitles);
+        await _ffmpeg.DidNotReceive().MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EnglishFileWhoseEnglishStreamCannotBeRead_IsStillListed()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)));
+        GivenSonarrEpisodes(InSonarr(101, 1001, PlainRunTime));
+        _streamInspector.ReadStreamDurationAsync(new Uri("http://ruv.test/english.m3u8"), Arg.Any<CancellationToken>()).Returns((double?)null);
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldHaveSingleItem().EpisodeRuvId.ShouldBe("plain");
+    }
+
+    [Fact]
+    public async Task EnglishFileWhosePlainVersionAlsoCoversAnotherFile_IsLeftOut()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101, 102);
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)));
+        GivenSonarrEpisodes(InSonarr(101, 1001), InSonarr(102, 1002, number: 2));
+
+        // Act & Assert: replacing would also overwrite the other file, so nothing is proposed.
+        (await CheckAllAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SeveralPlainVersions_ProposesTheEarliestFirstRunThatQualifies()
+    {
+        // Arrange: the two earliest are passed over for their stream.
+        RuvProgram plain = Program();
+        foreach ((string ruvId, int day) in new[] { ("latest", 4), ("qualifying", 3), ("low", 2), ("unreadable", 1) })
+        {
+            plain.TryAddEpisode(ruvId, new Uri($"http://ruv.test/{ruvId}.m3u8"), ruvId, "", new DateTime(2026, 1, day, 0, 0, 0, DateTimeKind.Utc), Listed);
+            plain.Episodes[^1].Match(101, 1, 1, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
+        }
+
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)));
+        GivenSonarrEpisodes(InSonarr(101, 1001, PlainRunTime));
+        _streamInspector.ReadStreamDurationAsync(new Uri("http://ruv.test/unreadable.m3u8"), Arg.Any<CancellationToken>()).Returns((double?)null);
+        _streamInspector.ReadStreamFormatAsync(new Uri("http://ruv.test/low.m3u8"), Arg.Any<CancellationToken>())
+            .Returns(StreamFormat.FromVariant((1280, 720), "avc1.640028"));
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldHaveSingleItem().EpisodeRuvId.ShouldBe("qualifying");
+    }
+
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(null, null)]
+    public async Task EnglishFileWhosePlainStreamHasLowerOrUnknownResolution_IsLeftOut(int? width, int? height)
+    {
+        // Arrange: the leftover length would list the English version, which can be read in full resolution.
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)));
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+        _streamInspector.ReadStreamFormatAsync(new Uri("http://ruv.test/plain.m3u8"), Arg.Any<CancellationToken>())
+            .Returns(width is { } w && height is { } h ? StreamFormat.FromVariant((w, h), "avc1.640028") : StreamFormat.Unknown);
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task EnglishFileWhosePlainStreamCannotBeRead_IsLeftOut()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)));
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+        _streamInspector.ReadStreamDurationAsync(new Uri("http://ruv.test/plain.m3u8"), Arg.Any<CancellationToken>()).Returns((double?)null);
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task EnglishFileWhosePlainStreamCannotBeMeasured_IsLeftOut()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)));
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+        _ffmpeg.MeasureEdgesWithFramesAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new TimeoutException());
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FileOfUnknownOrigin_IsNeverProposedTheEnglishVersion(bool plainReadable)
+    {
+        // Arrange: the English stream is the closest in length.
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        Episode(english, "english", 101);
+        await SeedVersionsAsync(plain, english);
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+        _streamInspector.ReadStreamDurationAsync(new Uri("http://ruv.test/plain.m3u8"), Arg.Any<CancellationToken>())
+            .Returns(plainReadable ? 1429 : null);
+
+        // Act
+        List<LibraryCheckRow> rows = await CheckAllAsync();
+
+        // Assert
+        rows.Select(r => (r.EpisodeRuvId, r.Reason))
+            .ShouldBe(plainReadable ? [("plain", LibraryCheckReason.Leftovers)] : []);
+    }
+
+    [Fact]
+    public async Task FileFromAnotherReleaseGroupAfterAnEnglishDownload_IsListedOnlyForThePlainVersionsLeftovers()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        Episode(plain, "plain2", 102);
+        RuvProgram english = EnglishProgram();
+        await SeedVersionsAsync(plain, english, Imported(Episode(english, "english", 101)), Imported(Episode(english, "english2", 102)));
+        GivenSonarrEpisodes(
+            InSonarr(101, 1001, releaseGroup: "NTb"),
+            InSonarr(102, 1002, PlainRunTime, releaseGroup: "NTb", number: 2));
+
+        // Act & Assert
+        (await CheckAllAsync()).Select(r => (r.EpisodeRuvId, r.Reason)).ShouldBe([("plain", LibraryCheckReason.Leftovers)]);
+    }
+
+    [Theory]
+    [InlineData(true, "RUV", 1)]
+    [InlineData(true, "NTb", 0)]
+    [InlineData(false, "RUV", 0)]
+    public async Task OnlyAnEnglishVersionLinked_IsProposedOnlyForAFileDownloadedFromIt(bool downloaded, string releaseGroup, int expectedRows)
+    {
+        // Arrange
+        RuvProgram english = EnglishProgram();
+        RuvEpisode episode = Episode(english, "english", 101);
+        await SeedAsync(english, downloaded ? [Imported(episode)] : []);
+        GivenSonarrEpisodes(InSonarr(101, 1001, releaseGroup: releaseGroup));
+
+        // Act
+        List<LibraryCheckRow> rows = await CheckAllAsync();
+
+        // Assert
+        rows.Select(r => (r.EpisodeRuvId, r.Reason))
+            .ShouldBe(Enumerable.Repeat(("english", LibraryCheckReason.Leftovers), expectedRows));
+    }
+
+    [Theory]
+    [InlineData("plain", false)]
+    [InlineData("english", false)]
+    [InlineData("english", true)]
+    public async Task DownloadUnderwayForAnyLinkedEpisode_LeavesTheFileOut(string underway, bool exhausted)
+    {
+        // Arrange: without the unfinished download the file has leftovers and is listed.
+        RuvProgram plain = Program();
+        RuvEpisode plainEpisode = Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        RuvEpisode englishEpisode = Episode(english, "english", 101);
+        DownloadQueueItemBuilder builder = new DownloadQueueItemBuilder().WithEpisode(underway == "plain" ? plainEpisode : englishEpisode);
+        await SeedVersionsAsync(plain, english, exhausted ? builder.Exhausted().Build() : builder.Build());
+        GivenSonarrEpisodes(InSonarr(101, 1001));
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DownloadUnderwayForAnEpisodeThatAlsoCoversAnotherFile_LeavesTheFileOut()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        RuvEpisode both = Episode(english, "english", 101, 102);
+        await SeedVersionsAsync(plain, english, new DownloadQueueItemBuilder().WithEpisode(both).Build());
+        GivenSonarrEpisodes(InSonarr(101, 1001), InSonarr(102, 1002, number: 2));
+
+        // Act & Assert
+        (await CheckAllAsync()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PlainReplacementImported_IsNoLongerListed()
+    {
+        // Arrange
+        RuvProgram plain = Program();
+        RuvEpisode plainEpisode = Episode(plain, "plain", 101);
+        RuvProgram english = EnglishProgram();
+        DownloadQueueItem englishDownload = Imported(Episode(english, "english", 101));
+        await Task.Delay(5, TestContext.Current.CancellationToken);
+        await SeedVersionsAsync(plain, english, englishDownload, Imported(plainEpisode));
+        GivenSonarrEpisodes(InSonarr(101, 1001, PlainRunTime));
 
         // Act & Assert
         (await CheckAllAsync()).ShouldBeEmpty();

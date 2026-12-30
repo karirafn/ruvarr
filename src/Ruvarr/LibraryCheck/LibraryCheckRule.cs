@@ -55,20 +55,53 @@ internal static class LibraryCheckRule
             .MaxBy(i => i.Created) is { StartCut: null, EndCut: null };
 
     /// <summary>
-    /// A download that has not reached the library yet: Pending, Downloading or Failed, or Complete with its import
-    /// still unconfirmed.
+    /// A download that has not reached the library yet: unfinished, or Complete with its import still unconfirmed.
+    /// Exhausted counts, because an episode can have only one unfinished download.
     /// </summary>
     public static bool HasDownloadUnderway(IEnumerable<DownloadQueueItem> items) =>
-        items.Any(i => i.Status is DownloadQueueStatus.Pending or DownloadQueueStatus.Downloading or DownloadQueueStatus.Failed
-            || (i.Status == DownloadQueueStatus.Complete && i.AwaitingImportSince is not null));
+        items.Any(i => i.Status != DownloadQueueStatus.Complete || i.AwaitingImportSince is not null);
 
-    /// <summary>Whether RÚV's stream must be measured: a length test passed and the trimming rule could cut it.</summary>
-    public static bool NeedsMeasuring(LibraryCheckLengths lengths, bool missingPicture) =>
-        (missingPicture || HasLeftoverLength(lengths))
-        && TrimRule.Gate(lengths.ListedSeconds, lengths.StreamSeconds).SkipReason is null;
+    /// <summary>
+    /// The English-subtitled episode the file was downloaded from: the one with the newest Complete download among all
+    /// episodes linked to the file. Null when that one is not English-subtitled, or the file is not Ruvarr's.
+    /// </summary>
+    public static RuvEpisode? EnglishOriginOf(IEnumerable<RuvEpisode> linkedEpisodes, string? releaseGroup)
+    {
+        ArgumentNullException.ThrowIfNull(linkedEpisodes);
 
-    /// <summary>The proposal for the file, or null when it is left alone. Missing picture wins over leftovers.</summary>
-    public static LibraryCheckFinding? Decide(LibraryCheckLengths lengths, bool missingPicture, EdgeMeasurements? measurements)
+        if (!IsRuvOrNone(releaseGroup))
+        {
+            return null;
+        }
+
+        RuvEpisode? origin = linkedEpisodes
+            .Where(e => NewestDownload(e) is not null)
+            .MaxBy(NewestDownload);
+
+        return origin is { Program.IsEnglishSubtitled: true } ? origin : null;
+    }
+
+    /// <summary>Why the file may be proposed, from lengths alone, or null when nothing speaks for replacing it.</summary>
+    public static LibraryCheckReason? ReasonFor(LibraryCheckLengths lengths, bool missingPicture)
+    {
+        if (missingPicture)
+        {
+            return LibraryCheckReason.MissingPicture;
+        }
+
+        return HasLeftoverLength(lengths) ? LibraryCheckReason.Leftovers : null;
+    }
+
+    /// <summary>Whether RÚV's stream must be measured: the trimming rule could cut it.</summary>
+    public static bool NeedsMeasuring(LibraryCheckLengths lengths)
+    {
+        ArgumentNullException.ThrowIfNull(lengths);
+
+        return TrimRule.Gate(lengths.ListedSeconds, lengths.StreamSeconds).SkipReason is null;
+    }
+
+    /// <summary>The proposal for the file, or null when it is left alone: leftovers count only when the stream has a cut.</summary>
+    public static LibraryCheckFinding? Decide(LibraryCheckLengths lengths, LibraryCheckReason reason, EdgeMeasurements? measurements)
     {
         ArgumentNullException.ThrowIfNull(lengths);
 
@@ -76,14 +109,9 @@ internal static class LibraryCheckRule
             ? null
             : TrimRule.Decide(lengths.ListedSeconds, lengths.StreamSeconds, measurements);
 
-        if (missingPicture)
-        {
-            return new LibraryCheckFinding(decision?.StartCut, decision?.EndCut, RepairsMissingPicture: true);
-        }
-
-        return HasLeftoverLength(lengths) && decision is { CutsAnything: true }
-            ? new LibraryCheckFinding(decision.StartCut, decision.EndCut, RepairsMissingPicture: false)
-            : null;
+        return reason == LibraryCheckReason.Leftovers && decision is not { CutsAnything: true }
+            ? null
+            : new LibraryCheckFinding(decision?.StartCut, decision?.EndCut, reason);
     }
 
     /// <summary>
@@ -94,17 +122,15 @@ internal static class LibraryCheckRule
     {
         ArgumentNullException.ThrowIfNull(candidates);
 
-        LibraryCheckCandidate? newestDownload = candidates
-            .Select(c => (Candidate: c, Downloaded: c.Episode.DownloadQueueItems
-                .Where(i => i.Status == DownloadQueueStatus.Complete)
-                .Max(i => (DateTime?)(i.Downloaded ?? i.Created))))
-            .Where(x => x.Downloaded is not null)
-            .OrderByDescending(x => x.Downloaded)
-            .Select(x => x.Candidate)
-            .FirstOrDefault();
-
-        return newestDownload ?? candidates.MinBy(c => Math.Abs(c.StreamSeconds - librarySeconds));
+        return candidates
+            .Where(c => NewestDownload(c.Episode) is not null)
+            .MaxBy(c => NewestDownload(c.Episode))
+            ?? candidates.MinBy(c => Math.Abs(c.StreamSeconds - librarySeconds));
     }
+
+    private static DateTime? NewestDownload(RuvEpisode episode) => episode.DownloadQueueItems
+        .Where(i => i.Status == DownloadQueueStatus.Complete)
+        .Max(i => (DateTime?)(i.Downloaded ?? i.Created));
 
     private static bool IsRuvOrNone(string? releaseGroup) =>
         string.IsNullOrWhiteSpace(releaseGroup) || string.Equals(releaseGroup, RuvReleaseGroup, StringComparison.OrdinalIgnoreCase);
@@ -114,7 +140,7 @@ internal static class LibraryCheckRule
 internal sealed record LibraryCheckLengths(double ListedSeconds, double StreamSeconds, int LibrarySeconds);
 
 /// <summary>A cut is null when that end is left as it is.</summary>
-internal sealed record LibraryCheckFinding(double? StartCut, double? EndCut, bool RepairsMissingPicture);
+internal sealed record LibraryCheckFinding(double? StartCut, double? EndCut, LibraryCheckReason Reason);
 
 /// <summary>A RÚV episode linked to a library file, with the length of its readable stream.</summary>
 internal sealed record LibraryCheckCandidate(RuvEpisode Episode, double StreamSeconds);

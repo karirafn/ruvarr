@@ -102,47 +102,48 @@ public sealed class LibraryCheckRuleTests
     public void Decide_LeftoverLengthAndACutInTheStream_ListsTheCuts()
     {
         // Act
-        LibraryCheckFinding? finding = LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1725), missingPicture: false, Leftovers);
+        LibraryCheckFinding? finding = LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1725), LibraryCheckReason.Leftovers, Leftovers);
 
         // Assert
-        finding.ShouldBe(new LibraryCheckFinding(2.0, 3.0, RepairsMissingPicture: false));
+        finding.ShouldBe(new LibraryCheckFinding(2.0, 3.0, LibraryCheckReason.Leftovers));
     }
 
     [Fact]
     public void Decide_LeftoverLengthButNoCutInTheStream_ListsNothing() =>
-        LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1725), missingPicture: false, NoLeftovers).ShouldBeNull();
+        LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1725), LibraryCheckReason.Leftovers, NoLeftovers).ShouldBeNull();
 
     [Fact]
-    public void Decide_CutInTheStreamButNoLeftoverLength_ListsNothing() =>
-        LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1719), missingPicture: false, Leftovers).ShouldBeNull();
+    public void ReasonFor_NoLeftoverLengthOrMissingPicture_IsNone() =>
+        LibraryCheckRule.ReasonFor(new LibraryCheckLengths(Listed, 1728, 1719), missingPicture: false).ShouldBeNull();
 
     [Fact]
     public void Decide_MissingPictureWithoutACut_StillListsTheRepair() =>
-        LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1715), missingPicture: true, NoLeftovers)
-            .ShouldBe(new LibraryCheckFinding(null, null, RepairsMissingPicture: true));
+        LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1715), LibraryCheckReason.MissingPicture, NoLeftovers)
+            .ShouldBe(new LibraryCheckFinding(null, null, LibraryCheckReason.MissingPicture));
 
     [Fact]
-    public void Decide_MissingPictureAndLeftovers_ListsTheRepairWithItsCuts() =>
-        LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1725), missingPicture: true, Leftovers)
-            .ShouldBe(new LibraryCheckFinding(2.0, 3.0, RepairsMissingPicture: true));
+    public void ReasonFor_MissingPictureAndLeftoverLength_IsMissingPicture() =>
+        LibraryCheckRule.ReasonFor(new LibraryCheckLengths(Listed, 1728, 1725), missingPicture: true)
+            .ShouldBe(LibraryCheckReason.MissingPicture);
 
     [Fact]
-    public void NeedsMeasuring_NoLengthTestPassed_IsFalse() =>
-        LibraryCheckRule.NeedsMeasuring(new LibraryCheckLengths(Listed, 1728, 1719), missingPicture: false).ShouldBeFalse();
+    public void Decide_MissingPictureWithACut_ListsTheRepairWithItsCuts() =>
+        LibraryCheckRule.Decide(new LibraryCheckLengths(Listed, 1728, 1725), LibraryCheckReason.MissingPicture, Leftovers)
+            .ShouldBe(new LibraryCheckFinding(2.0, 3.0, LibraryCheckReason.MissingPicture));
 
     [Fact]
     public void NeedsMeasuring_StreamSurplusTheTrimmingRuleSkips_IsFalse() =>
-        LibraryCheckRule.NeedsMeasuring(new LibraryCheckLengths(Listed, 1740, 1725), missingPicture: false).ShouldBeFalse();
+        LibraryCheckRule.NeedsMeasuring(new LibraryCheckLengths(Listed, 1740, 1725)).ShouldBeFalse();
 
     [Fact]
-    public void NeedsMeasuring_LeftoverLengthAndATrimmableStream_IsTrue() =>
-        LibraryCheckRule.NeedsMeasuring(new LibraryCheckLengths(Listed, 1728, 1725), missingPicture: false).ShouldBeTrue();
+    public void NeedsMeasuring_TrimmableStream_IsTrue() =>
+        LibraryCheckRule.NeedsMeasuring(new LibraryCheckLengths(Listed, 1728, 1725)).ShouldBeTrue();
 
     [Theory]
     [InlineData("Pending", true)]
     [InlineData("Downloading", true)]
     [InlineData("Failed", true)]
-    [InlineData("Exhausted", false)]
+    [InlineData("Exhausted", true)]
     [InlineData("Complete", false)]
     public void HasDownloadUnderway_UnfinishedDownloads(string state, bool expected)
     {

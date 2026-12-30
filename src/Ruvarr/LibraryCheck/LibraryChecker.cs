@@ -72,42 +72,24 @@ internal sealed class LibraryChecker(
     {
         ArgumentNullException.ThrowIfNull(file);
 
-        List<LibraryCheckCandidate> readable = [];
-        foreach (RuvEpisode episode in file.Episodes)
-        {
-            if (await streamInspector.ReadStreamDurationAsync(episode.Uri, cancellationToken) is { } streamSeconds)
-            {
-                readable.Add(new LibraryCheckCandidate(episode, streamSeconds));
-            }
-        }
-
-        if (LibraryCheckRule.Choose(readable, file.LibrarySeconds) is not { } chosen
-            || LibraryCheckRule.HasDownloadUnderway(chosen.Episode.DownloadQueueItems))
+        if (file.LinkedEpisodes.Any(e => LibraryCheckRule.HasDownloadUnderway(e.DownloadQueueItems)))
         {
             return null;
         }
 
-        RuvEpisode ruvEpisode = chosen.Episode;
-        LibraryCheckLengths lengths = new(ruvEpisode.Duration.TotalSeconds, chosen.StreamSeconds, file.LibrarySeconds);
-        bool missingPicture = LibraryCheckRule.HasMissingPicture(
-            lengths, file.ReleaseGroup, LibraryCheckRule.IsCutByOldTrimming(ruvEpisode.DownloadQueueItems));
-
-        if (!missingPicture && !LibraryCheckRule.HasLeftoverLength(lengths))
+        RuvEpisode? englishOrigin = LibraryCheckRule.EnglishOriginOf(file.LinkedEpisodes, file.ReleaseGroup);
+        LibraryCheckProposal? proposal = englishOrigin is not null && file.LinkedEpisodes.Any(e => e.IsPlainVersionOf(englishOrigin))
+            ? await ProposePlainVersionAsync(file, englishOrigin, cancellationToken)
+            : await ProposeForLengthAsync(file, englishOrigin, cancellationToken);
+        if (proposal is not var (ruvEpisode, streamSeconds, reason))
         {
             return null;
         }
 
-        // A file is never replaced by a sharper one's lower-resolution copy; unknown on either side counts as lower.
-        StreamFormat format = await streamInspector.ReadStreamFormatAsync(ruvEpisode.Uri, cancellationToken);
-        int? libraryRank = file.Dimensions is { } dimensions ? StreamFormat.FromVariant(dimensions, null).ResolutionRank : null;
-        if (format.ResolutionRank is not { } ruvRank || libraryRank is not { } fileRank || ruvRank < fileRank)
+        LibraryCheckLengths lengths = LengthsOf(file, ruvEpisode, streamSeconds);
+        if (!LibraryCheckRule.NeedsMeasuring(lengths))
         {
-            return null;
-        }
-
-        if (!LibraryCheckRule.NeedsMeasuring(lengths, missingPicture))
-        {
-            return LibraryCheckRule.Decide(lengths, missingPicture, null) is { } unmeasured
+            return LibraryCheckRule.Decide(lengths, reason, null) is { } unmeasured
                 ? RowOf(file, ruvEpisode, unmeasured, null)
                 : null;
         }
@@ -116,7 +98,7 @@ internal sealed class LibraryChecker(
         try
         {
             if (await MeasureWithFramesAsync(ruvEpisode, workFolder, cancellationToken) is not { } edges
-                || LibraryCheckRule.Decide(lengths, missingPicture, edges.Measurements) is not { } finding)
+                || LibraryCheckRule.Decide(lengths, reason, edges.Measurements) is not { } finding)
             {
                 return null;
             }
@@ -128,6 +110,58 @@ internal sealed class LibraryChecker(
             frames.DeleteFolder(workFolder);
         }
     }
+
+    private async Task<LibraryCheckProposal?> ProposePlainVersionAsync(LibraryFile file, RuvEpisode englishOrigin, CancellationToken cancellationToken)
+    {
+        foreach (RuvEpisode plain in file.Episodes.Where(e => e.IsPlainVersionOf(englishOrigin)).OrderBy(e => e.FirstRun))
+        {
+            if (await streamInspector.ReadStreamDurationAsync(plain.Uri, cancellationToken) is { } streamSeconds
+                && await IsAtLeastAsSharpAsync(plain, file, cancellationToken))
+            {
+                return new LibraryCheckProposal(plain, streamSeconds, LibraryCheckReason.EnglishSubtitles);
+            }
+        }
+
+        return null;
+    }
+
+    // An English-subtitled version is proposed only for the file that was downloaded from it.
+    private async Task<LibraryCheckProposal?> ProposeForLengthAsync(LibraryFile file, RuvEpisode? englishOrigin, CancellationToken cancellationToken)
+    {
+        List<LibraryCheckCandidate> readable = [];
+        foreach (RuvEpisode episode in file.Episodes.Where(e => !e.Program.IsEnglishSubtitled || e == englishOrigin))
+        {
+            if (await streamInspector.ReadStreamDurationAsync(episode.Uri, cancellationToken) is { } streamSeconds)
+            {
+                readable.Add(new LibraryCheckCandidate(episode, streamSeconds));
+            }
+        }
+
+        if (LibraryCheckRule.Choose(readable, file.LibrarySeconds) is not { } chosen)
+        {
+            return null;
+        }
+
+        LibraryCheckLengths lengths = LengthsOf(file, chosen.Episode, chosen.StreamSeconds);
+        bool missingPicture = LibraryCheckRule.HasMissingPicture(
+            lengths, file.ReleaseGroup, LibraryCheckRule.IsCutByOldTrimming(chosen.Episode.DownloadQueueItems));
+
+        return LibraryCheckRule.ReasonFor(lengths, missingPicture) is { } reason
+            && await IsAtLeastAsSharpAsync(chosen.Episode, file, cancellationToken)
+                ? new LibraryCheckProposal(chosen.Episode, chosen.StreamSeconds, reason)
+                : null;
+    }
+
+    // A file is never replaced by a sharper one's lower-resolution copy; unknown on either side counts as lower.
+    private async Task<bool> IsAtLeastAsSharpAsync(RuvEpisode episode, LibraryFile file, CancellationToken cancellationToken)
+    {
+        StreamFormat format = await streamInspector.ReadStreamFormatAsync(episode.Uri, cancellationToken);
+        int? libraryRank = file.Dimensions is { } dimensions ? StreamFormat.FromVariant(dimensions, null).ResolutionRank : null;
+        return format.ResolutionRank is { } ruvRank && libraryRank is { } fileRank && ruvRank >= fileRank;
+    }
+
+    private static LibraryCheckLengths LengthsOf(LibraryFile file, RuvEpisode episode, double streamSeconds) =>
+        new(episode.Duration.TotalSeconds, streamSeconds, file.LibrarySeconds);
 
     // A failed picture output fails the whole FFmpeg command, so the stream is measured again without it.
     private async Task<EdgeFrames?> MeasureWithFramesAsync(RuvEpisode episode, string workFolder, CancellationToken cancellationToken)
@@ -172,7 +206,7 @@ internal sealed class LibraryChecker(
         ruvEpisode.Title,
         finding.StartCut,
         finding.EndCut,
-        finding.RepairsMissingPicture,
+        finding.Reason,
         ruvEpisode.ExpiryDate,
         file.SonarrSeriesId,
         file.SonarrEpisodeIdsOf(ruvEpisode),
@@ -230,19 +264,26 @@ internal sealed class LibraryChecker(
                 continue;
             }
 
-            yield return new LibraryFile(sonarrSeriesId, file.Id, seconds, file.MediaInfo.Dimensions, file.ReleaseGroup, linkedEpisodes);
+            List<RuvEpisode> allLinked = [.. episodes.Where(e => e.TvdbEpisodes
+                .Any(link => byTvdbId.GetValueOrDefault(link.TvdbId)?.EpisodeFile?.Id == file.Id))];
+
+            yield return new LibraryFile(sonarrSeriesId, file.Id, seconds, file.MediaInfo.Dimensions, file.ReleaseGroup, linkedEpisodes, allLinked);
         }
     }
 }
 
-/// <summary>A Sonarr episode file and the RÚV episodes linked to it, each with the Sonarr episodes it names.</summary>
+/// <summary>The RÚV episode to download in place of a file, with its stream's length and the reason.</summary>
+internal sealed record LibraryCheckProposal(RuvEpisode Episode, double StreamSeconds, LibraryCheckReason Reason);
+
+/// <summary>A Sonarr episode file and the RÚV episodes linked to it.</summary>
 internal sealed class LibraryFile(
     int sonarrSeriesId,
     int episodeFileId,
     int librarySeconds,
     (int Width, int Height)? dimensions,
     string? releaseGroup,
-    IReadOnlyDictionary<RuvEpisode, IReadOnlyList<int>> sonarrEpisodeIds)
+    IReadOnlyDictionary<RuvEpisode, IReadOnlyList<int>> sonarrEpisodeIds,
+    IReadOnlyCollection<RuvEpisode> linkedEpisodes)
 {
     public int SonarrSeriesId { get; } = sonarrSeriesId;
 
@@ -254,7 +295,11 @@ internal sealed class LibraryFile(
 
     public string? ReleaseGroup { get; } = releaseGroup;
 
+    /// <summary>The episodes that can replace the file: every TVDB episode they are linked to is held by it.</summary>
     public IEnumerable<RuvEpisode> Episodes => sonarrEpisodeIds.Keys;
+
+    /// <summary>Every episode linked to a TVDB episode the file holds, also one that covers another file as well.</summary>
+    public IReadOnlyCollection<RuvEpisode> LinkedEpisodes { get; } = linkedEpisodes;
 
     public IReadOnlyList<int> SonarrEpisodeIdsOf(RuvEpisode episode) => sonarrEpisodeIds[episode];
 }

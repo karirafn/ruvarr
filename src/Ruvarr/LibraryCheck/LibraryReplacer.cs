@@ -40,17 +40,19 @@ internal sealed class LibraryReplacer(
                 continue;
             }
 
+            List<RuvEpisode> linkedEpisodes = await LinkedEpisodesAsync([.. series], sonarrEpisodes.FromResult(), cancellationToken);
             foreach (LibraryCheckRow row in series)
             {
                 if (!episodes.TryGetValue(row.EpisodeRuvId, out RuvEpisode? episode)
                     || LibraryCheckRule.HasDownloadUnderway(episode.DownloadQueueItems)
-                    || !IsUnchanged(row, sonarrEpisodes.FromResult()))
+                    || !IsUnchanged(row, sonarrEpisodes.FromResult())
+                    || IsDownloadUnderwayFor(row, linkedEpisodes, sonarrEpisodes.FromResult()))
                 {
                     continue;
                 }
 
                 dbContext.Set<DownloadQueueItem>().Add(
-                    DownloadQueueItem.CreateLibraryReplacement(episode, importUntrimmed: row.RepairsMissingPicture));
+                    DownloadQueueItem.CreateLibraryReplacement(episode, importUntrimmed: row.Reason != LibraryCheckReason.Leftovers));
                 logger.LogInformation("Downloading {Episode} again to replace its library file", episode.ToString());
                 queued.Add(row);
             }
@@ -59,6 +61,32 @@ internal sealed class LibraryReplacer(
         await dbContext.SaveChangesAsync(cancellationToken);
         return new LibraryReplaceOutcome(queued, rows.Count - queued.Count - unreadable, unreadable);
     }
+
+    private async Task<List<RuvEpisode>> LinkedEpisodesAsync(
+        IReadOnlyCollection<LibraryCheckRow> rows, IReadOnlyList<SonarrEpisode> sonarrEpisodes, CancellationToken cancellationToken)
+    {
+        List<int> tvdbIds = [.. rows.SelectMany(r => TvdbIdsOf(r, sonarrEpisodes)).Distinct()];
+        return await dbContext.Set<RuvEpisode>()
+            .Where(e => e.Program.Series != null && e.Program.Movie == null)
+            .Where(e => e.TvdbEpisodes.Any(link => tvdbIds.Contains(link.TvdbId)))
+            .Include(e => e.TvdbEpisodes)
+            .Include(e => e.DownloadQueueItems)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+    }
+
+    private static bool IsDownloadUnderwayFor(
+        LibraryCheckRow row, IEnumerable<RuvEpisode> linkedEpisodes, IReadOnlyList<SonarrEpisode> sonarrEpisodes)
+    {
+        HashSet<int> tvdbIds = [.. TvdbIdsOf(row, sonarrEpisodes)];
+        return linkedEpisodes
+            .Where(e => e.TvdbEpisodes.Any(link => tvdbIds.Contains(link.TvdbId)))
+            .Any(e => LibraryCheckRule.HasDownloadUnderway(e.DownloadQueueItems));
+    }
+
+    private static IEnumerable<int> TvdbIdsOf(LibraryCheckRow row, IEnumerable<SonarrEpisode> sonarrEpisodes) => sonarrEpisodes
+        .Where(e => e.TvdbId != 0 && e.EpisodeFile?.Id == row.EpisodeFileId)
+        .Select(e => e.TvdbId);
 
     private static bool IsUnchanged(LibraryCheckRow row, IReadOnlyList<SonarrEpisode> sonarrEpisodes) =>
         row.SonarrEpisodeIds.All(id => sonarrEpisodes.FirstOrDefault(e => e.Id == id) is

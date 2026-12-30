@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 using Ruvarr.Abstractions;
+using Ruvarr.Downloads.Domain;
 using Ruvarr.Infrastructure.FFmpeg;
 using Ruvarr.Infrastructure.Ruv;
 using Ruvarr.Infrastructure.Sonarr;
@@ -23,6 +24,8 @@ namespace Ruvarr.UnitTests.LibraryCheck;
 
 public sealed class LibraryCheckPageTests : BunitContext
 {
+    private const int EnglishProgramId = 3;
+
     private readonly ISonarrClient _sonarr = Substitute.For<ISonarrClient>();
     private readonly IRuvStreamInspector _streamInspector = Substitute.For<IRuvStreamInspector>();
     private readonly IFfmpegService _ffmpeg = Substitute.For<IFfmpegService>();
@@ -107,7 +110,7 @@ public sealed class LibraryCheckPageTests : BunitContext
         program.MatchTvdb(new TvdbSeriesBuilder().WithId(tvdbSeriesId).Build());
         foreach ((int tvdbId, string title) in episodes)
         {
-            program.TryAddEpisode($"ep{tvdbId}", new Uri($"http://ruv.test/{tvdbId}.m3u8"), title, "", DateTime.UtcNow, TimeSpan.FromSeconds(1419));
+            program.TryAddEpisode($"ep{(ruvId == EnglishProgramId ? "-english" : "")}{tvdbId}", new Uri($"http://ruv.test/{tvdbId}.m3u8"), title, "", DateTime.UtcNow, TimeSpan.FromSeconds(1419));
             program.Episodes[^1].Match(tvdbId, 1, tvdbId % 100, SonarrStatuses.NotTracked, MatchOrigin.Automatic);
         }
 
@@ -125,6 +128,8 @@ public sealed class LibraryCheckPageTests : BunitContext
         // Assert
         cut.Find(".library-check__start").TextContent.ShouldBe("Check library");
         cut.Find("a.library-check__back").GetAttribute("href").ShouldBe("/downloads");
+        cut.Find(".library-check__intro").TextContent.ShouldBe(
+            "Compare the episodes in Sonarr with RÚV's streams to find files with extra seconds from the program before or after, with picture missing after earlier trimming, or with English subtitles burned into the picture. Nothing is replaced until you confirm.");
     }
 
     [Fact]
@@ -152,6 +157,40 @@ public sealed class LibraryCheckPageTests : BunitContext
             Confirm(cut).HasAttribute("disabled").ShouldBeFalse();
         });
     }
+
+    [Fact]
+    public async Task FileWithEnglishSubtitles_IsShownUnderThePlainProgramWithItsNoteAndUnchangedEnds()
+    {
+        // Arrange
+        _measurements = new([], [], 0.1, [], []);
+        await using (AsyncServiceScope scope = _backend.CreateAsyncScope())
+        {
+            RuvarrDbContext dbContext = scope.ServiceProvider.GetRequiredService<RuvarrDbContext>();
+            RuvProgram english = Program(EnglishProgramId, "Töfratú (with English subtitles)", 5002, (201, "Christmas"));
+            dbContext.Set<RuvProgram>().Add(english);
+            dbContext.Set<DownloadQueueItem>().Add(new DownloadQueueItemBuilder().WithEpisode(english.Episodes[0]).Downloaded().Build());
+            await dbContext.SaveChangesAsync(Xunit.TestContext.Current.CancellationToken);
+        }
+
+        await GivenAFinishedCheckAsync();
+
+        // Act
+        IRenderedComponent<LibraryCheckPage> cut = Render<LibraryCheckPage>();
+
+        // Assert
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.Find(".library-check__show-name").TextContent.ShouldBe("Töfratú");
+            IElement row = cut.FindAll(".library-check__row").ShouldHaveSingleItem();
+            row.QuerySelector(".library-check__text p")!.TextContent.ShouldBe("No end date on RÚV. Replaces English subtitles");
+            row.QuerySelectorAll(".library-check__none").Select(e => e.TextContent).ShouldBe(["Start unchanged", "End unchanged"]);
+        });
+    }
+
+    [Fact]
+    public void NothingFoundText_NamesEveryReason() =>
+        LibraryCheckPage.NothingFoundText(12).ShouldBe(
+            "No extra seconds, missing picture or replaceable English subtitles found in the 12 episodes RÚV still has.");
 
     [Fact]
     public async Task UntickingAShow_UnticksItsEpisodes()
@@ -230,7 +269,7 @@ public sealed class LibraryCheckPageTests : BunitContext
     public void OutcomeText_NamesEachKindOfSkip(int queued, int changed, int unreadable, string expected)
     {
         // Arrange
-        LibraryCheckRow row = new("ep1", 1, "Eplabær", "S01E01", "Episode 1", 2.0, 3.0, false, null, 42, [301], EpisodeFileId: 1001, LibrarySeconds: 1425);
+        LibraryCheckRow row = new("ep1", 1, "Eplabær", "S01E01", "Episode 1", 2.0, 3.0, LibraryCheckReason.Leftovers, null, 42, [301], EpisodeFileId: 1001, LibrarySeconds: 1425);
         List<LibraryCheckRow> rows = [.. Enumerable.Repeat(row, queued)];
 
         // Act

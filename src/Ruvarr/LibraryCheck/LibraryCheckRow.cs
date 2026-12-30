@@ -12,7 +12,7 @@ internal sealed record LibraryCheckRow(
     string Title,
     double? StartCut,
     double? EndCut,
-    bool RepairsMissingPicture,
+    LibraryCheckReason Reason,
     DateOnly? ExpiryDate,
     int SonarrSeriesId,
     IReadOnlyList<int> SonarrEpisodeIds,
