@@ -133,11 +133,99 @@ public sealed class RuvStreamInspectorReadStreamDurationTests
         await Should.ThrowAsync<OperationCanceledException>(() => sut.ReadStreamDurationAsync(PlaylistUri, cts.Token));
     }
 
+    [Fact]
+    public async Task VariantRequestFails_ReturnsNull()
+    {
+        // Arrange
+        using PlaylistHandler handler = new(new()
+        {
+            [PlaylistUri.AbsoluteUri] = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nmissing/index.m3u8\n",
+        });
+        using HttpClient httpClient = new(handler, disposeHandler: false);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
+
+        // Act
+        double? result = await sut.ReadStreamDurationAsync(PlaylistUri, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task PlaylistRequestFails_ReturnsNull()
+    {
+        // Arrange
+        using PlaylistHandler handler = new([]);
+        using HttpClient httpClient = new(handler, disposeHandler: false);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
+
+        // Act
+        double? result = await sut.ReadStreamDurationAsync(PlaylistUri, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task MixedSegmentLengthFormats_AreSummed()
+    {
+        // Arrange
+        using PlaylistHandler handler = new(new()
+        {
+            [PlaylistUri.AbsoluteUri] = "#EXTM3U\n#EXTINF:10,\na.ts\n#EXTINF:9.500,\nb.ts\n#EXTINF:10.123,\nc.ts\n",
+        });
+        using HttpClient httpClient = new(handler, disposeHandler: false);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
+
+        // Act
+        double? result = await sut.ReadStreamDurationAsync(PlaylistUri, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldNotBeNull().ShouldBe(29.623, tolerance: 0.001);
+    }
+
+    [Fact]
+    public async Task SegmentsWithoutLengths_ReturnZero()
+    {
+        // Arrange
+        using PlaylistHandler handler = new(new()
+        {
+            [PlaylistUri.AbsoluteUri] = "#EXTM3U\na.ts\nb.ts\n",
+        });
+        using HttpClient httpClient = new(handler, disposeHandler: false);
+        RuvStreamInspector sut = new(httpClient, NullLogger<RuvStreamInspector>.Instance);
+
+        // Act
+        double? result = await sut.ReadStreamDurationAsync(PlaylistUri, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task HttpClientTimeout_ReturnsNullAndLogsWarning()
+    {
+        // Arrange
+        using PlaylistHandler handler = new(new()) { TimeOut = true };
+        using HttpClient httpClient = new(handler, disposeHandler: false);
+        RecordingLogger<RuvStreamInspector> logger = new();
+        RuvStreamInspector sut = new(httpClient, logger);
+
+        // Act
+        double? result = await sut.ReadStreamDurationAsync(PlaylistUri, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.ShouldBeNull();
+        logger.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
+    }
+
     private sealed class PlaylistHandler(Dictionary<string, string> playlists) : HttpMessageHandler
     {
         public int HeadRequests { get; private set; }
 
         public bool Throw { get; set; }
+
+        public bool TimeOut { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -146,6 +234,11 @@ public sealed class RuvStreamInspectorReadStreamDurationTests
             if (Throw)
             {
                 throw new HttpRequestException("unreachable");
+            }
+
+            if (TimeOut)
+            {
+                throw new TaskCanceledException("timeout");
             }
 
             if (request.Method == HttpMethod.Head)

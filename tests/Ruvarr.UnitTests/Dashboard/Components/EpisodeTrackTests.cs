@@ -91,12 +91,12 @@ public sealed class EpisodeTrackTests : BunitContext
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: 1000);
+        _h.StartDownload(item, streamSeconds: 100);
         IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, new LibraryStatusView(LibraryStatus.Downloading)));
         cut.Find(".track").GetAttribute("aria-label").ShouldBe("Downloading");
 
         // Act
-        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.Zero));
+        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.FromSeconds(42)));
         _h.Monitor.OnDownloadProgress();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
 
@@ -112,7 +112,7 @@ public sealed class EpisodeTrackTests : BunitContext
     public void ReadsFinishingUpWithAFullGap_OnceTheFileHasArrived()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: 100);
         IRenderedComponent<EpisodeTrack> cut = Render<EpisodeTrack>(p => p.Add(x => x.Status, new LibraryStatusView(LibraryStatus.Downloading)));
 
         // Act

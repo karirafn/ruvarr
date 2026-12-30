@@ -82,8 +82,8 @@ public sealed class EpisodeStripReload : BunitContext
     {
         // Arrange
         DownloadQueueItem item = ItemOf(ProgramRuvId);
-        _h.StartDownload(item, totalSize: 1000);
-        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.Zero));
+        _h.StartDownload(item, streamSeconds: 100);
+        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.FromSeconds(42)));
         _h.Monitor.OnDownloadProgress();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
         await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadRunning);

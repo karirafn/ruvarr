@@ -711,8 +711,8 @@ public sealed class MoviesPageTests : BunitContext
     {
         // Arrange
         DownloadQueueItem item = new DownloadQueueItemBuilder().Build();
-        _h.StartDownload(item, totalSize: 1000);
-        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.Zero));
+        _h.StartDownload(item, streamSeconds: 100);
+        _h.Downloads.ReportProgress(new FfmpegProgressData(420, TimeSpan.FromSeconds(42)));
         _h.Monitor.OnDownloadProgress();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
         await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadRunning);
@@ -731,7 +731,7 @@ public sealed class MoviesPageTests : BunitContext
     public async Task ShowsFinishingUpWithAFullRingOnTheDownloadingRow_OnceTheFileHasArrived()
     {
         // Arrange
-        _h.StartDownload(new DownloadQueueItemBuilder().Build(), totalSize: 1000);
+        _h.StartDownload(new DownloadQueueItemBuilder().Build(), streamSeconds: 100);
         _h.FinishDownload();
         _h.Time.Advance(ActivityMonitor.VisibleAfter);
         await ActivityHarness.WaitForAsync(() => _h.Monitor.Current.Download as DownloadFinishing);

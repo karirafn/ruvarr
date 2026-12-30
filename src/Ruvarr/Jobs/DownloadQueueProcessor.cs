@@ -99,9 +99,7 @@ internal sealed class DownloadQueueProcessor(
 
             logger.LogInformation("Downloading {Episode}", item.Episode.ToString());
 
-            StreamSizeEstimate? estimate = await streamInspector.EstimateStreamSizeAsync(
-                item.Episode.Uri,
-                cancellationToken);
+            double? streamSeconds = await streamInspector.ReadStreamDurationAsync(item.Episode.Uri, cancellationToken);
 
             string? seasonEpisodeLabel = item.Episode.SeasonEpisodeLabel;
             progressNotifier.StartDownload(
@@ -109,7 +107,7 @@ internal sealed class DownloadQueueProcessor(
                 item.Episode.Title,
                 seasonEpisodeLabel,
                 item.Episode.DownloadName,
-                totalSize: estimate?.EstimatedBytes);
+                streamSeconds);
 
             Progress<FfmpegProgressData> progress = new(data => progressNotifier.ReportProgress(data));
 
