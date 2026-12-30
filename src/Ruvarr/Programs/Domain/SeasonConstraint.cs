@@ -57,9 +57,7 @@ internal sealed record SeasonConstraint
     {
         ArgumentNullException.ThrowIfNull(candidates);
 
-        List<Episode> inDeclaredSeasons = [.. candidates.Where(x => _declaredSeasons.Contains(x.SeasonNumber))];
-
-        if (IsStrict || inDeclaredSeasons.Count > 0)
+        if (TryNarrowToDeclaredSeasons(candidates, out List<Episode> inDeclaredSeasons))
         {
             return SingleOrNone(inDeclaredSeasons);
         }
@@ -69,6 +67,26 @@ internal sealed record SeasonConstraint
         return candidates.Select(x => x.SeasonNumber).Distinct().Count() == 1
             ? SingleOrNone(candidates)
             : null;
+    }
+
+    /// <summary>
+    /// <see cref="Select"/>, and when that finds no episode, the only candidate still in play that aired on
+    /// <paramref name="firstRunDate"/>.
+    /// </summary>
+    public Episode? SelectByAirDate(IReadOnlyCollection<Episode> candidates, DateOnly firstRunDate)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        if (Select(candidates) is { } selected)
+        {
+            return selected;
+        }
+
+        IReadOnlyCollection<Episode> inPlay = TryNarrowToDeclaredSeasons(candidates, out List<Episode> inDeclaredSeasons)
+            ? inDeclaredSeasons
+            : candidates;
+
+        return SingleOrNone([.. inPlay.Where(x => x.AiredDate() == firstRunDate)]);
     }
 
     /// <summary>
@@ -118,6 +136,13 @@ internal sealed record SeasonConstraint
         }
 
         return hash.ToHashCode();
+    }
+
+    private bool TryNarrowToDeclaredSeasons(IReadOnlyCollection<Episode> candidates, out List<Episode> inDeclaredSeasons)
+    {
+        inDeclaredSeasons = [.. candidates.Where(x => _declaredSeasons.Contains(x.SeasonNumber))];
+
+        return IsStrict || inDeclaredSeasons.Count > 0;
     }
 
     private static Episode? SingleOrNone(IReadOnlyCollection<Episode> candidates) =>

@@ -30,7 +30,9 @@ internal sealed class TranslationMatchingStrategy(
         List<(RuvEpisode Episode, Episode TvdbEpisode)> selections = [];
         foreach (RuvEpisode episode in unmatchedEpisodes)
         {
-            Episode? selected = constraint.Select(IslTitleLookup.CandidatesFor(episode, titles));
+            Episode? selected = constraint.SelectByAirDate(
+                IslTitleLookup.CandidatesFor(episode, titles),
+                DateOnly.FromDateTime(episode.FirstRun));
 
             if (selected is not null)
             {
