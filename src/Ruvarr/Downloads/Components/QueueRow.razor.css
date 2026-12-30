@@ -1,13 +1,13 @@
 .queue-row {
     display: grid;
-    grid-template-columns: 2.75rem 5rem minmax(0, 1fr) minmax(0, 24rem) 9rem;
+    grid-template-columns: 2.75rem 5rem minmax(0, 1fr) minmax(0, 24rem) 9rem 2rem;
     gap: var(--space-3);
     align-items: center;
     padding-block: var(--space-2);
 }
 
 .queue-row--waiting {
-    grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 24rem) 9rem;
+    grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 24rem) 9rem 2rem;
 }
 
 .queue-row__pos,
@@ -53,11 +53,11 @@
 
 @container (max-width: 900px) {
     .queue-row {
-        grid-template-columns: 2.75rem 5rem minmax(0, 1fr) minmax(0, 13rem) 8.5rem;
+        grid-template-columns: 2.75rem 5rem minmax(0, 1fr) minmax(0, 13rem) 8.5rem 2rem;
     }
 
     .queue-row--waiting {
-        grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 13rem) 8.5rem;
+        grid-template-columns: 5rem minmax(0, 1fr) minmax(0, 13rem) 8.5rem 2rem;
     }
 }
 
