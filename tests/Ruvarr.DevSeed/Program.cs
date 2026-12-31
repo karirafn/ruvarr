@@ -98,13 +98,15 @@ foreach ((int id, string name, string? foreign, int count) in programs)
 
     for (int n = 1; n <= count; n++)
     {
+        // Each link of the TVDB-matched program needs its own episode of the series.
+        int tvdbId = id == 1010 ? (id * 100) + n : id;
         RuvEpisodeBuilder builder = new RuvEpisodeBuilder()
             .WithProgram(program)
             .WithRuvId($"{id}{n:00}")
             .WithTitle(id == 1010 ? PabloTitle(n) : $"{name} – þáttur {n}")
             .WithDescription($"Episode {n} of {name}.")
             .WithFirstRun(now.AddDays(-7 * (count - n)));
-        episodes.Add(n % 2 == 1 ? builder.BuildMatched(tvdbId: id, season: 1, episodeNumber: n) : builder.Build());
+        episodes.Add(n % 2 == 1 ? builder.BuildMatched(tvdbId: tvdbId, season: 1, episodeNumber: n) : builder.Build());
     }
 }
 
