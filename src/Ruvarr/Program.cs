@@ -1,8 +1,10 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Ruvarr;
 using Ruvarr.Components;
 using Ruvarr.Health;
+using Ruvarr.Infrastructure.Tvdb;
 using Ruvarr.LibraryCheck;
 using Ruvarr.RadarrWebhook;
 using Ruvarr.Settings;
@@ -17,6 +19,11 @@ builder.Services.AddRuvarr(
     builder.Configuration.GetConnectionString("Default")
         ?? throw new ArgumentException("Connection string not found"),
     Path.Combine("data", "settings.json"));
+
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Tvdb:UseFake"))
+{
+    builder.Services.Replace(ServiceDescriptor.Transient<ITvdbClient, FakeTvdbClient>());
+}
 
 WebApplication app = builder.Build();
 
