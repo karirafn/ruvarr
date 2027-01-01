@@ -177,9 +177,9 @@ else
                             }
                         </td>
                         <td class="col-description col-copyable">
-                            @episode.EpisodeDescription
                             @if (!string.IsNullOrWhiteSpace(episode.EpisodeDescription))
                             {
+                                <div class="col-description__text">@episode.EpisodeDescription</div>
                                 string descKey = $"{episode.EpisodeRuvId}-desc";
                                 @if (_copied.Contains(descKey))
                                 {

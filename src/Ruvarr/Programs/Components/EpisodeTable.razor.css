@@ -109,3 +109,21 @@
         flex-shrink: 0;
     }
 }
+
+/* Touch has no hover to reveal the button, and it is the only way to reach the clamped text. These rules
+   follow the card layout's so that they override its hidden copy button and zero cell padding. */
+@media (max-width: 640px), (hover: none) {
+    .episodes-table:not(.episodes-table--movie) td.col-description .copy-button {
+        display: flex;
+        opacity: 1;
+    }
+
+    .episodes-table:not(.episodes-table--movie) td.col-description.col-copyable {
+        padding-right: var(--space-6);
+    }
+
+    /* Room for the button and its top offset, so it stays clear of the row actions. */
+    .episodes-table:not(.episodes-table--movie) .col-description__text {
+        min-height: calc(1.6rem + var(--space-1));
+    }
+}

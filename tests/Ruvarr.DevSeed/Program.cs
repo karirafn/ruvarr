@@ -104,7 +104,7 @@ foreach ((int id, string name, string? foreign, int count) in programs)
             .WithProgram(program)
             .WithRuvId($"{id}{n:00}")
             .WithTitle(id == 1010 ? PabloTitle(n) : $"{name} – þáttur {n}")
-            .WithDescription($"Episode {n} of {name}.")
+            .WithDescription(id == 1010 && n % 3 == 1 ? PabloDescription(n) : $"Episode {n} of {name}.")
             .WithFirstRun(now.AddDays(-7 * (count - n)));
         episodes.Add(n % 2 == 1 ? builder.BuildMatched(tvdbId: tvdbId, season: 1, episodeNumber: n) : builder.Build());
     }
@@ -269,6 +269,18 @@ RuvEpisode SeedEpisode(RuvProgram program, int n, int? season, string title, Tim
     db.Add(episode);
     return episode;
 }
+
+// Long enough to be cut off in the episode table at desktop and phone widths, with the line breaks a copy keeps.
+static string PabloDescription(int n) => string.Join(
+    '\n',
+    $"Í þætti {n} leggur refurinn Pablo af stað í langa ferð yfir heiðina til að finna týnda vettlinginn sinn.",
+    "Á leiðinni hittir hann forvitna kind, syfjaðan hrafn og gamla rjúpu sem kann ótal sögur um veðrið.",
+    "Saman læra þau að það er betra að biðja um hjálp en að villast einn í þokunni.",
+    "",
+    "Sögur þáttarins:",
+    "Vettlingurinn sem fauk",
+    "Kindin sem vildi fljúga",
+    "Þokan á heiðinni");
 
 // RÚV states 18 episodes and lacks 13, 14, 16 and 18, so the status strip shows numbered gaps.
 static string PabloTitle(int n) => $"Þáttur {(n <= 12 ? n : 2 * n - 11)} af 18";
