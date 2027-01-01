@@ -65,7 +65,7 @@ public sealed class ChangedUriSync
             .WithRuvId(RuvProgramId)
             .WithMultipleEpisodes()
             .Build();
-        program.TryAddEpisode(EpisodeId, StoredUri, EpisodeTitle, "Some description", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        program.TryAddEpisode(EpisodeId, StoredUri, EpisodeTitle, "Test description", DateTime.UtcNow, TimeSpan.FromMinutes(30));
         seedContext.Set<RuvProgram>().Add(program);
         await seedContext.SaveChangesAsync(cancellationToken);
     }

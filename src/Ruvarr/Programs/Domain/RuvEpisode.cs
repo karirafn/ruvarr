@@ -36,7 +36,7 @@ internal sealed partial class RuvEpisode
 
     public string Title { get; private set; } = string.Empty;
 
-    public required string Description { get; init; }
+    public string Description { get; private set; } = string.Empty;
 
     public required DateTime FirstRun { get; init; }
 
@@ -384,6 +384,11 @@ internal sealed partial class RuvEpisode
     public void UpdateSubtitlesUri(Uri? subtitlesUri)
     {
         SubtitlesUri = subtitlesUri;
+    }
+
+    public void UpdateDescription(string description)
+    {
+        Description = description;
     }
 
     public void UpdateTitle(string title)

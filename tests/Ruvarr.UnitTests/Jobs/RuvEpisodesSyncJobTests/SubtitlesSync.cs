@@ -68,7 +68,7 @@ public sealed class SubtitlesSync
             .Build();
         if (withEpisode)
         {
-            program.TryAddEpisode(EpisodeId, EpisodeUri, EpisodeTitle, "Some description", DateTime.UtcNow, TimeSpan.FromMinutes(30), subtitlesUrl: StoredSubtitles);
+            program.TryAddEpisode(EpisodeId, EpisodeUri, EpisodeTitle, "Test description", DateTime.UtcNow, TimeSpan.FromMinutes(30), subtitlesUrl: StoredSubtitles);
         }
 
         seedContext.Set<RuvProgram>().Add(program);

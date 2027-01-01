@@ -237,7 +237,7 @@ internal sealed class RuvEpisodesSyncJob(
                 id: e.Id,
                 uri: e.File,
                 title: e.Title,
-                description: e.Description.Count > 0 ? e.Description[0] : string.Empty,
+                description: JoinDescription(e.Description),
                 firstRun: e.FirstRun,
                 duration: TimeSpan.FromSeconds(e.Duration),
                 fileExpires: e.FileExpires,
@@ -261,6 +261,9 @@ internal sealed class RuvEpisodesSyncJob(
         HashSet<string> listedIds = [.. ruvProgram.Episodes.Select(x => x.Id)];
         await RemoveDroppedEpisodesAsync(program, [.. program.Episodes.Where(x => !listedIds.Contains(x.RuvId))], cancellationToken);
     }
+
+    // RÚV's entries are lines, and "" is a blank line, so one line break between entries keeps the text's layout.
+    private static string JoinDescription(IReadOnlyList<string> lines) => string.Join("\n", lines).Trim();
 
     // Returns the dropped episodes that are kept because a download of them is not settled.
     private async Task<List<RuvEpisode>> RemoveDroppedEpisodesAsync(
