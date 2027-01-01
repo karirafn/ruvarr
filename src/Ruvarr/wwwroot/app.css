@@ -1153,6 +1153,14 @@
 
     .col-description { color: var(--color-text-muted); font-size: var(--text-sm); }
 
+    .col-description__text {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 4;
+        line-clamp: 4;
+        overflow: hidden;
+    }
+
     .col-copyable {
         position: relative;
         padding-right: var(--space-6);
@@ -1166,7 +1174,8 @@
         transition: opacity var(--duration-fast) ease, color var(--duration-fast) ease, background-color var(--duration-fast) ease;
     }
 
-    .col-copyable:hover .copy-button {
+    .col-copyable:hover .copy-button,
+    .col-description .copy-button:focus-visible {
         opacity: 1;
     }
 
