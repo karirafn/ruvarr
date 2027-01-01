@@ -370,4 +370,81 @@ public sealed class TryAddEpisode
         result.ShouldBeFalse();
         sut.Episodes.ShouldHaveSingleItem().SubtitlesUri.ShouldBe(servedUri);
     }
+
+    [Theory]
+    [InlineData("New description", "Title")]
+    [InlineData("", "Title")]
+    [InlineData("desc", "Title")]
+    [InlineData("New description", null)]
+    public void WhenIdExistsAndDescriptionDiffers_UpdatesStoredDescription(string served, string? title)
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), title, served, DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        sut.Episodes.ShouldHaveSingleItem().Description.ShouldBe(served);
+    }
+
+    [Fact]
+    public void WhenIdExistsAndDescriptionIsUnchanged_KeepsStoredText()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        string stored = sut.Episodes[0].Description;
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", new string("Desc".AsSpan()), DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        sut.Episodes[0].Description.ShouldBeSameAs(stored);
+    }
+
+    [Fact]
+    public void WhenDescriptionChangesOnUnmatchedEpisode_KeepsLookupScheduleAndRaisesNoEvent()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        RuvEpisode episode = sut.Episodes[0];
+        episode.ScheduleLookup();
+        int lookupCount = episode.LookupCount;
+        DateTime? nextLookup = episode.NextLookup;
+        sut.ClearDomainEvents();
+        episode.ClearDomainEvents();
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "New description", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        episode.ShouldSatisfyAllConditions(
+            () => episode.LookupCount.ShouldBe(lookupCount),
+            () => episode.NextLookup.ShouldBe(nextLookup),
+            () => episode.DomainEvents.ShouldBeEmpty(),
+            () => sut.DomainEvents.ShouldBeEmpty());
+    }
+
+    [Fact]
+    public void WhenDescriptionChangesOnMatchedEpisode_KeepsMatch()
+    {
+        // Arrange
+        RuvProgram sut = new RuvProgramBuilder().Build();
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "Desc", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+        RuvEpisode episode = sut.Episodes[0];
+        episode.Match(tvdbId: 42, season: 1, episode: 3, sonarrStatuses: SonarrStatuses.NotTracked, origin: MatchOrigin.Automatic);
+        DateTime? matched = episode.Matched;
+
+        // Act
+        sut.TryAddEpisode("ep1", new Uri("http://test.com"), "Title", "New description", DateTime.UtcNow, TimeSpan.FromMinutes(30));
+
+        // Assert
+        episode.ShouldSatisfyAllConditions(
+            () => episode.Matched.ShouldBe(matched),
+            () => episode.MatchOrigin.ShouldBe(MatchOrigin.Automatic),
+            () => episode.TvdbEpisodes.ShouldHaveSingleItem().TvdbId.ShouldBe(42));
+    }
 }

@@ -427,8 +427,8 @@ internal sealed partial class RuvProgram
     public void PostponeLookup() => NextLookup = DateTime.UtcNow.AddHours(1);
 
     /// <summary>
-    /// Adds a new episode or, when an episode with the same RuvId already exists, updates its title
-    /// if it differs, its stream address, expiry date and subtitle address where they differ. A blank title never overwrites a stored title. A new episode with a blank title takes
+    /// Adds a new episode or, when an episode with the same RuvId already exists, updates its title,
+    /// description, stream address, expiry date and subtitle address where they differ. A blank title never overwrites a stored title. A new episode with a blank title takes
     /// <see cref="Name"/> on a single-episode program and is rejected on a multi-episode one.
     /// Returns true only when a new episode is added.
     /// </summary>
@@ -442,6 +442,11 @@ internal sealed partial class RuvProgram
             if (!untitled && !existing.Title.Equals(title, StringComparison.Ordinal))
             {
                 existing.UpdateTitle(title!);
+            }
+
+            if (!existing.Description.Equals(description, StringComparison.Ordinal))
+            {
+                existing.UpdateDescription(description);
             }
 
             if (existing.Uri != uri)

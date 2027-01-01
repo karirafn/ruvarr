@@ -68,7 +68,7 @@ public sealed class ExpiryDateSync
             .Build();
         if (withEpisode)
         {
-            program.TryAddEpisode(EpisodeId, EpisodeUri, EpisodeTitle, "Some description", DateTime.UtcNow, TimeSpan.FromMinutes(30), StoredExpiry);
+            program.TryAddEpisode(EpisodeId, EpisodeUri, EpisodeTitle, "Test description", DateTime.UtcNow, TimeSpan.FromMinutes(30), StoredExpiry);
         }
 
         seedContext.Set<RuvProgram>().Add(program);
